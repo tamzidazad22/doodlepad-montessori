@@ -14,6 +14,16 @@ const clientSource = readFileSync(
   'utf8',
 )
 
+const drawerSource = readFileSync(
+  'src/components/students/StudentAssignmentDrawer.tsx',
+  'utf8',
+)
+
+const slateSource = readFileSync(
+  'src/components/student/StudentAssignmentSlate.tsx',
+  'utf8',
+)
+
 test('learning-file-types supports video, audio, image, document and PDF formats', () => {
   // Video
   assert.equal(isAllowedLearningFileType('video/mp4'), true)
@@ -206,4 +216,103 @@ test('AssignmentsClient renders file upload capabilities and input hooks for sub
   assert.match(clientSource, /handleStudentFileUpload/)
   assert.match(clientSource, /Uploading file…/)
   assert.match(clientSource, /Submit work/)
+})
+
+// ─── Consolidated Submission Drawer & Slate Tests ───────────────────────────────
+
+test('StudentAssignmentDrawer: consolidated submission options pill tabs are present and properly styled', () => {
+  // Container & section test-id
+  assert.match(drawerSource, /data-testid="consolidated-submission-section"/)
+  assert.match(drawerSource, /How do you want to answer\?/)
+
+  // Segmented pill tab buttons styling
+  assert.match(drawerSource, /min-h-11/)
+  assert.match(drawerSource, /rounded-\[11px\]/)
+  assert.match(drawerSource, /border-\[var\(--navy\)\] bg-slate-50 font-bold text-slate-900 shadow-2xs/)
+  assert.match(drawerSource, /border-slate-200 text-slate-600 hover:border-slate-300/)
+
+  // Consolidated options items
+  assert.match(drawerSource, /label:\s*'Type'/)
+  assert.match(drawerSource, /label:\s*'Open My Slate'/)
+  assert.match(drawerSource, /label:\s*'Upload File'/)
+  assert.match(drawerSource, /label:\s*'Add Link'/)
+  assert.match(drawerSource, /label:\s*'Record Voice'/)
+  assert.match(drawerSource, /label:\s*'Record Video'/)
+  assert.match(drawerSource, /label:\s*'Quiz'/)
+
+  // Dynamic underlying work area switches by responseTab
+  assert.match(drawerSource, /responseTab === 'type'/)
+  assert.match(drawerSource, /responseTab === 'slate'/)
+  assert.match(drawerSource, /responseTab === 'file'/)
+  assert.match(drawerSource, /responseTab === 'link'/)
+  assert.match(drawerSource, /responseTab === 'voice'/)
+  assert.match(drawerSource, /responseTab === 'video'/)
+  assert.match(drawerSource, /responseTab === 'quiz'/)
+})
+
+test('StudentAssignmentDrawer: top template materials cards do not render auto-selected Resume/Start Slate button', () => {
+  // Locate the Template Materials Cards section
+  const templateSectionIndex = drawerSource.indexOf('Template Materials Cards')
+  assert.ok(templateSectionIndex > 0, 'Template Materials Cards section should exist')
+
+  const nextSectionIndex = drawerSource.indexOf('My Saved Work', templateSectionIndex)
+  assert.ok(nextSectionIndex > templateSectionIndex, 'My Saved Work follows Template Materials')
+
+  const templateCardsBlock = drawerSource.slice(templateSectionIndex, nextSectionIndex)
+
+  // Keeps view/download action
+  assert.match(templateCardsBlock, /Open \/ Download File/)
+  assert.match(templateCardsBlock, /Open My Copy/)
+
+  // Does NOT render "Resume My Slate" or "Start Working on My Slate" in top cards
+  assert.doesNotMatch(templateCardsBlock, /Resume My Slate/)
+  assert.doesNotMatch(templateCardsBlock, /Start Working on My Slate/)
+  assert.doesNotMatch(templateCardsBlock, /✏️ Resume My Slate/)
+  assert.doesNotMatch(templateCardsBlock, /🎨 Start Working on My Slate/)
+
+  // Real-Time Collab Blank Canvas Hero Card is not present above template materials
+  assert.doesNotMatch(drawerSource, /Real-Time Collab Blank Canvas Hero Card/)
+})
+
+test('StudentAssignmentDrawer: Added Submissions section displays added items and supports removal and editing', () => {
+  // Header and container
+  assert.match(drawerSource, /data-testid="added-submissions-section"/)
+  assert.match(drawerSource, /Added Submissions/)
+  assert.match(drawerSource, /\(\{totalAddedCount\}\)/)
+
+  // Empty state message
+  assert.match(drawerSource, /No items added yet\. Select an option above to attach your work\./)
+
+  // Written reflection item with Edit and Trash buttons
+  assert.match(drawerSource, /Written Reflection/)
+  assert.match(drawerSource, /setResponseTab\('type'\)/)
+  assert.match(drawerSource, /setReflectionText\(''\)/)
+
+  // Slate / Drawing item with Open Slate and Remove buttons
+  assert.match(drawerSource, /Interactive Slate Work/)
+  assert.match(drawerSource, /Open Slate/)
+
+  // Files, photos, links, voice, video removal via Trash2
+  assert.match(drawerSource, /removeAttachment\(idx\)/)
+  assert.match(drawerSource, /setPhotoUrl\(''\)/)
+  assert.match(drawerSource, /setVideoUrl\(''\)/)
+})
+
+test('StudentAssignmentSlate: attachment and background selector exists in slate modal header', () => {
+  // SlateTemplateMaterial / templateMaterials prop supported
+  assert.match(slateSource, /export type SlateTemplateMaterial/)
+  assert.match(slateSource, /templateMaterials\?: SlateTemplateMaterial\[\]/)
+
+  // Background selector in header
+  assert.match(slateSource, /data-testid="slate-background-selector"/)
+  assert.match(slateSource, /aria-label="Select background attachment"/)
+  assert.match(slateSource, /Blank Canvas/)
+
+  // Changing background dynamically updates currentBackgroundUrl and auto-saves
+  assert.match(slateSource, /handleSelectBackground/)
+  assert.match(slateSource, /setCurrentBackgroundUrl\(nextUrl\)/)
+  assert.match(slateSource, /triggerAutoSave\(buildDoc\(objects, nextUrl\)\)/)
+
+  // Canvas uses currentBackgroundUrl
+  assert.match(slateSource, /backgroundUrl=\{currentBackgroundUrl\}/)
 })

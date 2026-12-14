@@ -27,13 +27,25 @@ import {
   canUndo,
   canRedo,
   deserializeBoard,
-  BOARD_WIDTH,
-  BOARD_HEIGHT,
 } from '@/lib/whiteboard'
 
+export type SlateTemplateMaterial = {
+  id: string
+  title: string
+  url: string
+  type: string
+}
+
 export type StudentAssignmentSlateProps = {
-  assignment: { id: string; title: string; instructions?: string; objectives?: string[] }
-  templateMaterial?: { id: string; title: string; url: string; type: string }
+  assignment: {
+    id: string
+    title: string
+    instructions?: string
+    objectives?: string[]
+    template_materials?: SlateTemplateMaterial[]
+  }
+  templateMaterial?: SlateTemplateMaterial
+  templateMaterials?: SlateTemplateMaterial[]
   existingDoc?: unknown
   existingSubmission?: unknown
   onClose: () => void
@@ -68,23 +80,31 @@ function buildDoc(objects: BoardObject[], backgroundUrl?: string): BoardDoc {
 export default function StudentAssignmentSlate({
   assignment,
   templateMaterial,
+  templateMaterials,
   existingDoc,
   onClose,
   onSubmitted,
 }: StudentAssignmentSlateProps) {
-  const initialObjects: BoardObject[] = (() => {
+  const initialData = (() => {
     if (existingDoc) {
       try {
-        return deserializeBoard(existingDoc).objects
+        const deserialized = deserializeBoard(existingDoc)
+        return {
+          objects: deserialized.objects || [],
+          backgroundUrl: deserialized.backgroundUrl,
+        }
       } catch {
-        return []
+        return { objects: [], backgroundUrl: undefined }
       }
     }
-    return []
+    return { objects: [], backgroundUrl: undefined }
   })()
 
-  const [objects, setObjects] = useState<BoardObject[]>(initialObjects)
-  const [history, setHistory] = useState(() => createHistory(initialObjects))
+  const [objects, setObjects] = useState<BoardObject[]>(initialData.objects)
+  const [currentBackgroundUrl, setCurrentBackgroundUrl] = useState<string | undefined>(
+    initialData.backgroundUrl || templateMaterial?.url || undefined,
+  )
+  const [history, setHistory] = useState(() => createHistory(initialData.objects))
   const [tool, setTool] = useState<ToolId>('pen')
   const [color, setColor] = useState('#0f172a')
   const [strokeWidth, setStrokeWidth] = useState(4)
@@ -94,7 +114,22 @@ export default function StudentAssignmentSlate({
   const [submitted, setSubmitted] = useState(false)
 
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const backgroundUrl = templateMaterial?.url
+
+  // Consolidate available background options
+  const materialsList: Array<{ id: string; title: string; url: string }> = [
+    { id: 'blank', title: 'Blank Canvas', url: '' },
+    ...((templateMaterials || assignment.template_materials || [])
+      .filter((m) => m && m.url)
+      .map((m) => ({ id: m.id, title: m.title, url: m.url }))),
+  ]
+
+  if (templateMaterial?.url && !materialsList.some((m) => m.url === templateMaterial.url)) {
+    materialsList.push({
+      id: templateMaterial.id || 'selected-template',
+      title: templateMaterial.title || 'Worksheet',
+      url: templateMaterial.url,
+    })
+  }
 
   const triggerAutoSave = useCallback(
     (doc: BoardDoc) => {
@@ -127,39 +162,45 @@ export default function StudentAssignmentSlate({
     (next: BoardObject[]) => {
       setHistory((h) => commit(h, next))
       setObjects(next)
-      triggerAutoSave(buildDoc(next, backgroundUrl))
+      triggerAutoSave(buildDoc(next, currentBackgroundUrl))
     },
-    [triggerAutoSave, backgroundUrl],
+    [triggerAutoSave, currentBackgroundUrl],
   )
 
   const handleUndo = useCallback(() => {
     setHistory((h) => {
       const next = undo(h)
       setObjects(next.present)
-      triggerAutoSave(buildDoc(next.present, backgroundUrl))
+      triggerAutoSave(buildDoc(next.present, currentBackgroundUrl))
       return next
     })
-  }, [triggerAutoSave, backgroundUrl])
+  }, [triggerAutoSave, currentBackgroundUrl])
 
   const handleRedo = useCallback(() => {
     setHistory((h) => {
       const next = redo(h)
       setObjects(next.present)
-      triggerAutoSave(buildDoc(next.present, backgroundUrl))
+      triggerAutoSave(buildDoc(next.present, currentBackgroundUrl))
       return next
     })
-  }, [triggerAutoSave, backgroundUrl])
+  }, [triggerAutoSave, currentBackgroundUrl])
 
   const handleClear = useCallback(() => {
     handleChange([])
   }, [handleChange])
 
+  const handleSelectBackground = (url: string) => {
+    const nextUrl = url || undefined
+    setCurrentBackgroundUrl(nextUrl)
+    triggerAutoSave(buildDoc(objects, nextUrl))
+  }
+
   const handleSubmit = async () => {
     if (submitting) return
     setSubmitting(true)
     try {
-      const pngDataUrl = exportBoardPng('blank', [objects], undefined, backgroundUrl)
-      const currentDoc = buildDoc(objects, backgroundUrl)
+      const pngDataUrl = exportBoardPng('blank', [objects], undefined, currentBackgroundUrl)
+      const currentDoc = buildDoc(objects, currentBackgroundUrl)
       const res = await fetch(`/api/assignments/${assignment.id}/submit`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -203,8 +244,29 @@ export default function StudentAssignmentSlate({
   return (
     <div className="fixed inset-0 z-50 flex flex-col bg-slate-900/80 backdrop-blur-sm">
       {/* Header */}
-      <header className="flex shrink-0 items-center gap-3 border-b border-slate-200 bg-white px-4 py-3">
+      <header className="flex shrink-0 flex-wrap items-center gap-3 border-b border-slate-200 bg-white px-4 py-3">
         <h2 className="flex-1 truncate text-sm font-bold text-slate-900">{assignment.title}</h2>
+
+        {/* Attachment / Background Selector */}
+        {materialsList.length > 1 && (
+          <div className="flex items-center gap-1.5" data-testid="slate-background-selector">
+            <span className="text-[11px] font-semibold text-slate-500 whitespace-nowrap">
+              Background:
+            </span>
+            <select
+              aria-label="Select background attachment"
+              value={currentBackgroundUrl || ''}
+              onChange={(e) => handleSelectBackground(e.target.value)}
+              className="rounded-[9px] border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-800 shadow-2xs hover:bg-white focus:border-slate-400 focus:outline-hidden"
+            >
+              {materialsList.map((mat) => (
+                <option key={mat.id} value={mat.url}>
+                  {mat.title}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
 
         {(assignment.instructions || (assignment.objectives?.length ?? 0) > 0) && (
           <button
@@ -372,7 +434,7 @@ export default function StudentAssignmentSlate({
           <BoardCanvas
             objects={objects}
             template="blank"
-            backgroundUrl={backgroundUrl}
+            backgroundUrl={currentBackgroundUrl}
             tool={tool}
             color={color}
             width={strokeWidth}
