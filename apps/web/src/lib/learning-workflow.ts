@@ -1,5 +1,5 @@
 import { isUuid, safeResourceUrl } from './curriculum'
-export type LearningResource = { title: string; url?: string; file_id?: string }
+export type LearningResource = { title: string; url?: string; file_id?: string; kind?: string; type?: string }
 export type LearningActivity = {
   id: string
   school_id: string

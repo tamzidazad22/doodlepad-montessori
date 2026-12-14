@@ -7,7 +7,7 @@ import { getUserRole, getRoleHomePath, isOperatorRole } from '@/lib/auth/roles'
 import { getPrimarySchoolContextForUser } from '@/lib/school-context'
 import { detectArchetype } from '@/lib/modules'
 import { loadSchoolWeek } from '@/lib/school-week'
-import { addDays, formatRange } from '@/lib/week-calendar'
+import { addDays, addMonths, formatRange } from '@/lib/week-calendar'
 import { getTeacherWorkspace } from '@/lib/portal-server'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
@@ -16,7 +16,15 @@ import { getRequestUser } from '@/lib/auth/request-user'
 export default async function SessionsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ week?: string; class?: string; teacher?: string; view?: string; session?: string }>
+  searchParams: Promise<{
+    week?: string
+    class?: string
+    teacher?: string
+    view?: string
+    session?: string
+    calView?: string
+    month?: string
+  }>
 }) {
   const user = await getRequestUser()
   if (!user) redirect('/login')
@@ -36,6 +44,8 @@ export default async function SessionsPage({
   }
 
   const scheduleView = params.view === 'calendar' && !params.session ? 'calendar' : 'agenda'
+  const calView: 'week' | 'month' = params.calView === 'month' ? 'month' : 'week'
+  const isMonthView = calView === 'month'
   let weekOf: string | undefined
   let calendar = null
   let classroomId = ''
@@ -55,7 +65,9 @@ export default async function SessionsPage({
     const staffMembers = staffMembersResult?.data ?? []
     teacherId = staffMembers.find((staff) => staff.id === params.teacher)?.id ?? ''
 
-    const { week, today, failed } = await loadSchoolWeek(
+    const activeMonth = params.month || (params.week ? params.week.slice(0, 7) : undefined)
+
+    const { week, month, today, failed } = await loadSchoolWeek(
       admin,
       schoolId,
       params.week,
@@ -64,11 +76,27 @@ export default async function SessionsPage({
         classId: classroomId || undefined,
         teacherId: teacherId || undefined,
       },
+      {
+        view: calView,
+        monthParam: activeMonth,
+      },
     )
     weekOf = week.start
-    function scheduleHref(weekStart?: string, view = scheduleView) {
+    function scheduleHref(
+      weekStart?: string,
+      view = scheduleView,
+      targetCalView = calView,
+      targetMonth?: string,
+    ) {
       const query = new URLSearchParams()
-      if (weekStart) query.set('week', weekStart)
+      if (targetCalView === 'month') {
+        query.set('calView', 'month')
+        if (targetMonth) query.set('month', targetMonth)
+        else if (params.month) query.set('month', params.month)
+      } else {
+        if (weekStart) query.set('week', weekStart)
+        if (targetCalView) query.set('calView', targetCalView)
+      }
       if (classroomId) query.set('class', classroomId)
       if (teacherId) query.set('teacher', teacherId)
       if (view === 'calendar') query.set('view', 'calendar')
@@ -76,8 +104,12 @@ export default async function SessionsPage({
     }
     const clearQuery = new URLSearchParams({ week: week.start })
     if (scheduleView === 'calendar') clearQuery.set('view', 'calendar')
+    if (isMonthView) {
+      clearQuery.set('calView', 'month')
+      if (month?.monthKey) clearQuery.set('month', month.monthKey)
+    }
     const clearFiltersHref = `/sessions?${clearQuery}`
-    const attendanceQuery =new URLSearchParams({ view: 'attendance' })
+    const attendanceQuery = new URLSearchParams({ view: 'attendance' })
     if (classroomId) attendanceQuery.set('class', classroomId)
     const wallSessions: WallSession[] = week.days.flatMap((day) =>
       day.events.map((event) => ({
@@ -105,6 +137,18 @@ export default async function SessionsPage({
       { id: 'calendar', label: 'Calendar view' },
     ] as const
 
+    const prevHref = isMonthView
+      ? scheduleHref(undefined, scheduleView, 'month', addMonths(month.monthKey, -1))
+      : scheduleHref(addDays(week.start, -7), scheduleView, 'week')
+    const nextHref = isMonthView
+      ? scheduleHref(undefined, scheduleView, 'month', addMonths(month.monthKey, 1))
+      : scheduleHref(addDays(week.start, 7), scheduleView, 'week')
+    const todayHref = isMonthView
+      ? scheduleHref(undefined, scheduleView, 'month', today.slice(0, 7))
+      : scheduleHref(undefined, scheduleView, 'week')
+    const weekViewHref = scheduleHref(week.start, scheduleView, 'week')
+    const monthViewHref = scheduleHref(undefined, scheduleView, 'month', week.start.slice(0, 7))
+
     calendar = (
       <>
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -125,6 +169,8 @@ export default async function SessionsPage({
         <form action="/sessions" method="get" className="flex flex-wrap items-end gap-3 rounded-xl border border-[var(--line)] bg-white p-3">
           <input type="hidden" name="week" value={week.start} />
           {scheduleView === 'calendar' && <input type="hidden" name="view" value="calendar" />}
+          <input type="hidden" name="calView" value={calView} />
+          {isMonthView && <input type="hidden" name="month" value={month.monthKey} />}
           <label className="space-y-1 text-sm font-medium" htmlFor="schedule-filter-class">
             <span className="block">Classroom / Grade</span>
             <select id="schedule-filter-class" name="class" defaultValue={classroomId} className="h-10 min-w-48 rounded-[10px] border border-[var(--line)] bg-white px-3 py-2 text-sm text-[var(--navy)] appearance-none focus:outline-none focus:ring-2 focus:ring-[var(--emerald)] shadow-2xs">
@@ -157,13 +203,17 @@ export default async function SessionsPage({
         </form>
         <WeekCalendar
           week={week}
+          month={month}
           today={today}
+          calView={calView}
           navigationOnly={scheduleView !== 'calendar'}
-          prevHref={scheduleHref(addDays(week.start, -7))}
-          nextHref={scheduleHref(addDays(week.start, 7))}
-          todayHref={scheduleHref()}
+          prevHref={prevHref}
+          nextHref={nextHref}
+          todayHref={todayHref}
+          weekViewHref={weekViewHref}
+          monthViewHref={monthViewHref}
           sessionQuery={new URLSearchParams({
-            week: week.start,
+            ...(isMonthView ? { calView: 'month', month: month.monthKey } : { week: week.start, calView: 'week' }),
             ...(scheduleView === 'calendar' ? { view: 'calendar' } : {}),
             ...(classroomId ? { class: classroomId } : {}),
             ...(teacherId ? { teacher: teacherId } : {}),

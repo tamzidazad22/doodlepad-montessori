@@ -96,4 +96,45 @@ test('labels', () => {
   assert.equal(c.hourLabel(15), '3 pm')
   assert.equal(c.clockLabel(9 * 60 + 5), '9:05')
   assert.equal(c.clockLabel(13 * 60), '1:00')
+  assert.equal(c.compactTimeLabel(9 * 60), '9a')
+  assert.equal(c.compactTimeLabel(9 * 60 + 30), '9:30a')
+  assert.equal(c.compactTimeLabel(12 * 60), '12p')
+  assert.equal(c.compactTimeLabel(14 * 60 + 15), '2:15p')
+})
+
+test('addMonths navigates calendar months and years', () => {
+  assert.equal(c.addMonths('2026-11', 1), '2026-12')
+  assert.equal(c.addMonths('2026-12', 1), '2027-01')
+  assert.equal(c.addMonths('2026-01', -1), '2025-12')
+  assert.equal(c.addMonths('2026-06', 0), '2026-06')
+})
+
+test('buildMonth generates complete grid with sessions assigned to correct days', () => {
+  // December 2026: Dec 1 is Tuesday, Dec 31 is Thursday.
+  // The grid starts on Monday Nov 30 and ends on Sunday Jan 3 (5 weeks * 7 = 35 days).
+  const month = c.buildMonth('2026-12-15', [
+    session('m1', '2026-12-01T14:30:00Z', '2026-12-01T15:30:00Z'), // Dec 1: 9:30 am in Toronto
+    session('m2', '2026-12-15T15:00:00Z', '2026-12-15T16:00:00Z'), // Dec 15: 10:00 am
+    session('outside', '2027-01-20T15:00:00Z', '2027-01-20T16:00:00Z'),
+  ], TZ, '2026-12-15')
+
+  assert.equal(month.monthKey, '2026-12')
+  assert.equal(month.title, 'December 2026')
+  assert.equal(month.days.length % 7, 0)
+  assert.equal(month.days[0].date, '2026-11-30')
+  assert.equal(month.days[0].isCurrentMonth, false)
+
+  const dec1 = month.days.find((d) => d.date === '2026-12-01')
+  assert.ok(dec1)
+  assert.equal(dec1.isCurrentMonth, true)
+  assert.equal(dec1.day, '1')
+  assert.equal(dec1.sessions.length, 1)
+  assert.equal(dec1.sessions[0].id, 'm1')
+  assert.equal(dec1.sessions[0].startMin, 9 * 60 + 30)
+
+  const dec15 = month.days.find((d) => d.date === '2026-12-15')
+  assert.ok(dec15)
+  assert.equal(dec15.isToday, true)
+  assert.equal(dec15.sessions.length, 1)
+  assert.equal(dec15.sessions[0].id, 'm2')
 })

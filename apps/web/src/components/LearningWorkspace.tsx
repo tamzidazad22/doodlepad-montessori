@@ -5,7 +5,6 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type React
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import { Button } from '@/components/ui/button'
-import { DateTimePicker } from '@/components/ui/DateTimePicker'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { DisclosureChevron } from '@/components/ui/disclosure-chevron'
@@ -14,7 +13,7 @@ import { ResourceEditor, ResourceLinks, isImageResource } from '@/components/Lea
 import { GoogleIcon } from '@/components/icons/GoogleIcon'
 import MasteryRubricView from '@/components/mastery/MasteryRubricView'
 import { buildMasteryByStudent } from '@/lib/mastery-progress'
-import { Video, Info, Calendar, BookOpen, Presentation, LayoutGrid, ExternalLink, RotateCcw, Plus, Layers, Search, Check, X, Upload, Maximize2, Download, Paperclip, ChevronDown, ChevronRight, FileText } from 'lucide-react'
+import { Video, Info, Calendar, Clock, BookOpen, Presentation, LayoutGrid, ExternalLink, RotateCcw, Plus, Layers, Search, Check, X, Upload, Maximize2, Download, Paperclip, ChevronDown, ChevronRight, FileText } from 'lucide-react'
 import { useConfirm } from '@/components/ui/ConfirmProvider'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog'
 import { STARTER_ACTIVITY_PRESETS, extractActivityTags } from '@/lib/starter-activities'
@@ -759,8 +758,8 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
             resources: [],
             student_ids: activeRosterIds(c?.student_ids, data?.students),
             guide_ids: activeRosterIds(c?.guide_ids, data?.teachers),
-            starts_at: '',
-            ends_at: '',
+            starts_at: `${todayIn(data?.timeZone || DEFAULT_TIME_ZONE)}T09:00`,
+            ends_at: `${todayIn(data?.timeZone || DEFAULT_TIME_ZONE)}T10:00`,
             timezone: data?.timeZone || DEFAULT_TIME_ZONE,
             status: 'planned',
             private_notes: '',
@@ -795,6 +794,86 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
   }
   const updateSession = (patch: Partial<SessionForm>) => {
     setSession((s) => (s ? { ...s, ...patch } : null))
+    setError('')
+    setDirty(true)
+  }
+  const [generatingSessionMeet, setGeneratingSessionMeet] = useState(false)
+  const applyMeetingUrlToSession = (url: string) => {
+    setSession((curr) => {
+      if (!curr) return null
+      const existing = (curr.resources || []).filter(
+        (r) => !r.url || (!/(meet\.google\.com|zoom\.us|teams\.microsoft\.com)/i.test(r.url) && r.title !== 'Online Meeting'),
+      )
+      const nextResources = url
+        ? [
+            ...existing,
+            {
+              id: globalThis.crypto?.randomUUID ? globalThis.crypto.randomUUID() : `meet-${Date.now()}`,
+              title: 'Online Meeting',
+              url,
+              kind: 'link',
+              type: 'link' as const,
+            },
+          ]
+        : existing
+
+      const currentNotes = curr.private_notes || ''
+      let nextNotes = currentNotes
+      const meetingRegex = /(?:^|\n)Meeting:\s*https?:\/\/[^\s]+/i
+      if (url) {
+        if (meetingRegex.test(currentNotes)) {
+          nextNotes = currentNotes.replace(meetingRegex, `\nMeeting: ${url}`).trim()
+        } else {
+          nextNotes = currentNotes.trim() ? `${currentNotes.trim()}\nMeeting: ${url}` : `Meeting: ${url}`
+        }
+      } else {
+        nextNotes = currentNotes.replace(meetingRegex, '').trim()
+      }
+
+      return {
+        ...curr,
+        resources: nextResources,
+        private_notes: nextNotes,
+      }
+    })
+    setDirty(true)
+  }
+  const handleGenerateSessionMeet = async () => {
+    setGeneratingSessionMeet(true)
+    try {
+      const res = await fetch('/api/integrations/google/generate-meet', { method: 'POST' })
+      const data = await res.json()
+      if (data?.meetUrl) {
+        applyMeetingUrlToSession(data.meetUrl)
+      }
+    } catch {
+      // ignore
+    } finally {
+      setGeneratingSessionMeet(false)
+    }
+  }
+  const updateSessionDateTime = (newDate: string, newTime: string, durationMinutes: number) => {
+    setSession((curr) => {
+      if (!curr) return null
+      const validDate = newDate || todayIn(curr.timezone || DEFAULT_TIME_ZONE)
+      const validTime = newTime || '09:00'
+      const validDuration = durationMinutes > 0 ? durationMinutes : 60
+
+      const [year, month, day] = validDate.split('-').map(Number)
+      const [hours, mins] = validTime.split(':').map(Number)
+      const startDate = new Date(year, month - 1, day, hours, mins)
+      const endDate = new Date(startDate.getTime() + validDuration * 60 * 1000)
+      const pad = (n: number) => String(n).padStart(2, '0')
+
+      const nextStartsAt = `${validDate}T${pad(hours)}:${pad(mins)}`
+      const nextEndsAt = `${endDate.getFullYear()}-${pad(endDate.getMonth() + 1)}-${pad(endDate.getDate())}T${pad(endDate.getHours())}:${pad(endDate.getMinutes())}`
+
+      return {
+        ...curr,
+        starts_at: nextStartsAt,
+        ends_at: nextEndsAt,
+      }
+    })
     setError('')
     setDirty(true)
   }
@@ -1696,41 +1775,170 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
                           )}
                         </div>
 
-                        <div className="grid gap-4 sm:grid-cols-2">
-                          <div className="space-y-1">
-                            <label className="text-sm font-medium text-slate-700">Starts</label>
-                            <DateTimePicker
-                              required
-                              value={session.starts_at}
-                              onChange={(val) => updateSession({ starts_at: val })}
-                              placeholder="Select start time..."
-                            />
-                          </div>
-                          <div className="space-y-1">
-                            <label className="text-sm font-medium text-slate-700">Ends</label>
-                            <DateTimePicker
-                              required
-                              value={session.ends_at}
-                              onChange={(val) => updateSession({ ends_at: val })}
-                              placeholder="Select end time..."
-                            />
-                          </div>
-                        </div>
+                        {(() => {
+                          const defaultDate = todayIn(session.timezone || data?.timeZone || DEFAULT_TIME_ZONE)
+                          let sessionDate = defaultDate
+                          let sessionStartTime = '09:00'
+                          if (session.starts_at) {
+                            const [dPart, tPart] = session.starts_at.split('T')
+                            if (dPart) sessionDate = dPart
+                            if (tPart) sessionStartTime = tPart.slice(0, 5)
+                          }
+                          const currentDuration = (() => {
+                            if (!session.starts_at || !session.ends_at) return 60
+                            try {
+                              const [d1, t1] = session.starts_at.split('T')
+                              const [d2, t2] = session.ends_at.split('T')
+                              if (!d1 || !t1 || !d2 || !t2) return 60
+                              const [y1, m1, day1] = d1.split('-').map(Number)
+                              const [h1, min1] = t1.split(':').map(Number)
+                              const [y2, m2, day2] = d2.split('-').map(Number)
+                              const [h2, min2] = t2.split(':').map(Number)
+                              const sMs = new Date(y1, m1 - 1, day1, h1, min1).getTime()
+                              const eMs = new Date(y2, m2 - 1, day2, h2, min2).getTime()
+                              const diff = Math.round((eMs - sMs) / 60000)
+                              return diff > 0 ? diff : 60
+                            } catch {
+                              return 60
+                            }
+                          })()
 
-                        {/* Quick duration presets */}
-                        <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                          <span className="text-xs text-slate-500 font-medium mr-1">Duration presets:</span>
-                          {[30, 45, 60, 90, 120].map((m) => (
-                            <button
-                              key={m}
-                              type="button"
-                              onClick={() => applyDurationPreset(m)}
-                              className="rounded-lg border border-[var(--line)] bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50 hover:border-slate-300 transition-colors shadow-2xs"
-                            >
-                              {m}m
-                            </button>
-                          ))}
-                        </div>
+                          const formattedPreview = (() => {
+                            try {
+                              if (!session.starts_at) return null
+                              const [d, t] = session.starts_at.split('T')
+                              if (!d || !t) return null
+                              const [y, m, day] = d.split('-').map(Number)
+                              const [h, min] = t.split(':').map(Number)
+                              const startDate = new Date(y, m - 1, day, h, min)
+
+                              let endDate: Date | null = null
+                              if (session.ends_at) {
+                                const [ed, et] = session.ends_at.split('T')
+                                if (ed && et) {
+                                  const [ey, em, eday] = ed.split('-').map(Number)
+                                  const [eh, emin] = et.split(':').map(Number)
+                                  endDate = new Date(ey, em - 1, eday, eh, emin)
+                                }
+                              }
+                              const dateFormatted = new Intl.DateTimeFormat('en-US', {
+                                weekday: 'short',
+                                month: 'short',
+                                day: 'numeric',
+                                year: 'numeric',
+                              }).format(startDate)
+                              const startTimeFormatted = new Intl.DateTimeFormat('en-US', {
+                                hour: 'numeric',
+                                minute: '2-digit',
+                                hour12: true,
+                              }).format(startDate)
+                              const endTimeFormatted = endDate
+                                ? new Intl.DateTimeFormat('en-US', {
+                                    hour: 'numeric',
+                                    minute: '2-digit',
+                                    hour12: true,
+                                  }).format(endDate)
+                                : ''
+
+                              return (
+                                <div className="flex items-center gap-2 rounded-lg bg-emerald-50/80 border border-emerald-200/60 px-3 py-2 text-xs font-medium text-emerald-900 mt-1">
+                                  <span className="text-emerald-700">📅</span>
+                                  <span>
+                                    <strong className="font-semibold">{dateFormatted}</strong> · {startTimeFormatted} – {endTimeFormatted} ({currentDuration} min)
+                                  </span>
+                                </div>
+                              )
+                            } catch {
+                              return null
+                            }
+                          })()
+
+                          return (
+                            <div className="space-y-3 rounded-xl border border-[var(--line)] bg-slate-50/50 p-4">
+                              <div className="grid gap-3 sm:grid-cols-2">
+                                <div className="space-y-1.5">
+                                  <label className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                                    <Calendar className="h-3.5 w-3.5 text-[var(--emerald-dark)]" />
+                                    Session Date
+                                  </label>
+                                  <Input
+                                    type="date"
+                                    required
+                                    value={sessionDate}
+                                    onChange={(e) => updateSessionDateTime(e.target.value, sessionStartTime, currentDuration)}
+                                    className="bg-white text-sm"
+                                  />
+                                </div>
+                                <div className="space-y-1.5">
+                                  <label className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                                    <Clock className="h-3.5 w-3.5 text-[var(--emerald-dark)]" />
+                                    Start Time
+                                  </label>
+                                  <Input
+                                    type="time"
+                                    required
+                                    value={sessionStartTime}
+                                    onChange={(e) => updateSessionDateTime(sessionDate, e.target.value, currentDuration)}
+                                    className="bg-white text-sm"
+                                  />
+                                </div>
+                              </div>
+
+                              <div className="space-y-1.5 pt-1">
+                                <label className="text-xs font-bold text-slate-700">Duration</label>
+                                <div className="flex flex-wrap items-center gap-2">
+                                  {[
+                                    { minutes: 30, label: '30m' },
+                                    { minutes: 45, label: '45m' },
+                                    { minutes: 60, label: '60m' },
+                                    { minutes: 90, label: '90m' },
+                                    { minutes: 120, label: '2h' },
+                                  ].map(({ minutes, label }) => {
+                                    const isSelected = currentDuration === minutes
+                                    return (
+                                      <button
+                                        key={minutes}
+                                        type="button"
+                                        onClick={() => updateSessionDateTime(sessionDate, sessionStartTime, minutes)}
+                                        className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors shadow-2xs ${
+                                          isSelected
+                                            ? 'border-[var(--emerald-dark)] bg-[var(--emerald-dark)] text-white'
+                                            : 'border-[var(--line)] bg-white text-slate-700 hover:bg-slate-50 hover:border-slate-300'
+                                        }`}
+                                      >
+                                        {label}
+                                      </button>
+                                    )
+                                  })}
+
+                                  <div className="flex items-center gap-1.5 pl-1">
+                                    <span className="text-xs text-slate-500 font-medium">Custom:</span>
+                                    <div className="relative flex items-center">
+                                      <Input
+                                        type="number"
+                                        min="5"
+                                        max="720"
+                                        step="5"
+                                        value={currentDuration || ''}
+                                        onChange={(e) => {
+                                          const val = parseInt(e.target.value, 10)
+                                          if (!isNaN(val) && val > 0) {
+                                            updateSessionDateTime(sessionDate, sessionStartTime, val)
+                                          }
+                                        }}
+                                        placeholder="60"
+                                        className="h-8 w-20 bg-white text-xs font-semibold text-center pr-6"
+                                      />
+                                      <span className="absolute right-2 text-[10px] text-slate-400 font-medium pointer-events-none">min</span>
+                                    </div>
+                                  </div>
+                                </div>
+                              </div>
+
+                              {formattedPreview}
+                            </div>
+                          )
+                        })()}
                       </>
                     ) : (
                       <div className="space-y-4 rounded-xl border border-[var(--line)] bg-slate-50/50 p-4">
@@ -2166,52 +2374,74 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
 
                     {/* Online meeting link */}
                     {(() => {
-                      const currentMeetUrl = findMeetingUrl(session.private_notes, session.resources) || ''
+                      const meetingResource = session.resources?.find(
+                        (r) => r.title === 'Online Meeting' || (r.url && /(meet\.google\.com|zoom\.us|teams\.microsoft\.com)/i.test(r.url)),
+                      )
+                      const currentMeetUrl = meetingResource?.url || findMeetingUrl(session.private_notes, session.resources) || ''
                       const provider = currentMeetUrl ? detectMeetingProvider(currentMeetUrl) : null
                       return (
-                        <div className="space-y-1.5 rounded-xl border border-[var(--line)] bg-white p-3.5 shadow-2xs">
-                          <div className="flex items-center justify-between">
+                        <div className="space-y-2 rounded-xl border border-[var(--line)] bg-white p-3.5 shadow-2xs">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
                             <label className="text-xs font-bold text-[var(--navy)] flex items-center gap-1.5">
                               <Video className="h-4 w-4 text-emerald-600" />
                               Online meeting link (Google Meet, Zoom, Teams)
                             </label>
-                            {provider && (
-                              <span
-                                className="text-xs font-semibold flex items-center gap-1"
-                                style={{ color: provider.color }}
-                              >
-                                <span
-                                  className="h-2 w-2 rounded-full inline-block"
-                                  style={{ backgroundColor: provider.color }}
-                                />
-                                {provider.label} detected
+                            {googleStatus?.connected ? (
+                              <span className="text-[11px] font-medium text-emerald-700 flex items-center gap-1">
+                                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 inline-block" />
+                                Connected as {googleStatus.email || 'Google'}
                               </span>
+                            ) : (
+                              <a
+                                href="/api/integrations/google/auth?returnTo=/sessions"
+                                className="text-[11px] font-medium text-blue-600 hover:text-blue-700 hover:underline flex items-center gap-1"
+                              >
+                                <GoogleIcon className="h-3 w-3" />
+                                Connect Google
+                              </a>
                             )}
                           </div>
-                          <Input
-                            type="text"
-                            inputMode="url"
-                            placeholder="https://meet.google.com/xxx-yyyy-zzz or Zoom link"
-                            value={currentMeetUrl}
-                            onChange={(e) => {
-                              const url = e.target.value.trim()
-                              const existing = (session.resources || []).filter(
-                                (r) => !r.url || !/(meet\.google\.com|zoom\.us|teams\.microsoft\.com)/i.test(r.url)
-                              )
-                              const nextResources = url
-                                ? [
-                                    ...existing,
-                                    {
-                                      id: globalThis.crypto?.randomUUID ? globalThis.crypto.randomUUID() : `meet-${Date.now()}`,
-                                      title: detectMeetingProvider(url)?.label || 'Online Meeting',
-                                      url,
-                                      type: 'link' as const,
-                                    },
-                                  ]
-                                : existing
-                              updateSession({ resources: nextResources })
-                            }}
-                          />
+                          <div className="flex flex-col sm:flex-row gap-2">
+                            <Input
+                              type="text"
+                              inputMode="url"
+                              placeholder="https://meet.google.com/xxx-yyyy-zzz or Zoom link"
+                              value={currentMeetUrl}
+                              onChange={(e) => {
+                                applyMeetingUrlToSession(e.target.value.trim())
+                              }}
+                              className="text-xs"
+                            />
+                            <Button
+                              type="button"
+                              variant="outline"
+                              disabled={generatingSessionMeet}
+                              onClick={() => void handleGenerateSessionMeet()}
+                              className="shrink-0 gap-1.5 border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 hover:text-emerald-900 font-medium text-xs h-9 px-3"
+                            >
+                              {generatingSessionMeet ? (
+                                <svg className="h-3.5 w-3.5 animate-spin text-emerald-700" viewBox="0 0 24 24" fill="none">
+                                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/>
+                                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/>
+                                </svg>
+                              ) : (
+                                <Video className="h-3.5 w-3.5 text-emerald-700" />
+                              )}
+                              {generatingSessionMeet ? 'Generating…' : 'Generate Google Meet Link'}
+                            </Button>
+                          </div>
+                          {provider && (
+                            <span
+                              className="text-xs font-semibold flex items-center gap-1"
+                              style={{ color: provider.color }}
+                            >
+                              <span
+                                className="h-2 w-2 rounded-full inline-block"
+                                style={{ backgroundColor: provider.color }}
+                              />
+                              {provider.label} detected
+                            </span>
+                          )}
                           {seriesMode && !session.id ? (
                             <p className="text-[11px] text-slate-500">
                               <strong className="font-semibold text-slate-700">Note:</strong> A link added here applies to all sessions in this series.
@@ -2636,203 +2866,7 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
         </DialogContent>
       </Dialog>
       {mode === 'sessions' && calendar}
-      {(mode === 'sessions' || mode === 'today') &&
-        (() => {
-          const meeting = detectMeetingProvider(roomUrl)
-          const board = detectInteractiveResource(boardUrl)
-          const gridStudents = (
-            openSession
-              ? openSession.student_ids
-                  .map((id) => data.students.find((p) => p.id === id))
-                  .filter((p): p is Person => Boolean(p))
-              : data.students.filter((p) => p.status === 'active')
-          ).slice(0, 12)
-          return (
-            <details className="group rounded-xl border border-[var(--line)] bg-white">
-              <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 text-sm font-semibold text-[var(--navy)] [&::-webkit-details-marker]:hidden">
-                <Presentation className="h-4 w-4 text-[var(--emerald-dark)]" />
-                <span>Live virtual room &amp; interactive board</span>
-                <span className="ml-auto text-xs font-medium text-[var(--slate)] group-open:hidden">Show</span>
-                <span className="ml-auto hidden text-xs font-medium text-[var(--slate)] group-open:inline">Hide</span>
-              </summary>
-              <div className="space-y-3 border-t border-[var(--line)] p-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-xs text-slate-500">Launch a meeting, attach a board, then review learners side by side.</p>
-                <Button
-                  type="button"
-                  variant={artifactGrid ? 'default' : 'outline'}
-                  onClick={() => setArtifactGrid((v) => !v)}
-                  className="gap-1.5"
-                >
-                  <LayoutGrid className="h-4 w-4" />
-                  {artifactGrid ? 'Hide side-by-side view' : 'View learners’ work side by side'}
-                </Button>
-              </div>
 
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between">
-                    <label className="text-xs font-medium text-slate-600">Meeting link (Google Meet, Zoom, Teams)</label>
-                    {googleStatus?.connected ? (
-                      <span className="text-[11px] font-medium text-emerald-700 flex items-center gap-1">
-                        <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 inline-block" />
-                        Google: {googleStatus.email}
-                        <button
-                          type="button"
-                          className="ml-1 text-slate-400 hover:text-red-500 underline text-[10px]"
-                          disabled={disconnectingGoogle}
-                          onClick={disconnectGoogle}
-                        >
-                          {disconnectingGoogle ? '…' : 'disconnect'}
-                        </button>
-                      </span>
-                    ) : (
-                      <button
-                        type="button"
-                        className="text-[11px] font-medium text-blue-600 hover:text-blue-700 hover:underline flex items-center gap-1"
-                        onClick={() => { window.location.href = '/api/integrations/google/auth?returnTo=/sessions' }}
-                      >
-                        <GoogleIcon className="h-3 w-3" />
-                        Connect Google Account
-                      </button>
-                    )}
-                  </div>
-                  <div className="flex gap-2">
-                    <Input
-                      value={roomUrl}
-                      onChange={(e) => setRoomUrl(e.target.value)}
-                      placeholder="https://meet.google.com/…"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => void generateMeet()}
-                      disabled={generatingMeet}
-                      className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 transition-colors disabled:opacity-50"
-                    >
-                      {generatingMeet ? (
-                        <svg className="h-3.5 w-3.5 animate-spin" viewBox="0 0 24 24" fill="none">
-                          <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/>
-                          <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/>
-                        </svg>
-                      ) : (
-                        <Video className="h-3.5 w-3.5" />
-                      )}
-                      {generatingMeet ? '…' : 'Meet'}
-                    </button>
-                    <a
-                      href={meeting ? meeting.url : undefined}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      aria-disabled={!meeting}
-                      onClick={(e) => {
-                        if (!meeting) e.preventDefault()
-                      }}
-                      className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold text-white transition-colors ${
-                        meeting ? 'hover:opacity-90' : 'pointer-events-none opacity-40'
-                      }`}
-                      style={{ backgroundColor: meeting ? meeting.color : '#94A3B8' }}
-                    >
-                      <Video className="h-3.5 w-3.5" />
-                      Launch
-                    </a>
-                  </div>
-                  {meeting && (
-                    <p className="text-[11px] font-medium" style={{ color: meeting.color }}>
-                      {meeting.label} detected · {meeting.badge}
-                    </p>
-                  )}
-                </div>
-
-                <div className="space-y-1.5">
-                  <label className="text-xs font-medium text-slate-600">Interactive board (Whiteboard.chat or Canva)</label>
-                  <div className="flex gap-2">
-                    <Input
-                      value={boardUrl}
-                      onChange={(e) => setBoardUrl(e.target.value)}
-                      placeholder="https://whiteboard.chat/…"
-                    />
-                    <a
-                      href={board ? board.url : undefined}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      aria-disabled={!board}
-                      onClick={(e) => {
-                        if (!board) e.preventDefault()
-                      }}
-                      className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold transition-colors ${
-                        board
-                          ? 'border-[var(--line)] text-[var(--navy)] hover:bg-slate-50'
-                          : 'pointer-events-none border-[var(--line)] text-slate-400 opacity-50'
-                      }`}
-                    >
-                      <ExternalLink className="h-3.5 w-3.5" />
-                      Open
-                    </a>
-                    <Link
-                      href={openSession ? whiteboardHref(openSession.id, openSession.class_id) : '/whiteboard'}
-                      className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border-2 border-[var(--navy)] bg-[var(--navy)] px-3 py-2 text-xs font-bold text-white transition-colors hover:bg-[var(--navy-hover)]"
-                    >
-                      <Presentation className="h-3.5 w-3.5" />
-                      Open Whiteboard
-                    </Link>
-                  </div>
-                  {board && board.kind !== 'link' && (
-                    <div className="flex items-center gap-2">
-                      <p className="text-[11px] font-medium text-[var(--emerald-dark)]">{board.label} board attached</p>
-                      {board.iframeSafe && (
-                        <button
-                          type="button"
-                          onClick={() => setBoardPreview((v) => !v)}
-                          className="text-[11px] font-semibold text-[var(--navy)] underline underline-offset-2"
-                        >
-                          {boardPreview ? 'Hide preview' : 'Preview'}
-                        </button>
-                      )}
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              {board?.iframeSafe && boardPreview && (
-                <iframe
-                  title={`${board.label} board preview`}
-                  src={board.embedUrl}
-                  className="h-72 w-full rounded-lg border border-[var(--line)]"
-                  allow="fullscreen"
-                />
-              )}
-
-              {artifactGrid && (
-                <div className="rounded-lg border border-[var(--line)] bg-slate-50/70 p-3">
-                  <p className="mb-2 text-xs font-semibold text-slate-600">
-                    Learner check-in · {gridStudents.length} {gridStudents.length === 1 ? 'learner' : 'learners'}
-                    {openSession ? ` in ${data.classes.find((c) => c.id === openSession.class_id)?.name || 'this session'}` : ''}
-                  </p>
-                  {gridStudents.length === 0 ? (
-                    <p className="text-xs text-slate-500">No active learners to show yet.</p>
-                  ) : (
-                    <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-                      {gridStudents.map((p) => {
-                        const rec = openSession
-                          ? data.records.find((r) => r.session_id === openSession.id && r.student_id === p.id)
-                          : undefined
-                        return (
-                          <div key={p.id} className="rounded-lg border border-[var(--line)] bg-white p-2.5">
-                            <p className="truncate text-sm font-semibold text-[var(--navy)]">{name(p)}</p>
-                            <p className="mt-0.5 text-[11px] text-slate-500">
-                              {rec ? `${label(rec.attendance)} · ${label(rec.completion)}` : 'Awaiting check-in'}
-                            </p>
-                          </div>
-                        )
-                      })}
-                    </div>
-                  )}
-                </div>
-              )}
-              </div>
-            </details>
-          )
-        })()}
 
       {mode === 'activities' ? (
         <div className="space-y-4">

@@ -2,6 +2,7 @@ import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import {
   addDays,
+  buildMonth,
   buildWeek,
   isDateString,
   mondayOf,
@@ -40,10 +41,22 @@ export async function loadSchoolWeek(
   onlyClassIds?: string[],
   /** Show one class, or one teacher's sessions. Ids come from our own lists, never trusted as-is. */
   filter?: { classId?: string; teacherId?: string },
+  options?: { view?: 'week' | 'month'; monthParam?: string },
 ) {
   const timeZone = await getSchoolTimeZone(admin, schoolId)
   const today = todayIn(timeZone)
   const weekStart = mondayOf(isDateString(weekParam) ? weekParam : today)
+
+  const isMonth = options?.view === 'month'
+  const activeMonthDate = isDateString(options?.monthParam)
+    ? options.monthParam
+    : isDateString(weekParam)
+      ? weekParam
+      : today
+  const [mYear, mMonth] = activeMonthDate.slice(0, 7).split('-').map(Number)
+  const monthStart = `${mYear}-${String(mMonth).padStart(2, '0')}-01`
+  const lastDayOfMonth = new Date(Date.UTC(mYear, mMonth, 0)).getUTCDate()
+  const monthEnd = `${mYear}-${String(mMonth).padStart(2, '0')}-${String(lastDayOfMonth).padStart(2, '0')}`
 
   let query = admin
     .from('learning_sessions')
@@ -53,10 +66,17 @@ export async function loadSchoolWeek(
   if (onlyClassIds) query = query.in('class_id', onlyClassIds)
   if (filter?.classId) query = query.eq('class_id', filter.classId)
   if (filter?.teacherId) query = query.contains('guide_ids', [filter.teacherId])
+
+  const fetchStart = isMonth
+    ? `${addDays(mondayOf(monthStart), -2)}T00:00:00Z`
+    : `${addDays(weekStart, -1)}T00:00:00Z`
+  const fetchEnd = isMonth
+    ? `${addDays(monthEnd, 8)}T00:00:00Z`
+    : `${addDays(weekStart, 8)}T00:00:00Z`
+
   const sessions = await query
-    // Wide window; buildWeek keeps only sessions on a day of this week in the school's time zone.
-    .gte('starts_at', `${addDays(weekStart, -1)}T00:00:00Z`)
-    .lt('starts_at', `${addDays(weekStart, 8)}T00:00:00Z`)
+    .gte('starts_at', fetchStart)
+    .lt('starts_at', fetchEnd)
     .order('starts_at')
   const rows = sessions.data ?? []
   const classIds = [...new Set(rows.map((s) => s.class_id as string))]
@@ -86,6 +106,7 @@ export async function loadSchoolWeek(
     timeZone,
     today,
     week: buildWeek(weekStart, calendarSessions, timeZone),
+    month: buildMonth(activeMonthDate, calendarSessions, timeZone, today),
     failed: Boolean(sessions.error || classes.error || teachers.error),
   }
 }

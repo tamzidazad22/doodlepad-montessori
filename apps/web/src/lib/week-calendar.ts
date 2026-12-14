@@ -17,6 +17,23 @@ export type PlacedEvent = CalendarSession & {
 
 export type CalendarDay = { date: string; weekday: string; day: string; events: PlacedEvent[] }
 
+export type CalendarMonthDay = {
+  date: string
+  day: string
+  isCurrentMonth: boolean
+  isToday: boolean
+  weekday: string
+  sessions: (CalendarSession & { startMin: number; endMin: number })[]
+}
+
+export type CalendarMonth = {
+  monthKey: string
+  title: string
+  days: CalendarMonthDay[]
+  start: string
+  end: string
+}
+
 export type CalendarWeek = {
   start: string
   end: string
@@ -173,4 +190,83 @@ export function hourLabel(hour: number) {
 export function clockLabel(minutes: number) {
   const h = Math.floor(minutes / 60) % 24
   return `${h % 12 === 0 ? 12 : h % 12}:${String(minutes % 60).padStart(2, '0')}`
+}
+
+export function compactTimeLabel(minutes: number) {
+  const h24 = Math.floor(minutes / 60) % 24
+  const mins = minutes % 60
+  const h12 = h24 % 12 === 0 ? 12 : h24 % 12
+  const ampm = h24 < 12 ? 'a' : 'p'
+  return mins === 0 ? `${h12}${ampm}` : `${h12}:${String(mins).padStart(2, '0')}${ampm}`
+}
+
+export function addMonths(monthKey: string, delta: number) {
+  const [y, m] = monthKey.slice(0, 7).split('-').map(Number)
+  const d = new Date(Date.UTC(y, m - 1 + delta, 1))
+  const nextY = d.getUTCFullYear()
+  const nextM = String(d.getUTCMonth() + 1).padStart(2, '0')
+  return `${nextY}-${nextM}`
+}
+
+export function buildMonth(
+  monthDate: string,
+  sessions: CalendarSession[],
+  timeZone: string,
+  today: string,
+): CalendarMonth {
+  const [yStr, mStr] = monthDate.slice(0, 7).split('-')
+  const year = Number(yStr)
+  const monthNum = Number(mStr)
+  const monthKey = `${year}-${String(monthNum).padStart(2, '0')}`
+  const firstDate = `${monthKey}-01`
+  const daysInMonth = new Date(Date.UTC(year, monthNum, 0)).getUTCDate()
+  const lastDate = `${monthKey}-${String(daysInMonth).padStart(2, '0')}`
+
+  const gridStart = mondayOf(firstDate)
+  const lastDayUtc = new Date(toMs(lastDate)).getUTCDay()
+  const daysToSunday = (7 - lastDayUtc) % 7
+  const gridEnd = addDays(lastDate, daysToSunday)
+
+  const totalDays = Math.round((toMs(gridEnd) - toMs(gridStart)) / 86400000) + 1
+  const gridDates = Array.from({ length: totalDays }, (_, i) => addDays(gridStart, i))
+
+  const byDate = new Map<string, (CalendarSession & { startMin: number; endMin: number })[]>(
+    gridDates.map((d) => [d, []]),
+  )
+  for (const s of sessions) {
+    const from = localDateTime(s.startsAt, timeZone)
+    const to = localDateTime(s.endsAt, timeZone)
+    const bucket = byDate.get(from.date)
+    if (!bucket) continue
+    const endMin = to.date === from.date ? Math.max(to.minutes, from.minutes + 15) : 1440
+    bucket.push({ ...s, startMin: from.minutes, endMin })
+  }
+
+  const weekdayFmt = new Intl.DateTimeFormat('en-CA', { weekday: 'short', timeZone: 'UTC' })
+  const days: CalendarMonthDay[] = gridDates.map((date) => {
+    const dayEvents = (byDate.get(date) || []).sort((a, b) => a.startMin - b.startMin)
+    return {
+      date,
+      day: String(Number(date.slice(8))),
+      isCurrentMonth: date.slice(0, 7) === monthKey,
+      isToday: date === today,
+      weekday: weekdayFmt.format(new Date(toMs(date))),
+      sessions: dayEvents,
+    }
+  })
+
+  const monthTitleFormatter = new Intl.DateTimeFormat('en-US', {
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  })
+  const title = monthTitleFormatter.format(new Date(Date.UTC(year, monthNum - 1, 1)))
+
+  return {
+    monthKey,
+    title,
+    days,
+    start: gridStart,
+    end: gridEnd,
+  }
 }
