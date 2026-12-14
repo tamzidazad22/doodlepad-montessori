@@ -6,6 +6,8 @@ import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { DatePicker } from '@/components/ui/DatePicker'
+import { TimeDropdown } from '@/components/ui/TimeDropdown'
 import { Textarea } from '@/components/ui/textarea'
 import { DisclosureChevron } from '@/components/ui/disclosure-chevron'
 import { summarizeObjectives } from '@/lib/activity-summary'
@@ -1727,7 +1729,7 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
                       <>
                         <div className="space-y-1.5">
                           <label className="text-sm font-medium text-slate-700">
-                            Session Topic / Subject Title
+                            Session Topic / Subject Title <span className="text-red-500">*</span>
                           </label>
                           <Input
                             placeholder="e.g. Mathematics, Morning Circle, Science Workshop..."
@@ -1861,12 +1863,10 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
                                     <Calendar className="h-3.5 w-3.5 text-[var(--emerald-dark)]" />
                                     Session Date
                                   </label>
-                                  <Input
-                                    type="date"
+                                  <DatePicker
                                     required
                                     value={sessionDate}
-                                    onChange={(e) => updateSessionDateTime(e.target.value, sessionStartTime, currentDuration)}
-                                    className="bg-white text-sm"
+                                    onChange={(val) => updateSessionDateTime(val, sessionStartTime, currentDuration)}
                                   />
                                 </div>
                                 <div className="space-y-1.5">
@@ -1874,12 +1874,10 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
                                     <Clock className="h-3.5 w-3.5 text-[var(--emerald-dark)]" />
                                     Start Time
                                   </label>
-                                  <Input
-                                    type="time"
+                                  <TimeDropdown
                                     required
                                     value={sessionStartTime}
-                                    onChange={(e) => updateSessionDateTime(sessionDate, e.target.value, currentDuration)}
-                                    className="bg-white text-sm"
+                                    onChange={(val) => updateSessionDateTime(sessionDate, val, currentDuration)}
                                   />
                                 </div>
                               </div>

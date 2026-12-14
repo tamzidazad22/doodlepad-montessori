@@ -1,7 +1,7 @@
 import { PAYMENT_CURRENCIES } from '@/lib/payments'
 import { GENERATE_FROM_DAY, GENERATION_DAYS } from '@/lib/recurring-billing'
 
-export const DEFAULT_TIME_ZONE = 'America/Toronto'
+export const DEFAULT_TIME_ZONE = 'America/Chicago'
 export const DEFAULT_CURRENCY = 'USD'
 export const NAME_MAX = 120
 export const INSTRUCTIONS_MAX = 1000
