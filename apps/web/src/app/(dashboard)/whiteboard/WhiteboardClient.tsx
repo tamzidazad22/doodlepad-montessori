@@ -885,7 +885,10 @@ function Studio({
       })
       const data = await res.json() as { ok: boolean; active: boolean; meet_url?: string | null }
       if (res.ok) {
-        setMeeting({ active: data.active, meet_url: data.meet_url ?? null })
+        setMeeting((prev) => ({
+          active: data.active,
+          meet_url: data.meet_url !== undefined ? data.meet_url : (prev?.meet_url ?? null),
+        }))
         if (action === 'start' && data.meet_url) {
           window.open(data.meet_url, '_blank', 'noopener,noreferrer')
         }

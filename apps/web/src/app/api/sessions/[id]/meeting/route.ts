@@ -185,7 +185,8 @@ export async function POST(
         .eq('id', sessionId)
         .eq('school_id', session.school_id)
       if (error) throw error
-      return NextResponse.json({ ok: true, active: false })
+      const preservedUrl = ((newSnap as Record<string, unknown>).meeting_url as string) || resolveSessionMeetingUrl(session) || null
+      return NextResponse.json({ ok: true, active: false, meet_url: preservedUrl })
     }
   } catch {
     return NextResponse.json({ error: 'Could not update session meeting status.' }, { status: 500 })
