@@ -10,6 +10,7 @@ type PushBody = {
   classId: string
   sessionId?: string | null
   mode?: PushMode
+  studentIds?: string[]
   doc: {
     template: BoardTemplate
     templatePrompts?: string[]
@@ -68,6 +69,18 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: true, pushed_count: 0, message: 'No students enrolled in this class.' })
     }
 
+    let targetStudentIds: string[] = studentIds
+    if (body.studentIds !== undefined) {
+      if (Array.isArray(body.studentIds)) {
+        targetStudentIds = (body.studentIds as unknown[]).filter(
+          (id): id is string => typeof id === 'string' && isUuid(id) && studentIds.includes(id),
+        )
+        if (targetStudentIds.length === 0) {
+          return NextResponse.json({ error: 'No valid enrolled students selected.' }, { status: 400 })
+        }
+      }
+    }
+
     const teacherDoc = deserializeBoard(rawDoc)
     const now = new Date().toISOString()
 
@@ -80,7 +93,7 @@ export async function POST(req: NextRequest) {
         .eq('class_id', classId)
         .eq('kind', 'student')
       q = sessionId ? q.eq('session_id', sessionId) : q.is('session_id', null)
-      q = q.in('student_id', studentIds)
+      q = q.in('student_id', targetStudentIds)
       const { data } = await q
       existingBoards = (data as Record<string, unknown>[] | null) ?? []
     }
@@ -95,7 +108,7 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    const rows = studentIds.map((studentId) => {
+    const rows = targetStudentIds.map((studentId) => {
       let mergedObjects: BoardObject[]
       if (mode === 'merge') {
         const studentObjects = existingByStudent.get(studentId)
@@ -135,7 +148,7 @@ export async function POST(req: NextRequest) {
       throw error
     }
 
-    return NextResponse.json({ ok: true, pushed_count: studentIds.length, pushed_at: now, mode })
+    return NextResponse.json({ ok: true, pushed_count: targetStudentIds.length, pushed_at: now, mode })
   } catch {
     return NextResponse.json({ error: 'Push failed. Try again.' }, { status: 500 })
   }

@@ -445,3 +445,132 @@ test('DeleteBoardModal is rendered outside the activeTab === canvas block', () =
   assert.ok(!canvasBlock.includes('<DeleteBoardModal'), 'DeleteBoardModal must NOT be inside the activeTab === canvas block')
   assert.ok(clientSrc.includes('<DeleteBoardModal'), 'DeleteBoardModal must exist in the component')
 })
+
+// ---- Selective student push ---------------------------------------------------------------------
+
+const STUDENT_C = uuid(22)
+
+function createPushRoute(tables = {}) {
+  const allTables = {
+    schools: [{ id: SCHOOL_ID, module_visibility: null }],
+    school_classes: [{ id: CLASS_ID, school_id: SCHOOL_ID, student_ids: [STUDENT_A, STUDENT_B] }],
+    whiteboard_boards: [],
+    ...tables,
+  }
+  const db = makeFakeDb(allTables)
+
+  const mod = loadTypescript(file('src/app/api/whiteboard/push/route.ts'), {
+    'next/server': {
+      NextResponse: {
+        json: (body, init) => ({
+          status: init?.status ?? 200,
+          body,
+          json: async () => body,
+        }),
+      },
+    },
+    '@/lib/whiteboard': wb,
+    '@/lib/modules': moduleVisibility,
+    '@/lib/whiteboard-server': {
+      isMissingBoardsTable: () => false,
+      resolveWhiteboardScope: async () => ({
+        ok: true,
+        access: {
+          role: 'teacher_guide',
+          user: { id: TEACHER_USER_ID },
+          schoolIds: [SCHOOL_ID],
+          db,
+          classes: [{ id: CLASS_ID }],
+        },
+        schoolId: SCHOOL_ID,
+        classId: CLASS_ID,
+        sessionId: SESSION_ID,
+      }),
+    },
+  })
+
+  return { mod, tables: allTables }
+}
+
+test('POST /api/whiteboard/push with explicit studentIds only pushes to the specified students', async () => {
+  const { mod, tables } = createPushRoute()
+  const req = {
+    json: async () => ({
+      classId: CLASS_ID,
+      sessionId: SESSION_ID,
+      studentIds: [STUDENT_A],
+      doc: {
+        template: 'blank',
+        objects: [stroke('t1')],
+      },
+    }),
+  }
+
+  const res = await mod.POST(req)
+  assert.equal(res.status, 200)
+  assert.equal(res.body.ok, true)
+  assert.equal(res.body.pushed_count, 1)
+  assert.equal(tables.whiteboard_boards.length, 1)
+  assert.equal(tables.whiteboard_boards[0].student_id, STUDENT_A)
+})
+
+test('POST /api/whiteboard/push ignores student IDs not enrolled in the class', async () => {
+  const { mod, tables } = createPushRoute()
+  const req = {
+    json: async () => ({
+      classId: CLASS_ID,
+      sessionId: SESSION_ID,
+      studentIds: [STUDENT_A, STUDENT_C, 'not-a-uuid'],
+      doc: {
+        template: 'blank',
+        objects: [stroke('t1')],
+      },
+    }),
+  }
+
+  const res = await mod.POST(req)
+  assert.equal(res.status, 200)
+  assert.equal(res.body.ok, true)
+  assert.equal(res.body.pushed_count, 1)
+  assert.equal(tables.whiteboard_boards.length, 1)
+  assert.equal(tables.whiteboard_boards[0].student_id, STUDENT_A)
+})
+
+test('POST /api/whiteboard/push with empty or invalid target selection returns an appropriate error', async () => {
+  const { mod } = createPushRoute()
+
+  // Empty studentIds array
+  const resEmpty = await mod.POST({
+    json: async () => ({
+      classId: CLASS_ID,
+      sessionId: SESSION_ID,
+      studentIds: [],
+      doc: { template: 'blank', objects: [stroke('t1')] },
+    }),
+  })
+  assert.equal(resEmpty.status, 400)
+  assert.equal(resEmpty.body.error, 'No valid enrolled students selected.')
+
+  // Array containing only non-enrolled or invalid UUIDs
+  const resInvalid = await mod.POST({
+    json: async () => ({
+      classId: CLASS_ID,
+      sessionId: SESSION_ID,
+      studentIds: [STUDENT_C, 'not-a-uuid'],
+      doc: { template: 'blank', objects: [stroke('t1')] },
+    }),
+  })
+  assert.equal(resInvalid.status, 400)
+  assert.equal(resInvalid.body.error, 'No valid enrolled students selected.')
+})
+
+test('WhiteboardClient selective student push modal UI integration', () => {
+  assert.ok(clientSrc.includes('selectedPushStudentIds'), 'Should maintain selectedPushStudentIds state')
+  assert.ok(clientSrc.includes('Target Students ('), 'Should render target students header')
+  assert.ok(clientSrc.includes('Deselect all'), 'Should render Deselect all button')
+  assert.ok(clientSrc.includes('Select all'), 'Should render Select all button')
+  assert.ok(clientSrc.includes('accent-indigo-600'), 'Checkboxes should have accent-indigo-600 styling')
+  assert.ok(clientSrc.includes('Select at least 1 student to push slates.'), 'Should show helper text when none selected')
+  assert.match(clientSrc, /Push to \{selectedPushStudentIds\.size\} Slate/, 'Primary button should dynamic label')
+  assert.ok(clientSrc.includes('studentIds: Array.from(selectedPushStudentIds)'), 'Payload should include selected studentIds')
+})
