@@ -54,6 +54,7 @@ import StudentAssignmentSlate from '@/components/student/StudentAssignmentSlate'
 import { MiniBoard } from '@/components/whiteboard/WhiteboardCanvas'
 import { hasActiveDraftSlate } from '@/lib/whiteboard'
 import { formatGalleryCard } from '@/types/assignments'
+import { AssignmentReview, AssignmentRevisionNotice } from '@/components/students/AssignmentReview'
 import {
   type SubmissionMethodType,
   isSubmissionMethodValid,
@@ -164,6 +165,7 @@ export type SubmissionData = {
   score: number | null
   mastery_rating: number | null
   feedback: string | null
+  notes?: string | null
   revision_note: string | null
   submitted_at: string
   reviewed_at: string | null
@@ -755,7 +757,12 @@ export default function AssignmentsClient({
     if (activeReviewItem?.submission) {
       setGradeMastery(activeReviewItem.submission.mastery_rating)
       setGradeScore(activeReviewItem.submission.score ?? '')
-      setGradeFeedback(activeReviewItem.submission.feedback ?? activeReviewItem.submission.revision_note ?? '')
+      setGradeFeedback(
+        activeReviewItem.submission.feedback ??
+        activeReviewItem.submission.notes ??
+        activeReviewItem.submission.revision_note ??
+        ''
+      )
     } else {
       setGradeMastery(null)
       setGradeScore('')
@@ -1475,15 +1482,18 @@ export default function AssignmentsClient({
                     {/* Teacher Status Pills */}
                     {!isStudent && (
                       <>
-                        {needsReviewCount > 0 ? (
+                        {approvedCount > 0 && approvedCount === submittedCount ? (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">
+                            <CheckCircle2 className="h-3 w-3 text-emerald-600" /> All Graded ({approvedCount}/{submittedCount})
+                          </span>
+                        ) : approvedCount > 0 && needsReviewCount > 0 ? (
+                          <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-900">
+                            <span className="h-1.5 w-1.5 rounded-full bg-amber-500" /> {needsReviewCount} Needs Review · <span className="text-emerald-700 font-bold">{approvedCount} Graded</span>
+                          </span>
+                        ) : needsReviewCount > 0 ? (
                           <span className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-800">
                             <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
                             {needsReviewCount} Needs Review
-                          </span>
-                        ) : approvedCount > 0 && approvedCount === submittedCount ? (
-                          <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">
-                            <CheckCircle2 className="h-3 w-3 text-emerald-600" />
-                            All Graded
                           </span>
                         ) : (
                           <span className="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs font-medium text-slate-600">
@@ -2390,9 +2400,11 @@ export default function AssignmentsClient({
                               </span>
                             )}
                             {item.status === 'reviewed' && (
-                              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.2 text-[10px] font-semibold text-emerald-700">
+                              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
                                 <CheckCircle2 className="h-2.5 w-2.5 text-emerald-600" />
-                                Approved
+                                <span>
+                                  ✓ Graded{item.submission?.mastery_rating !== null && item.submission?.mastery_rating !== undefined ? ` · Level ${item.submission.mastery_rating}` : item.submission?.score !== null && item.submission?.score !== undefined ? ` · ${item.submission.score} pts` : ''}
+                                </span>
                               </span>
                             )}
                             {item.status === 'revision_requested' && (
@@ -2763,6 +2775,26 @@ export default function AssignmentsClient({
 
                   {/* Bottom Rapid Evaluation Bar */}
                   <div className="mt-6 rounded-[13px] border border-slate-200 bg-white p-5 shadow-sm space-y-4">
+                    {activeReviewItem.status === 'reviewed' && (
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-semibold text-emerald-900">
+                        <div className="flex items-center gap-1.5">
+                          <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                          <span className="font-bold">✓ Graded &amp; Approved</span>
+                        </div>
+                        {activeReviewItem.submission?.mastery_rating !== null && activeReviewItem.submission?.mastery_rating !== undefined ? (
+                          <span className="rounded-lg border border-emerald-300 bg-white px-2.5 py-1 text-xs font-bold text-emerald-800 shadow-2xs">
+                            Level {activeReviewItem.submission.mastery_rating}
+                            {MASTERY_LEVELS.find((l) => l.score === activeReviewItem.submission?.mastery_rating)?.label
+                              ? ` · ${MASTERY_LEVELS.find((l) => l.score === activeReviewItem.submission?.mastery_rating)?.label}`
+                              : ''}
+                          </span>
+                        ) : activeReviewItem.submission?.score !== null && activeReviewItem.submission?.score !== undefined ? (
+                          <span className="rounded-lg border border-emerald-300 bg-white px-2.5 py-1 text-xs font-bold text-emerald-800 shadow-2xs tabular-nums">
+                            {activeReviewItem.submission.score} / {reviewAssignment.points || 100} pts
+                          </span>
+                        ) : null}
+                      </div>
+                    )}
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       {/* Grading Scale Input */}
                       {reviewAssignment.grading_type === 'mastery' ? (
@@ -2861,38 +2893,64 @@ export default function AssignmentsClient({
       {/* ------------------------------------------------------------- */}
       {/* Student Focused Submission Station */}
       {/* ------------------------------------------------------------- */}
-      {studentActiveAssignment && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-0 backdrop-blur-xs sm:p-4">
-          <div className="relative flex h-[100dvh] w-full max-w-2xl flex-col border border-slate-200 bg-white shadow-2xl sm:h-auto sm:max-h-[90vh] sm:rounded-[13px]">
-            {/* Header */}
-            <div className="flex items-start justify-between gap-3 border-b border-slate-200 px-4 py-3 sm:px-6 sm:py-4">
-              <div className="min-w-0">
-                <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
-                  {studentActiveAssignment.className || 'Class Assignment'} •{' '}
-                  {formatDue(studentActiveAssignment.due_date)}
-                </span>
-                <h2 className="break-words text-base font-bold text-slate-900">
-                  {studentActiveAssignment.title}
-                </h2>
-              </div>
-              <button
-                type="button"
-                aria-label="Close assignment"
-                onClick={() => setStudentActiveAssignment(null)}
-                disabled={studentPhotoUploading || studentSubmitting}
-                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-slate-500 hover:bg-slate-100 hover:text-slate-700 disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
+      {studentActiveAssignment && (() => {
+        const studentSub = submissions.find((s) => s.assignment_id === studentActiveAssignment.id)
+        const isReviewed = studentSub?.status === 'reviewed'
+        const isRevisionRequested = studentSub?.status === 'revision_requested'
 
-            {/* Submission Body */}
-            <form onSubmit={handleStudentSubmit} className="flex-1 space-y-5 overflow-x-hidden overflow-y-auto p-4 sm:p-6">
-              {studentSubmitSuccess && (
-                <div className="rounded-[11px] border border-emerald-200 bg-emerald-50 p-3 text-xs font-semibold text-emerald-800">
-                  Assignment submitted successfully!
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-0 backdrop-blur-xs sm:p-4">
+            <div className="relative flex h-[100dvh] w-full max-w-2xl flex-col border border-slate-200 bg-white shadow-2xl sm:h-auto sm:max-h-[90vh] sm:rounded-[13px]">
+              {/* Header */}
+              <div className="flex items-start justify-between gap-3 border-b border-slate-200 px-4 py-3 sm:px-6 sm:py-4">
+                <div className="min-w-0">
+                  <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
+                    {studentActiveAssignment.className || 'Class Assignment'} •{' '}
+                    {formatDue(studentActiveAssignment.due_date)}
+                  </span>
+                  <h2 className="break-words text-base font-bold text-slate-900">
+                    {studentActiveAssignment.title}
+                  </h2>
                 </div>
-              )}
+                <button
+                  type="button"
+                  aria-label="Close assignment"
+                  onClick={() => setStudentActiveAssignment(null)}
+                  disabled={studentPhotoUploading || studentSubmitting}
+                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-slate-500 hover:bg-slate-100 hover:text-slate-700 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              {/* Submission Body or Graded Review View */}
+              {isReviewed && studentSub ? (
+                <div className="flex-1 space-y-5 overflow-x-hidden overflow-y-auto p-4 sm:p-6">
+                  <AssignmentReview
+                    submission={studentSub}
+                    assignmentTitle={studentActiveAssignment.title}
+                    points={studentActiveAssignment.points}
+                  />
+                  <div className="flex items-center justify-end pt-2">
+                    <button
+                      type="button"
+                      onClick={() => setStudentActiveAssignment(null)}
+                      className="min-h-11 rounded-[11px] bg-[var(--navy)] px-6 py-2 text-sm font-semibold text-white shadow-xs hover:bg-[var(--navy-hover)]"
+                    >
+                      Close
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <form onSubmit={handleStudentSubmit} className="flex-1 space-y-5 overflow-x-hidden overflow-y-auto p-4 sm:p-6">
+                  {isRevisionRequested && studentSub && (
+                    <AssignmentRevisionNotice submission={studentSub} />
+                  )}
+                  {studentSubmitSuccess && (
+                    <div className="rounded-[11px] border border-emerald-200 bg-emerald-50 p-3 text-xs font-semibold text-emerald-800">
+                      Assignment submitted successfully!
+                    </div>
+                  )}
               {studentSubmitError && (
                 <div role="alert" className="rounded-[11px] border border-rose-200 bg-rose-50 p-3 text-sm font-semibold text-rose-800">
                   {studentSubmitError}
@@ -3650,9 +3708,11 @@ export default function AssignmentsClient({
                 </button>
               </div>
             </form>
+              )}
           </div>
         </div>
-      )}
+        )
+      })()}
 
       {/* 1-Click Interactive Student Assignment Slate */}
       {slateOpen && slateMaterial && studentActiveAssignment && (

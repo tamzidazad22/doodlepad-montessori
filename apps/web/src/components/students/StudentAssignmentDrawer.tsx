@@ -24,6 +24,7 @@ import {
 import type { AuditChecklist } from '@/types/assignments'
 import { getTemplateBadgeInfo, type TemplateMaterial } from '@/lib/template-doctor'
 import StudentAssignmentSlate from '@/components/student/StudentAssignmentSlate'
+import { AssignmentReview, AssignmentRevisionNotice } from '@/components/students/AssignmentReview'
 import StudentCanvas from '@/components/student/StudentCanvas'
 import VoiceRecorder from '@/components/student/VoiceRecorder'
 import CameraSnapshot from '@/components/student/CameraSnapshot'
@@ -96,6 +97,12 @@ export default function StudentAssignmentDrawer({
   React.useEffect(() => {
     if (existingSubmission) {
       setCurrentSubmission(existingSubmission)
+      if (existingSubmission.quiz_answers?._work_link) {
+        setDraftLink(existingSubmission.quiz_answers._work_link)
+      }
+      if (existingSubmission.response) {
+        setReflectionText(existingSubmission.response)
+      }
       return
     }
     if (isOpen && assignment.id) {
@@ -106,6 +113,9 @@ export default function StudentAssignmentDrawer({
             setCurrentSubmission(data.submission)
             if (data.submission.quiz_answers?._work_link) {
               setDraftLink(data.submission.quiz_answers._work_link)
+            }
+            if (data.submission.response) {
+              setReflectionText(data.submission.response)
             }
           }
         })
@@ -322,14 +332,35 @@ export default function StudentAssignmentDrawer({
           </button>
         </div>
 
-        {/* Form Body */}
-        <form onSubmit={handleSubmit} className="flex-1 space-y-5 overflow-y-auto p-6">
-          {submitSuccess && (
-            <div className="flex items-center gap-2 rounded-[11px] border border-emerald-200 bg-emerald-50 p-3 text-xs font-semibold text-emerald-800">
-              <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-              Work submitted successfully! Your submission has been sent to your guide.
+        {/* Form Body or Graded Review View */}
+        {currentSubmission?.status === 'reviewed' ? (
+          <div className="flex-1 space-y-5 overflow-y-auto p-6">
+            <AssignmentReview
+              submission={currentSubmission}
+              assignmentTitle={assignment.title}
+              points={(assignment as any).points}
+            />
+            <div className="flex items-center justify-end border-t border-slate-200 pt-3">
+              <button
+                type="button"
+                onClick={onClose}
+                className="rounded-[11px] bg-[var(--navy)] px-6 py-2 text-xs font-bold text-white shadow-xs hover:bg-[var(--navy-hover)]"
+              >
+                Close
+              </button>
             </div>
-          )}
+          </div>
+        ) : (
+          <form onSubmit={handleSubmit} className="flex-1 space-y-5 overflow-y-auto p-6">
+            {currentSubmission?.status === 'revision_requested' && (
+              <AssignmentRevisionNotice submission={currentSubmission} />
+            )}
+            {submitSuccess && (
+              <div className="flex items-center gap-2 rounded-[11px] border border-emerald-200 bg-emerald-50 p-3 text-xs font-semibold text-emerald-800">
+                <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                Work submitted successfully! Your submission has been sent to your guide.
+              </div>
+            )}
 
           {submitError && (
             <div className="rounded-[11px] border border-rose-200 bg-rose-50 p-3 text-xs font-semibold text-rose-800">
@@ -781,25 +812,26 @@ export default function StudentAssignmentDrawer({
             </div>
           </div>
 
-          {/* Actions */}
-          <div className="flex items-center justify-end gap-2 border-t border-slate-200 pt-3">
-            <button
-              type="button"
-              onClick={onClose}
-              disabled={submitting}
-              className="rounded-[11px] border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={submitting || photoUploading || fileUploading}
-              className="rounded-[11px] bg-[var(--navy)] px-6 py-2 text-xs font-bold text-white shadow-xs hover:bg-[var(--navy-hover)] disabled:opacity-50"
-            >
-              {submitting ? 'Submitting Work...' : 'Submit Work'}
-            </button>
-          </div>
-        </form>
+            {/* Actions */}
+            <div className="flex items-center justify-end gap-2 border-t border-slate-200 pt-3">
+              <button
+                type="button"
+                onClick={onClose}
+                disabled={submitting}
+                className="rounded-[11px] border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={submitting || photoUploading || fileUploading}
+                className="rounded-[11px] bg-[var(--navy)] px-6 py-2 text-xs font-bold text-white shadow-xs hover:bg-[var(--navy-hover)] disabled:opacity-50"
+              >
+                {submitting ? 'Submitting Work...' : currentSubmission?.status === 'revision_requested' ? 'Resubmit Revised Work' : 'Submit Work'}
+              </button>
+            </div>
+          </form>
+        )}
       </div>
 
       {/* 1-Click Interactive Student Assignment Slate Modal */}

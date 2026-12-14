@@ -5,6 +5,7 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type React
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import { Button } from '@/components/ui/button'
+import { DateTimePicker } from '@/components/ui/DateTimePicker'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { DisclosureChevron } from '@/components/ui/disclosure-chevron'
@@ -1695,20 +1696,20 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
                         <div className="grid gap-4 sm:grid-cols-2">
                           <div className="space-y-1">
                             <label className="text-sm font-medium text-slate-700">Starts</label>
-                            <Input
+                            <DateTimePicker
                               required
-                              type="datetime-local"
                               value={session.starts_at}
-                              onChange={(e) => updateSession({ starts_at: e.target.value })}
+                              onChange={(val) => updateSession({ starts_at: val })}
+                              placeholder="Select start time..."
                             />
                           </div>
                           <div className="space-y-1">
                             <label className="text-sm font-medium text-slate-700">Ends</label>
-                            <Input
+                            <DateTimePicker
                               required
-                              type="datetime-local"
                               value={session.ends_at}
-                              onChange={(e) => updateSession({ ends_at: e.target.value })}
+                              onChange={(val) => updateSession({ ends_at: val })}
+                              placeholder="Select end time..."
                             />
                           </div>
                         </div>
