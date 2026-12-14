@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import { ArrowLeft, Check, CheckCircle2, ChevronDown, ChevronUp, Columns2, Copy, Download, ExternalLink, Focus, Folder, ImageIcon, LayoutGrid, Link2, MessageSquarePlus, Minimize2, Paperclip, Pencil, Plus, Presentation, Radio, Save, Send, Trash2, Users, Video, X } from 'lucide-react'
+import { ArrowLeft, Check, CheckCircle2, ChevronDown, ChevronUp, Columns2, Copy, Download, ExternalLink, Focus, Folder, ImageIcon, LayoutGrid, Link2, MessageSquarePlus, Minimize2, Paperclip, Pencil, Plus, Presentation, Radio, Save, Search, Send, Sparkles, Trash2, Users, Video, X } from 'lucide-react'
 import BoardCanvas, { MiniBoard, exportBoardPng, processImageFile, uid, type ToolId } from '@/components/whiteboard/WhiteboardCanvas'
 import SharedBoardPanel from '@/components/whiteboard/SharedBoardPanel'
 import WhiteboardToolbar from '@/components/whiteboard/WhiteboardToolbar'
@@ -424,6 +424,66 @@ function Studio({
     setMyBoards(boards)
     try { window.localStorage.setItem(myBoardsKey, JSON.stringify(boards)) } catch { /* private mode */ }
   }, [myBoardsKey])
+
+  // Filter states for My Boards
+  const [sessionFilter, setSessionFilter] = useState<string>('all')
+  const [dateFilter, setDateFilter] = useState<'all' | 'today' | 'week' | 'month'>('all')
+  const [searchQuery, setSearchQuery] = useState('')
+  const [prepModalOpen, setPrepModalOpen] = useState(false)
+
+  const upcomingSessions = useMemo(() => {
+    const now = Date.now()
+    return classSessions
+      .filter((s) => new Date(s.starts_at).getTime() > now)
+      .sort((a, b) => new Date(a.starts_at).getTime() - new Date(b.starts_at).getTime())
+  }, [classSessions])
+
+  const pastSessions = useMemo(() => {
+    const now = Date.now()
+    return classSessions
+      .filter((s) => new Date(s.starts_at).getTime() <= now)
+      .sort((a, b) => new Date(b.starts_at).getTime() - new Date(a.starts_at).getTime())
+  }, [classSessions])
+
+  const filteredBoards = useMemo(() => {
+    return myBoards.filter((b) => {
+      const boardSession = classSessions.find((s) => s.id === b.sessionId)
+      const isFuture = boardSession ? new Date(boardSession.starts_at).getTime() > Date.now() : false
+      const isPast = boardSession ? new Date(boardSession.starts_at).getTime() <= Date.now() : false
+
+      // Apply sessionFilter
+      if (sessionFilter === 'upcoming') {
+        if (!isFuture) return false
+      } else if (sessionFilter === 'past') {
+        if (!isPast) return false
+      } else if (sessionFilter === 'none') {
+        if (b.sessionId) return false
+      } else if (sessionFilter !== 'all') {
+        if (b.sessionId !== sessionFilter) return false
+      }
+
+      // Apply dateFilter
+      if (dateFilter === 'today') {
+        if (new Date(b.updatedAt).toDateString() !== new Date().toDateString()) return false
+      } else if (dateFilter === 'week') {
+        if (Date.now() - new Date(b.updatedAt).getTime() > 7 * 86_400_000) return false
+      } else if (dateFilter === 'month') {
+        if (Date.now() - new Date(b.updatedAt).getTime() > 30 * 86_400_000) return false
+      }
+
+      // Apply searchQuery
+      if (searchQuery.trim()) {
+        const q = searchQuery.trim().toLowerCase()
+        const titleMatch = b.title.toLowerCase().includes(q)
+        const sessionMatch = boardSession ? boardSession.title.toLowerCase().includes(q) : false
+        if (!titleMatch && !sessionMatch) return false
+      }
+
+      return true
+    })
+  }, [myBoards, classSessions, sessionFilter, dateFilter, searchQuery])
+
+  const isFilterActive = sessionFilter !== 'all' || dateFilter !== 'all' || searchQuery.trim() !== ''
 
   // Online session state
   type MeetingState = { active: boolean; meet_url: string | null } | null
@@ -910,6 +970,61 @@ function Studio({
     dirty.current = true
     void putBoard(isTeacher ? 'teacher' : 'student', isTeacher ? null : (self?.id ?? null), [], 'blank', false, isTeacher ? broadcasting : undefined, [], null)
     setActiveTab('canvas')
+  }
+
+  function handleOpenBoard(b: MyBoard) {
+    if (b.sessionId) {
+      onSelectSession?.(b.sessionId)
+    } else {
+      onSelectSession?.('')
+    }
+    setHist(createHistory(b.objects))
+    setTemplate(b.template)
+    if (b.templatePrompts && b.templatePrompts.length > 0) {
+      setTemplatePrompts(b.templatePrompts)
+    }
+    setBoardTitle(b.title)
+    boardTitleRef.current = b.title
+    setTitleDraft(b.title)
+    if (b.backgroundUrl) {
+      setBackgroundUrl(b.backgroundUrl)
+      backgroundUrlRef.current = b.backgroundUrl
+    } else {
+      setBackgroundUrl(null)
+      backgroundUrlRef.current = null
+    }
+    dirty.current = true
+    setActiveTab('canvas')
+  }
+
+  function handlePrepForSession(targetSession: WhiteboardSession) {
+    const prepTitle = `Prep: ${targetSession.title} (${dateLabel(targetSession.starts_at)})`
+    const newBoard: MyBoard = {
+      id: uid(),
+      classId: klass.id,
+      sessionId: targetSession.id,
+      title: prepTitle,
+      template: 'blank',
+      templatePrompts: ['I notice', 'I wonder', 'Because'],
+      backgroundUrl: null,
+      objects: [],
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    }
+    saveMyBoards([...myBoards, newBoard])
+    onSelectSession?.(targetSession.id)
+    setBoardTitle(prepTitle)
+    boardTitleRef.current = prepTitle
+    setTitleDraft(prepTitle)
+    setHist(createHistory([]))
+    setTemplate('blank')
+    setTemplatePrompts(['I notice', 'I wonder', 'Because'])
+    setBackgroundUrl(null)
+    backgroundUrlRef.current = null
+    dirty.current = true
+    void putBoard(isTeacher ? 'teacher' : 'student', isTeacher ? null : (self?.id ?? null), [], 'blank', false, isTeacher ? broadcasting : undefined, [], null)
+    setActiveTab('canvas')
+    setPrepModalOpen(false)
   }
 
   // ---- teacher: feedback layer on a student's canvas ----------------------------------------------
@@ -1635,24 +1750,122 @@ function Studio({
           )}
         </div>
 
-        <Button
-          type="button"
-          variant="default"
-          size="sm"
-          onClick={handleNewBoard}
-          className="gap-1.5 shadow-2xs font-bold"
-        >
-          <Plus className="h-4 w-4" />
-          <span>New Board</span>
-        </Button>
+        <div className="flex items-center gap-2">
+          {activeTab === 'boards' && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setPrepModalOpen(true)}
+              className="gap-1.5 shadow-2xs font-semibold text-indigo-700 border-indigo-200 bg-indigo-50 hover:bg-indigo-100 hover:text-indigo-800"
+            >
+              <Sparkles className="h-4 w-4 text-indigo-600" />
+              <span>Prep for Session</span>
+            </Button>
+          )}
+          <Button
+            type="button"
+            variant="default"
+            size="sm"
+            onClick={handleNewBoard}
+            className="gap-1.5 shadow-2xs font-bold"
+          >
+            <Plus className="h-4 w-4" />
+            <span>New Board</span>
+          </Button>
+        </div>
       </div>
 
       {/* When on the My Boards tab: Renders ONLY the My Boards gallery */}
       {activeTab === 'boards' && (
         <div className="space-y-4">
-          <p className="text-sm text-slate-500">
-            Saved whiteboards and snapshots for {klass.name}
-          </p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-sm text-slate-500">
+              Saved whiteboards and snapshots for {klass.name}
+            </p>
+          </div>
+
+          {/* Filter toolbar */}
+          <div className="flex flex-col gap-2.5 rounded-xl border border-[var(--line)] bg-white p-3 shadow-2xs">
+            <div className="flex flex-wrap items-center gap-2.5">
+              {/* Search input with search icon */}
+              <div className="relative min-w-[200px] flex-1">
+                <Search className="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 pointer-events-none" />
+                <input
+                  type="search"
+                  placeholder="Search boards or sessions..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="w-full rounded-lg border border-[var(--line)] bg-[var(--bg-soft)] pl-8 pr-3 py-1.5 text-xs text-slate-800 placeholder-slate-400 focus:bg-white focus:outline-none focus:ring-1 focus:ring-[var(--emerald)] transition-colors"
+                  aria-label="Search boards"
+                />
+              </div>
+
+              {/* Session Filter dropdown */}
+              <div className="min-w-[160px]">
+                <select
+                  value={sessionFilter}
+                  onChange={(e) => setSessionFilter(e.target.value)}
+                  className="w-full rounded-lg border border-[var(--line)] bg-white px-2.5 py-1.5 text-xs text-slate-700 focus:outline-none focus:ring-1 focus:ring-[var(--emerald)]"
+                  aria-label="Filter by session"
+                >
+                  <option value="all">All Sessions</option>
+                  <option value="upcoming">🔮 Upcoming Sessions (Prep)</option>
+                  <option value="past">📅 Past Sessions</option>
+                  <option value="none">No Session (General)</option>
+                  {classSessions.length > 0 && (
+                    <optgroup label="Specific Sessions">
+                      {upcomingSessions.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {dateLabel(s.starts_at)} - {s.title} (Upcoming)
+                        </option>
+                      ))}
+                      {pastSessions.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {dateLabel(s.starts_at)} - {s.title} (Past)
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
+                </select>
+              </div>
+
+              {/* Date Filter dropdown */}
+              <div className="min-w-[130px]">
+                <select
+                  value={dateFilter}
+                  onChange={(e) => setDateFilter(e.target.value as 'all' | 'today' | 'week' | 'month')}
+                  className="w-full rounded-lg border border-[var(--line)] bg-white px-2.5 py-1.5 text-xs text-slate-700 focus:outline-none focus:ring-1 focus:ring-[var(--emerald)]"
+                  aria-label="Filter by date"
+                >
+                  <option value="all">All Dates</option>
+                  <option value="today">Today</option>
+                  <option value="week">Past 7 Days</option>
+                  <option value="month">Past 30 Days</option>
+                </select>
+              </div>
+            </div>
+
+            {/* Filter result count & Reset filters button when active */}
+            {isFilterActive && (
+              <div className="flex items-center justify-between border-t border-[var(--line)] pt-2 text-xs text-slate-500">
+                <span>
+                  Showing {filteredBoards.length} of {myBoards.length} boards
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSessionFilter('all')
+                    setDateFilter('all')
+                    setSearchQuery('')
+                  }}
+                  className="font-medium text-indigo-600 hover:text-indigo-800 hover:underline"
+                >
+                  Reset filters
+                </button>
+              </div>
+            )}
+          </div>
 
           {myBoards.length === 0 ? (
             <div className="flex flex-col items-center gap-3 rounded-xl border-2 border-dashed border-[var(--line)] bg-white p-10 text-center">
@@ -1664,122 +1877,162 @@ function Studio({
                 Create First Board
               </button>
             </div>
+          ) : filteredBoards.length === 0 ? (
+            <div className="flex flex-col items-center gap-3 rounded-xl border border-[var(--line)] bg-white p-10 text-center">
+              <Folder className="h-10 w-10 text-slate-300" />
+              <p className="text-sm font-semibold text-slate-500">No boards match your filters</p>
+              <p className="text-xs text-slate-400">Try adjusting your search or filter settings.</p>
+              <button
+                type="button"
+                onClick={() => {
+                  setSessionFilter('all')
+                  setDateFilter('all')
+                  setSearchQuery('')
+                }}
+                className="inline-flex items-center gap-1 rounded-lg border border-[var(--line)] bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-[var(--bg-soft)] transition-colors"
+              >
+                Reset filters
+              </button>
+            </div>
           ) : (
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-              {myBoards.map((b) => (
-                <div key={b.id} className="group rounded-2xl border border-[var(--line)] bg-white p-3.5 space-y-3 shadow-2xs hover:shadow-xs transition-all">
-                  <div
-                    className="group/preview relative aspect-video w-full rounded-xl border border-[var(--line)] bg-[var(--bg-soft)] overflow-hidden cursor-pointer hover:border-[var(--navy)]/50 transition-colors"
-                    onClick={() => {
-                      setHist(createHistory(b.objects))
-                      setTemplate(b.template)
-                      if (b.templatePrompts && b.templatePrompts.length > 0) setTemplatePrompts(b.templatePrompts)
-                      setBoardTitle(b.title)
-                      boardTitleRef.current = b.title
-                      setTitleDraft(b.title)
-                      if (b.backgroundUrl) {
-                        setBackgroundUrl(b.backgroundUrl)
-                        backgroundUrlRef.current = b.backgroundUrl
-                      } else {
-                        setBackgroundUrl(null)
-                        backgroundUrlRef.current = null
-                      }
-                      dirty.current = true
-                      setActiveTab('canvas')
-                    }}
-                  >
-                    <MiniBoard template={b.template} templatePrompts={b.templatePrompts} backgroundUrl={b.backgroundUrl ?? undefined} layers={[b.objects]} label={b.title} />
-                    <div className="absolute inset-0 bg-slate-900/10 opacity-0 group-hover/preview:opacity-100 transition-opacity flex items-center justify-center pointer-events-none">
-                      <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-slate-900/85 text-white text-xs font-medium shadow-sm backdrop-blur-xs">
-                        Open in Canvas
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="space-y-2.5">
-                    <div className="min-w-0">
-                      <p className="text-sm font-semibold text-slate-900 truncate" title={b.title}>
-                        {b.title}
-                      </p>
-                      <p className="text-[11px] text-slate-400">
-                        {new Date(b.updatedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}
-                      </p>
+              {filteredBoards.map((b) => {
+                const boardSession = classSessions.find((s) => s.id === b.sessionId)
+                const isFuture = boardSession ? new Date(boardSession.starts_at).getTime() > Date.now() : false
+                return (
+                  <div key={b.id} className="group rounded-2xl border border-[var(--line)] bg-white p-3.5 space-y-3 shadow-2xs hover:shadow-xs transition-all">
+                    <div
+                      className="group/preview relative aspect-video w-full rounded-xl border border-[var(--line)] bg-[var(--bg-soft)] overflow-hidden cursor-pointer hover:border-[var(--navy)]/50 transition-colors"
+                      onClick={() => handleOpenBoard(b)}
+                    >
+                      <MiniBoard template={b.template} templatePrompts={b.templatePrompts} backgroundUrl={b.backgroundUrl ?? undefined} layers={[b.objects]} label={b.title} />
+                      <div className="absolute inset-0 bg-slate-900/10 opacity-0 group-hover/preview:opacity-100 transition-opacity flex items-center justify-center pointer-events-none">
+                        <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-slate-900/85 text-white text-xs font-medium shadow-sm backdrop-blur-xs">
+                          Open in Canvas
+                        </span>
+                      </div>
                     </div>
 
-                    <div className="flex items-center justify-between gap-1.5 pt-0.5">
-                      <button
-                        type="button"
-                        className="inline-flex h-8 px-2.5 items-center gap-1 rounded-lg border border-[var(--line)] bg-white text-xs font-medium text-slate-700 hover:bg-[var(--bg-soft)] transition-colors shadow-2xs"
-                        onClick={() => {
-                          setHist(createHistory(b.objects))
-                          setTemplate(b.template)
-                          if (b.templatePrompts && b.templatePrompts.length > 0) setTemplatePrompts(b.templatePrompts)
-                          setBoardTitle(b.title)
-                          boardTitleRef.current = b.title
-                          setTitleDraft(b.title)
-                          if (b.backgroundUrl) {
-                            setBackgroundUrl(b.backgroundUrl)
-                            backgroundUrlRef.current = b.backgroundUrl
-                          } else {
-                            setBackgroundUrl(null)
-                            backgroundUrlRef.current = null
-                          }
-                          dirty.current = true
-                          setActiveTab('canvas')
-                        }}
-                      >
-                        Open in Canvas
-                      </button>
+                    <div className="space-y-2.5">
+                      {/* Linked Session Pill */}
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        {boardSession ? (
+                          isFuture ? (
+                            <span className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-700">
+                              🔮 Upcoming: {dateLabel(boardSession.starts_at)} · {boardSession.title}
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-[11px] font-medium text-slate-600">
+                              📅 Past: {dateLabel(boardSession.starts_at)} · {boardSession.title}
+                            </span>
+                          )
+                        ) : (
+                          <span className="inline-flex items-center gap-1 text-[11px] text-slate-400">General Board</span>
+                        )}
+                      </div>
 
-                      <div className="flex items-center gap-1">
-                        <button
-                          type="button"
-                          title="Duplicate"
-                          aria-label="Duplicate"
-                          className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--line)] bg-white text-slate-600 hover:bg-[var(--bg-soft)] hover:text-slate-900 transition-colors shadow-2xs"
-                          onClick={() => {
-                            const clone: typeof b = { ...b, id: uid(), title: `${b.title} (Copy)`, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }
-                            saveMyBoards([...myBoards, clone])
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold text-slate-900 truncate" title={b.title}>
+                          {b.title}
+                        </p>
+                        <p className="text-[11px] text-slate-400">
+                          {new Date(b.updatedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}
+                        </p>
+                      </div>
+
+                      {/* Quick "Change Session" / session selector on the card */}
+                      <div className="pt-0.5">
+                        <select
+                          aria-label="Change session"
+                          className="w-full text-xs rounded-lg border border-[var(--line)] bg-[var(--bg-soft)] px-2 py-1 text-slate-700 focus:bg-white focus:outline-none focus:ring-1 focus:ring-[var(--emerald)] truncate"
+                          value={b.sessionId ?? ''}
+                          onChange={(e) => {
+                            const val = e.target.value || null
+                            const updated = myBoards.map((item) => (item.id === b.id ? { ...item, sessionId: val, updatedAt: new Date().toISOString() } : item))
+                            saveMyBoards(updated)
                           }}
                         >
-                          <Copy className="h-3.5 w-3.5" />
-                          <span className="sr-only">Duplicate</span>
-                        </button>
+                          <option value="">General Board (No Session)</option>
+                          {upcomingSessions.length > 0 && (
+                            <optgroup label="Upcoming Sessions">
+                              {upcomingSessions.map((s) => (
+                                <option key={s.id} value={s.id}>
+                                  🔮 {dateLabel(s.starts_at)} - {s.title}
+                                </option>
+                              ))}
+                            </optgroup>
+                          )}
+                          {pastSessions.length > 0 && (
+                            <optgroup label="Past Sessions">
+                              {pastSessions.map((s) => (
+                                <option key={s.id} value={s.id}>
+                                  📅 {dateLabel(s.starts_at)} - {s.title}
+                                </option>
+                              ))}
+                            </optgroup>
+                          )}
+                        </select>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-1.5 pt-0.5">
                         <button
                           type="button"
-                          title="Export PNG"
-                          aria-label="Export PNG"
-                          className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--line)] bg-white text-slate-600 hover:bg-[var(--bg-soft)] hover:text-slate-900 transition-colors shadow-2xs"
-                          onClick={() => {
-                            const snap = buildSnapshotExport({
-                              title: b.title,
-                              doc: { ...createEmptyBoard(b.template, b.templatePrompts, b.title, b.backgroundUrl ?? undefined), objects: b.objects, backgroundUrl: b.backgroundUrl ?? undefined },
-                              pngDataUrl: exportBoardPng(b.template, [b.objects], b.templatePrompts, b.backgroundUrl ?? undefined),
-                            })
-                            const a = document.createElement('a')
-                            a.href = snap.png_data_url
-                            a.download = snap.filename
-                            a.click()
-                          }}
+                          className="inline-flex h-8 px-2.5 items-center gap-1 rounded-lg border border-[var(--line)] bg-white text-xs font-medium text-slate-700 hover:bg-[var(--bg-soft)] transition-colors shadow-2xs"
+                          onClick={() => handleOpenBoard(b)}
                         >
-                          <Download className="h-3.5 w-3.5" />
-                          <span className="sr-only">Export PNG</span>
+                          Open in Canvas
                         </button>
-                        <button
-                          type="button"
-                          title="Delete"
-                          aria-label="Delete"
-                          className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--line)] bg-white text-red-600 hover:bg-red-50 hover:border-red-200 transition-colors shadow-2xs"
-                          onClick={() => setBoardToDelete({ id: b.id, title: b.title })}
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                          <span className="sr-only">Delete</span>
-                        </button>
+
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            title="Duplicate"
+                            aria-label="Duplicate"
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--line)] bg-white text-slate-600 hover:bg-[var(--bg-soft)] hover:text-slate-900 transition-colors shadow-2xs"
+                            onClick={() => {
+                              const clone: typeof b = { ...b, id: uid(), title: `${b.title} (Copy)`, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }
+                              saveMyBoards([...myBoards, clone])
+                            }}
+                          >
+                            <Copy className="h-3.5 w-3.5" />
+                            <span className="sr-only">Duplicate</span>
+                          </button>
+                          <button
+                            type="button"
+                            title="Export PNG"
+                            aria-label="Export PNG"
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--line)] bg-white text-slate-600 hover:bg-[var(--bg-soft)] hover:text-slate-900 transition-colors shadow-2xs"
+                            onClick={() => {
+                              const snap = buildSnapshotExport({
+                                title: b.title,
+                                doc: { ...createEmptyBoard(b.template, b.templatePrompts, b.title, b.backgroundUrl ?? undefined), objects: b.objects, backgroundUrl: b.backgroundUrl ?? undefined },
+                                pngDataUrl: exportBoardPng(b.template, [b.objects], b.templatePrompts, b.backgroundUrl ?? undefined),
+                              })
+                              const a = document.createElement('a')
+                              a.href = snap.png_data_url
+                              a.download = snap.filename
+                              a.click()
+                            }}
+                          >
+                            <Download className="h-3.5 w-3.5" />
+                            <span className="sr-only">Export PNG</span>
+                          </button>
+                          <button
+                            type="button"
+                            title="Delete"
+                            aria-label="Delete"
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--line)] bg-white text-red-600 hover:bg-red-50 hover:border-red-200 transition-colors shadow-2xs"
+                            onClick={() => setBoardToDelete({ id: b.id, title: b.title })}
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                            <span className="sr-only">Delete</span>
+                          </button>
+                        </div>
                       </div>
                     </div>
                   </div>
-                </div>
-              ))}
+                )
+              })}
             </div>
           )}
         </div>
@@ -2615,6 +2868,101 @@ function Studio({
           }}
           onClose={() => setBoardToDelete(null)}
         />
+      )}
+      {prepModalOpen && (
+        <Dialog open={prepModalOpen} onOpenChange={setPrepModalOpen}>
+          <DialogContent className="max-w-lg rounded-2xl p-6">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2 text-base font-bold text-[var(--navy)]">
+                <Sparkles className="h-5 w-5 text-indigo-600" />
+                Prep for Session
+              </DialogTitle>
+              <DialogDescription className="text-sm text-slate-500">
+                Choose a class session to create a dedicated prep whiteboard.
+              </DialogDescription>
+            </DialogHeader>
+
+            <div className="mt-4 max-h-80 overflow-y-auto space-y-4 pr-1">
+              {classSessions.length === 0 ? (
+                <p className="py-6 text-center text-sm text-slate-400">
+                  No class sessions found for {klass.name}.
+                </p>
+              ) : (
+                <>
+                  {upcomingSessions.length > 0 && (
+                    <div className="space-y-2">
+                      <h3 className="text-xs font-bold uppercase tracking-wider text-indigo-700">
+                        Upcoming Sessions ({upcomingSessions.length})
+                      </h3>
+                      <div className="space-y-1.5">
+                        {upcomingSessions.map((s) => (
+                          <button
+                            key={s.id}
+                            type="button"
+                            onClick={() => handlePrepForSession(s)}
+                            className="w-full flex items-center justify-between gap-3 rounded-xl border border-indigo-100 bg-indigo-50/50 p-3 text-left hover:bg-indigo-100/70 hover:border-indigo-200 transition-colors group"
+                          >
+                            <div className="min-w-0">
+                              <p className="text-sm font-semibold text-slate-900 group-hover:text-indigo-900 truncate">
+                                {s.title}
+                              </p>
+                              <p className="text-xs text-indigo-600 font-medium">
+                                {dateLabel(s.starts_at)} · {new Date(s.starts_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
+                              </p>
+                            </div>
+                            <span className="shrink-0 text-xs font-semibold text-indigo-700 bg-white border border-indigo-200 rounded-lg px-2.5 py-1 group-hover:bg-indigo-600 group-hover:text-white transition-colors">
+                              Prep Board
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {pastSessions.length > 0 && (
+                    <div className="space-y-2">
+                      <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                        Past Sessions ({pastSessions.length})
+                      </h3>
+                      <div className="space-y-1.5">
+                        {pastSessions.map((s) => (
+                          <button
+                            key={s.id}
+                            type="button"
+                            onClick={() => handlePrepForSession(s)}
+                            className="w-full flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/50 p-3 text-left hover:bg-slate-100 hover:border-slate-300 transition-colors group"
+                          >
+                            <div className="min-w-0">
+                              <p className="text-sm font-medium text-slate-800 truncate">
+                                {s.title}
+                              </p>
+                              <p className="text-xs text-slate-500">
+                                {dateLabel(s.starts_at)} · {new Date(s.starts_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
+                              </p>
+                            </div>
+                            <span className="shrink-0 text-xs font-medium text-slate-600 bg-white border border-slate-200 rounded-lg px-2 py-1 group-hover:bg-slate-700 group-hover:text-white transition-colors">
+                              Prep Board
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+
+            <div className="mt-4 flex justify-end">
+              <button
+                type="button"
+                onClick={() => setPrepModalOpen(false)}
+                className="rounded-[10px] border border-[var(--line)] px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
+              >
+                Close
+              </button>
+            </div>
+          </DialogContent>
+        </Dialog>
       )}
     </div>
   )

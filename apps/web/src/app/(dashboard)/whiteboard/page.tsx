@@ -66,7 +66,7 @@ export default async function WhiteboardPage({
     students: (c.student_ids ?? []).flatMap((id) => (names.has(id) ? [{ id, name: names.get(id)! }] : [])).sort((a, b) => a.name.localeCompare(b.name)),
   }))
 
-  // Recent and upcoming sessions (two weeks back, one week ahead) plus the one asked for in the URL.
+  // Past 60 days and upcoming 90 days of sessions plus the one asked for in the URL.
   const classIds = classes.map((c) => c.id)
   const now = currentTime()
   const sessionRows: { id: string; class_id: string; starts_at: string; activity_snapshot: { title?: string } | null }[] = []
@@ -77,10 +77,10 @@ export default async function WhiteboardPage({
       .eq('school_id', schoolId)
       .in('class_id', classIds)
       .neq('status', 'cancelled')
-      .gte('starts_at', new Date(now - 14 * DAY).toISOString())
-      .lte('starts_at', new Date(now + 7 * DAY).toISOString())
+      .gte('starts_at', new Date(now - 60 * DAY).toISOString())
+      .lte('starts_at', new Date(now + 90 * DAY).toISOString())
       .order('starts_at', { ascending: false })
-      .limit(80)
+      .limit(200)
     sessionRows.push(...((data ?? []) as typeof sessionRows))
     if (isUuid(params.session) && !sessionRows.some((s) => s.id === params.session)) {
       const { data: asked } = await db

@@ -305,3 +305,55 @@ test('templatePrompts survives serializeBoard / deserializeBoard round-trip', ()
   const r3 = wb.deserializeBoard(wb.serializeBoard(blank))
   assert.equal(r3.templatePrompts, undefined)
 })
+
+// ---- session range and prep studio -------------------------------------------------------------
+
+test('whiteboard page queries past 60 days and future 90 days with limit 200', () => {
+  const page = read('src/app/(dashboard)/whiteboard/page.tsx')
+  assert.match(page, /Past 60 days and upcoming 90 days of sessions plus the one asked for in the URL/)
+  assert.match(page, /\.gte\('starts_at', new Date\(now - 60 \* DAY\)\.toISOString\(\)\)/)
+  assert.match(page, /\.lte\('starts_at', new Date\(now \+ 90 \* DAY\)\.toISOString\(\)\)/)
+  assert.match(page, /\.limit\(200\)/)
+})
+
+test('whiteboard client has session & date filters, prep for session, and session reassignment', () => {
+  const client = read('src/app/(dashboard)/whiteboard/WhiteboardClient.tsx')
+
+  // Filters state and calculation
+  assert.match(client, /sessionFilter/)
+  assert.match(client, /dateFilter/)
+  assert.match(client, /searchQuery/)
+  assert.match(client, /filteredBoards/)
+  assert.match(client, /sessionFilter === 'upcoming'/)
+  assert.match(client, /sessionFilter === 'past'/)
+  assert.match(client, /sessionFilter === 'none'/)
+  assert.match(client, /dateFilter === 'today'/)
+  assert.match(client, /dateFilter === 'week'/)
+  assert.match(client, /dateFilter === 'month'/)
+
+  // Filter toolbar UI
+  assert.match(client, /<option value="all">All Sessions<\/option>/)
+  assert.match(client, /<option value="upcoming">🔮 Upcoming Sessions \(Prep\)<\/option>/)
+  assert.match(client, /<option value="past">📅 Past Sessions<\/option>/)
+  assert.match(client, /<option value="none">No Session \(General\)<\/option>/)
+  assert.match(client, /<optgroup label="Specific Sessions">/)
+  assert.match(client, /<option value="all">All Dates<\/option>/)
+  assert.match(client, /<option value="today">Today<\/option>/)
+  assert.match(client, /<option value="week">Past 7 Days<\/option>/)
+  assert.match(client, /<option value="month">Past 30 Days<\/option>/)
+  assert.match(client, /Showing \{filteredBoards\.length\} of \{myBoards\.length\} boards/)
+  assert.match(client, /Reset filters/)
+
+  // Prep for Session feature & modal
+  assert.match(client, /Prep for Session/)
+  assert.match(client, /prepModalOpen/)
+  assert.match(client, /handlePrepForSession/)
+  assert.match(client, /Prep: \$\{targetSession\.title\}/)
+
+  // Card improvements
+  assert.match(client, /🔮 Upcoming:/)
+  assert.match(client, /📅 Past:/)
+  assert.match(client, /General Board/)
+  assert.match(client, /aria-label="Change session"/)
+  assert.match(client, /handleOpenBoard/)
+})
