@@ -63,6 +63,14 @@ export const EXTENSION_MIME_FALLBACKS: Record<string, string> = {
   ppt: 'application/vnd.ms-powerpoint',
   pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
   txt: 'text/plain',
+  webm: 'audio/webm',
+  mp3: 'audio/mpeg',
+  m4a: 'audio/x-m4a',
+  wav: 'audio/wav',
+  ogg: 'audio/ogg',
+  aac: 'audio/aac',
+  mp4: 'video/mp4',
+  mov: 'video/quicktime',
 }
 
 export function inferMimeTypeFromFilename(fileName: string | null | undefined): string | null {

@@ -111,7 +111,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
     const options = isPreview ? undefined : { download: file.name }
     const { data, error } = await a.db.storage
       .from('learning-resources')
-      .createSignedUrl(file.path, 60, options)
+      .createSignedUrl(file.path, 86400, options)
     if (error || !data?.signedUrl) throw new Error('File could not be opened.')
     return NextResponse.redirect(data.signedUrl)
   } catch {

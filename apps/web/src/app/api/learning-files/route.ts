@@ -78,7 +78,7 @@ export async function POST(req: NextRequest) {
       .slice(0, 150) || 'file'
     const path = `${a.schoolIds[0]}/${id}/${safeStorageKey}`
     const rawContentType = resolvedType || file.type || ''
-    const contentType = rawContentType.split(';')[0].trim() || 'application/octet-stream'
+    const contentType = rawContentType.split(';')[0].trim() || resolvedType!.split(';')[0].trim()
     const arrayBuffer = await file.arrayBuffer()
     const buffer = Buffer.from(arrayBuffer)
     const { error: uploadError } = await a.db.storage

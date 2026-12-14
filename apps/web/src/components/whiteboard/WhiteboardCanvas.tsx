@@ -328,7 +328,7 @@ export function drawObject(ctx: CanvasRenderingContext2D, o: BoardObject) {
       lines.forEach((l: string, i: number) => ctx.fillText(l, o.x + paddingX, o.y + paddingY + i * o.size * 1.35))
       ctx.restore()
     } else {
-      const lines = o.text.split('\n')
+      const lines = o.width ? wrapText(ctx, o.text, Math.max(20, o.width)) : o.text.split('\n')
       ctx.fillStyle = o.color
       lines.forEach((l: string, i: number) => ctx.fillText(l, o.x, o.y + i * o.size * 1.3))
     }
@@ -577,6 +577,17 @@ export type BoardCanvasProps = {
 
 const EMPTY_LAYERS: BoardObject[][] = []
 
+let _hitCtx: CanvasRenderingContext2D | null = null
+function getHitCtx(): CanvasRenderingContext2D | null {
+  if (_hitCtx) return _hitCtx
+  if (typeof document === 'undefined') return null
+  const c = document.createElement('canvas')
+  c.width = 1
+  c.height = 1
+  _hitCtx = c.getContext('2d')
+  return _hitCtx
+}
+
 function findObjectAt(objs: BoardObject[], bx: number, by: number): BoardObject | null {
   for (let i = objs.length - 1; i >= 0; i--) {
     const o = objs[i]
@@ -587,8 +598,21 @@ function findObjectAt(objs: BoardObject[], bx: number, by: number): BoardObject 
         const h = bounds?.h ?? o.height ?? 200
         if (bx >= o.x && bx <= o.x + w && by >= o.y && by <= o.y + h) return o
       } else {
-        const lines = o.text.split('\n')
-        const w = Math.max(...lines.map((l) => l.length * o.size * 0.6), 50) + 16
+        let lines: string[]
+        let w: number
+        if (o.width) {
+          const hCtx = getHitCtx()
+          if (hCtx) {
+            hCtx.font = `600 ${o.size}px "Plus Jakarta Sans", system-ui, sans-serif`
+            lines = wrapText(hCtx, o.text, Math.max(20, o.width))
+          } else {
+            lines = o.text.split('\n')
+          }
+          w = o.width + 16
+        } else {
+          lines = o.text.split('\n')
+          w = Math.max(...lines.map((l) => l.length * o.size * 0.6), 50) + 16
+        }
         const h = lines.length * o.size * 1.3 + 12
         if (bx >= o.x - 4 && bx <= o.x + w && by >= o.y - 4 && by <= o.y + h) return o
       }
@@ -892,7 +916,7 @@ export default function BoardCanvas({
       } else if (objects.length < MAX_OBJECTS) {
         const newId = uid()
         const isSticky = (te.variant ?? (tool === 'sticky' ? 'sticky' : 'text')) === 'sticky'
-        const stickyWidth = isSticky ? (te.width ?? 220) : undefined
+        const stickyWidth = isSticky ? (te.width ?? 220) : te.width
         const stickyHeight = isSticky ? (te.height ?? 200) : undefined
         onChange([
           ...objects,
@@ -1031,7 +1055,7 @@ export default function BoardCanvas({
     const target = findObjectAt(objects, bx, by)
     if (target && target.type === 'text') {
       setSelectedId(null)
-      setTextEdit({ x: target.x, y: target.y, value: target.text, editId: target.id, variant: target.variant, color: target.color, size: target.size, ...(target.variant === 'sticky' ? { width: target.width ?? 220, height: target.height ?? 200 } : {}) })
+      setTextEdit({ x: target.x, y: target.y, value: target.text, editId: target.id, variant: target.variant, color: target.color, size: target.size, ...(target.variant === 'sticky' ? { width: target.width ?? 220, height: target.height ?? 200 } : target.width ? { width: target.width } : {}) })
     }
   }
 
@@ -1492,12 +1516,13 @@ export default function BoardCanvas({
             )
           }
 
+          const fixedW = textEdit.width ? textEdit.width * scale : undefined
           const minW = Math.max(160, Math.round(editSize * 4.8))
           const minH = Math.max(120, Math.round(editSize * 3.6))
           const approxCharW = editSize * 0.58
           const contentW = Math.max(...lines.map((l) => l.length * approxCharW), 60) + Math.max(36, Math.round(editSize * 1.1))
           const contentH = Math.max(lines.length, 1) * editSize * 1.35 + Math.max(32, Math.round(editSize * 1.0))
-          const w = Math.max(minW, contentW)
+          const w = fixedW ?? Math.max(minW, contentW)
           const h = Math.max(minH, contentH)
 
           return (
@@ -1506,18 +1531,34 @@ export default function BoardCanvas({
               aria-label="Text"
               value={textEdit.value}
               onChange={(e) => setTextEdit({ ...textEdit, value: e.target.value })}
-              onBlur={commitText}
+              onBlur={(e) => {
+                const el = e.currentTarget
+                const newBoardW = Math.round(el.offsetWidth / scale)
+                if (newBoardW !== textEdit.width) {
+                  textEditRef.current = { ...textEditRef.current!, width: newBoardW }
+                }
+                commitText()
+              }}
               onKeyDown={(e) => {
                 if (e.key === 'Escape') setTextEdit(null)
                 if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) commitText()
               }}
+              onMouseUp={(e) => {
+                const el = e.currentTarget
+                const newBoardW = Math.round(el.offsetWidth / scale)
+                if (newBoardW !== (textEdit.width ? textEdit.width * scale : undefined)) {
+                  setTextEdit({ ...textEdit, width: newBoardW })
+                }
+              }}
               placeholder="Type text..."
               rows={Math.max(2, lines.length)}
-              className="absolute outline-none resize-none transition-none shadow-md"
+              className="absolute outline-none resize-horizontal overflow-auto transition-none shadow-md"
               style={{
                 left: textEdit.x * scale,
                 top: textEdit.y * scale,
+                width: w,
                 minWidth: 220 * scale,
+                maxWidth: (BOARD_WIDTH - textEdit.x) * scale,
                 fontSize: `${editSize * scale}px`,
                 lineHeight: 1.3,
                 fontFamily: '"Plus Jakarta Sans", system-ui, -apple-system, sans-serif',
@@ -1528,6 +1569,8 @@ export default function BoardCanvas({
                 borderRadius: `${6 * scale}px`,
                 padding: `${4 * scale}px ${8 * scale}px`,
                 boxSizing: 'border-box',
+                whiteSpace: 'pre-wrap',
+                wordBreak: 'break-word',
               }}
             />
           )

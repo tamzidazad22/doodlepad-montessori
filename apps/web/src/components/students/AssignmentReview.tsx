@@ -321,7 +321,12 @@ export function GradedAssignmentWork({
               <p className="flex items-center gap-2 text-xs font-semibold text-slate-700">
                 <Mic aria-hidden="true" className="h-4 w-4" /> Teacher Voice Feedback
               </p>
-              <audio controls preload="metadata" aria-label="Teacher Voice Feedback" src={feedbackAudio} className="w-full" />
+              <audio controls preload="auto" playsInline crossOrigin="anonymous" aria-label="Teacher Voice Feedback" className="w-full" onError={(e) => { const el = e.currentTarget; if (!el.dataset.retried) { el.dataset.retried = '1'; el.load() } }}>
+                <source src={feedbackAudio} type="audio/webm" />
+                <source src={feedbackAudio} type="audio/mp4" />
+                <source src={feedbackAudio} />
+              </audio>
+              <a href={feedbackAudio} target="_blank" rel="noreferrer" className="mt-1 inline-flex items-center gap-1 text-[11px] text-slate-500 hover:text-slate-700">Audio not playing? Open in new tab</a>
             </div>
           )}
           {feedbackVideo && (
@@ -358,14 +363,24 @@ export function GradedAssignmentWork({
           ) : null}
           {projectLinks.map((url) => <SubmissionLink key={url} url={url} label="Open submitted project or document" project />)}
           {voiceMemo && !files.some((file) => file.audio && file.url === voiceMemo) && (
-            <audio controls preload="metadata" aria-label="Your submitted voice memo" src={voiceMemo} className="w-full" />
+            <audio controls preload="auto" playsInline crossOrigin="anonymous" aria-label="Your submitted voice memo" className="w-full" onError={(e) => { const el = e.currentTarget; if (!el.dataset.retried) { el.dataset.retried = '1'; el.load() } }}>
+              <source src={voiceMemo} type="audio/webm" />
+              <source src={voiceMemo} type="audio/mp4" />
+              <source src={voiceMemo} />
+            </audio>
           )}
           {files.map((file, index) => {
             if (file.url === snapshot || projectLinks.includes(file.url)) return null
             return (
               <div key={`${file.url}-${index}`} className="space-y-2">
                 {file.image && <ZoomableImage src={file.url} label={file.name} fallback={miniBoardPreview} />}
-                {file.audio && <audio controls preload="metadata" aria-label={file.name} src={file.url} className="w-full" />}
+                {file.audio && (
+                  <audio controls preload="auto" playsInline crossOrigin="anonymous" aria-label={file.name} className="w-full" onError={(e) => { const el = e.currentTarget; if (!el.dataset.retried) { el.dataset.retried = '1'; el.load() } }}>
+                    <source src={file.url} type="audio/webm" />
+                    <source src={file.url} type="audio/mp4" />
+                    <source src={file.url} />
+                  </audio>
+                )}
                 {!file.url.startsWith('data:') && <SubmissionLink url={file.url} label={file.name} />}
               </div>
             )

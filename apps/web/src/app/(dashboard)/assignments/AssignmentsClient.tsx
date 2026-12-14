@@ -3218,10 +3218,32 @@ export default function AssignmentsClient({
                                 </div>
                                 <audio
                                   controls
-                                  src={audioUrl}
-                                  preload="metadata"
+                                  preload="auto"
+                                  playsInline
+                                  crossOrigin="anonymous"
                                   className="w-full h-11 rounded-lg mt-3 bg-slate-100"
-                                />
+                                  onError={(e) => {
+                                    const el = e.currentTarget
+                                    if (!el.dataset.retried) {
+                                      el.dataset.retried = '1'
+                                      el.load()
+                                    }
+                                  }}
+                                >
+                                  <source src={audioUrl} type="audio/webm" />
+                                  <source src={audioUrl} type="audio/mp4" />
+                                  <source src={audioUrl} />
+                                </audio>
+                                {audioUrl && (
+                                  <a
+                                    href={audioUrl}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="mt-1.5 inline-flex items-center gap-1 text-[11px] text-slate-500 hover:text-slate-700"
+                                  >
+                                    Audio not playing? Open in new tab
+                                  </a>
+                                )}
                               </div>
                             )
                           })()}
@@ -3876,9 +3898,22 @@ export default function AssignmentsClient({
                           </div>
                           <audio
                             controls
-                            src={audioPreviewUrl || studentVoiceAttachment?.url || studentAttachmentUrl}
+                            preload="auto"
+                            playsInline
+                            crossOrigin="anonymous"
                             className="w-full h-10 rounded-md"
-                          />
+                            onError={(e) => {
+                              const el = e.currentTarget
+                              if (!el.dataset.retried) {
+                                el.dataset.retried = '1'
+                                el.load()
+                              }
+                            }}
+                          >
+                            <source src={audioPreviewUrl || studentVoiceAttachment?.url || studentAttachmentUrl} type="audio/webm" />
+                            <source src={audioPreviewUrl || studentVoiceAttachment?.url || studentAttachmentUrl} type="audio/mp4" />
+                            <source src={audioPreviewUrl || studentVoiceAttachment?.url || studentAttachmentUrl} />
+                          </audio>
                         </div>
                       ) : (
                         <div className="space-y-3">
