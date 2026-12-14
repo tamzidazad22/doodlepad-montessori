@@ -8,6 +8,7 @@ export interface TimeDropdownProps {
   value: string
   onChange: (value: string) => void
   className?: string
+  selectClassName?: string
   disabled?: boolean
   required?: boolean
   id?: string
@@ -20,19 +21,19 @@ interface TimeOption {
 
 const pad = (n: number) => String(n).padStart(2, '0')
 
-// Generate 15-minute intervals from 07:00 AM to 08:00 PM (07:00 to 20:00)
+// Generate 15-minute intervals from 00:00 (12:00 AM) to 23:45 (11:45 PM), plus 23:59 (11:59 PM)
 export const TIME_OPTIONS: TimeOption[] = (() => {
   const options: TimeOption[] = []
-  for (let hour = 7; hour <= 20; hour++) {
+  for (let hour = 0; hour < 24; hour++) {
     for (const minute of [0, 15, 30, 45]) {
-      if (hour === 20 && minute > 0) break
       const val = `${pad(hour)}:${pad(minute)}`
       const h12 = hour % 12 || 12
       const ampm = hour < 12 ? 'AM' : 'PM'
-      const label = `${h12}:${pad(minute)} ${ampm}`
+      const label = `${pad(h12)}:${pad(minute)} ${ampm}`
       options.push({ value: val, label })
     }
   }
+  options.push({ value: '23:59', label: '11:59 PM (End of day)' })
   return options
 })()
 
@@ -44,13 +45,14 @@ export function formatTime12(time24: string): string {
   if (isNaN(hour) || isNaN(minute)) return time24
   const h12 = hour % 12 || 12
   const ampm = hour < 12 ? 'AM' : 'PM'
-  return `${h12}:${pad(minute)} ${ampm}`
+  return `${pad(h12)}:${pad(minute)} ${ampm}`
 }
 
 export function TimeDropdown({
   value,
   onChange,
   className,
+  selectClassName,
   disabled,
   required,
   id,
@@ -71,9 +73,10 @@ export function TimeDropdown({
         value={normalizedValue}
         onChange={(e) => onChange(e.target.value)}
         className={cn(
-          'h-10 w-full appearance-none rounded-[10px] border border-[var(--line)] bg-white pl-9 pr-8 py-2 text-sm font-medium text-[var(--navy)] shadow-2xs transition-all cursor-pointer',
+          'h-10 w-full appearance-none rounded-[11px] border border-slate-200 bg-white pl-9 pr-8 py-2 text-xs sm:text-sm font-medium text-[var(--navy)] shadow-2xs transition-all cursor-pointer',
           'hover:border-slate-300 focus-visible:outline-none focus-visible:border-2 focus-visible:border-[var(--navy)] focus-visible:ring-2 focus-visible:ring-emerald-100',
           'disabled:cursor-not-allowed disabled:opacity-50',
+          selectClassName,
         )}
       >
         {!hasCurrentValue && normalizedValue && (

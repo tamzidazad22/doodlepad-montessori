@@ -61,6 +61,7 @@ import { hasActiveDraftSlate } from '@/lib/whiteboard'
 import { formatGalleryCard } from '@/types/assignments'
 import { AssignmentReview, AssignmentRevisionNotice } from '@/components/students/AssignmentReview'
 import { DatePicker } from '@/components/ui/DatePicker'
+import { TimeDropdown } from '@/components/ui/TimeDropdown'
 import {
   type SubmissionMethodType,
   isSubmissionMethodValid,
@@ -441,7 +442,7 @@ export default function AssignmentsClient({
   const [builderSessionId, setBuilderSessionId] = useState<string>('')
   const [builderDueDate, setBuilderDueDate] = useState('')
   const [builderDueTime, setBuilderDueTime] = useState('17:00')
-  const [builderMaxSubmissions, setBuilderMaxSubmissions] = useState<'unlimited' | '1'>('unlimited')
+  const [builderMaxSubmissions, setBuilderMaxSubmissions] = useState<number | 'unlimited'>('unlimited')
   const [builderGradingStyle, setBuilderGradingStyle] = useState<'mastery' | 'points'>('mastery')
   const [builderPoints, setBuilderPoints] = useState(100)
   const [builderAllowedMethods, setBuilderAllowedMethods] = useState<SubmissionMethodType[]>([
@@ -800,13 +801,11 @@ export default function AssignmentsClient({
       setBuilderDueDate('')
       setBuilderDueTime('17:00')
     }
-    const hasMaxSubOne =
-      (Array.isArray(a.quiz_data) &&
-        (a.quiz_data as any[]).some(
-          (q: any) => q?.type === 'settings' && q?.max_submissions === 1
-        )) ||
-      (a as any)?.max_submissions === 1
-    setBuilderMaxSubmissions(hasMaxSubOne ? '1' : 'unlimited')
+    const settingsObj = (Array.isArray(a.quiz_data) ? (a.quiz_data as any[]) : []).find(
+      (q: any) => q?.type === 'settings' && typeof q?.max_submissions === 'number'
+    )
+    const existingMax = settingsObj?.max_submissions ?? (a as any)?.max_submissions
+    setBuilderMaxSubmissions(typeof existingMax === 'number' && existingMax > 0 ? existingMax : 'unlimited')
     setBuilderGradingStyle(a.grading_type === 'points' ? 'points' : 'mastery')
     setBuilderPoints(a.points || 100)
     setBuilderAllowedMethods((a.submission_types as SubmissionMethodType[]) || ['text_journal'])
@@ -867,8 +866,8 @@ export default function AssignmentsClient({
           ? (editingAssignment.quiz_data as any[]).filter((q: any) => q?.type !== 'settings')
           : []
         const clean = [...existingQuiz]
-        if (builderMaxSubmissions === '1') {
-          clean.push({ type: 'settings', max_submissions: 1 })
+        if (builderMaxSubmissions !== 'unlimited') {
+          clean.push({ type: 'settings', max_submissions: Number(builderMaxSubmissions) })
         }
         return clean
       })(),
@@ -2053,11 +2052,21 @@ export default function AssignmentsClient({
                         </button>
                       </>
                     ) : (() => {
-                      const hasCardMaxSubOne =
-                        (assignment.quiz_data as any[])?.some(
-                          (q: any) => q?.type === 'settings' && q?.max_submissions === 1
-                        ) || (assignment as any)?.max_submissions === 1
-                      const isCardSubLimitReached = Boolean(hasCardMaxSubOne && studentSub && studentSub.status !== 'draft')
+                      const settingsObj = (Array.isArray(assignment.quiz_data) ? (assignment.quiz_data as any[]) : []).find(
+                        (q: any) => q?.type === 'settings' && typeof q?.max_submissions === 'number'
+                      )
+                      const cardMaxSubmissions = settingsObj?.max_submissions ?? (assignment as any)?.max_submissions ?? null
+                      const cardAttemptsCount = Array.isArray(studentSub?.quiz_answers?._attempts)
+                        ? studentSub.quiz_answers._attempts.length
+                        : (studentSub && studentSub.status !== 'draft' ? 1 : 0)
+
+                      const isCardSubLimitReached = Boolean(
+                        typeof cardMaxSubmissions === 'number' &&
+                        cardMaxSubmissions > 0 &&
+                        cardAttemptsCount >= cardMaxSubmissions &&
+                        studentSub &&
+                        studentSub.status !== 'draft'
+                      )
 
                       return (
                         <button
@@ -2312,11 +2321,10 @@ export default function AssignmentsClient({
                             align="right"
                             className="flex-1"
                           />
-                          <input
-                            type="time"
+                          <TimeDropdown
                             value={builderDueTime}
-                            onChange={(e) => setBuilderDueTime(e.target.value)}
-                            className="w-28 rounded-[11px] border border-slate-200 px-2.5 py-2 text-xs text-slate-900 focus:border-slate-400 focus:outline-hidden"
+                            onChange={(val) => setBuilderDueTime(val)}
+                            className="w-36 shrink-0 sm:w-40"
                           />
                         </div>
                         <p className="mt-1 text-[11px] text-slate-400">Specify deadline date and exact time (e.g. 5:00 PM).</p>
@@ -2602,17 +2610,47 @@ export default function AssignmentsClient({
                         </button>
                         <button
                           type="button"
-                          onClick={() => setBuilderMaxSubmissions('1')}
+                          onClick={() => {
+                            if (builderMaxSubmissions === 'unlimited') {
+                              setBuilderMaxSubmissions(1)
+                            }
+                          }}
                           className={`rounded-[11px] border p-2.5 text-left text-xs transition-all ${
-                            builderMaxSubmissions === '1'
+                            builderMaxSubmissions !== 'unlimited'
                               ? 'border-[var(--navy)] bg-slate-50 font-semibold text-slate-900 shadow-2xs'
                               : 'border-slate-200 text-slate-600 hover:bg-slate-50'
                           }`}
                         >
-                          <div className="font-semibold">Single Attempt Only</div>
-                          <div className="text-[11px] text-slate-500">1 submission; locked after submitting</div>
+                          <div className="font-semibold">Limit Attempts</div>
+                          <div className="text-[11px] text-slate-500">Cap the maximum number of submissions allowed</div>
                         </button>
                       </div>
+
+                      {builderMaxSubmissions !== 'unlimited' && (
+                        <div className="mt-2.5 flex items-center gap-2 rounded-[11px] border border-slate-200 bg-slate-50/60 p-2.5">
+                          <label htmlFor="builder-attempt-limit" className="text-xs font-medium text-slate-700">
+                            Maximum attempts allowed:
+                          </label>
+                          <select
+                            id="builder-attempt-limit"
+                            value={builderMaxSubmissions}
+                            onChange={(e) => setBuilderMaxSubmissions(Number(e.target.value))}
+                            className="h-8 rounded-[9px] border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-900 shadow-2xs focus:border-[var(--navy)] focus:outline-hidden cursor-pointer"
+                          >
+                            <option value={1}>1 Attempt (Single attempt only)</option>
+                            <option value={2}>2 Attempts</option>
+                            <option value={3}>3 Attempts</option>
+                            <option value={4}>4 Attempts</option>
+                            <option value={5}>5 Attempts</option>
+                            <option value={10}>10 Attempts</option>
+                            {![1, 2, 3, 4, 5, 10].includes(Number(builderMaxSubmissions)) && (
+                              <option value={Number(builderMaxSubmissions)}>
+                                {builderMaxSubmissions} Attempts
+                              </option>
+                            )}
+                          </select>
+                        </div>
+                      )}
                     </div>
                   </div>
                 )}
@@ -3344,11 +3382,21 @@ export default function AssignmentsClient({
         const isReviewed = studentSub?.status === 'reviewed'
         const isRevisionRequested = studentSub?.status === 'revision_requested'
 
-        const hasMaxSubOne =
-          (studentActiveAssignment.quiz_data as any[])?.some(
-            (q: any) => q?.type === 'settings' && q?.max_submissions === 1
-          ) || (studentActiveAssignment as any)?.max_submissions === 1
-        const isSubmissionLimitReached = Boolean(hasMaxSubOne && studentSub && studentSub.status !== 'draft')
+        const settingsObj = (studentActiveAssignment.quiz_data as any[])?.find(
+          (q: any) => q?.type === 'settings' && typeof q?.max_submissions === 'number'
+        )
+        const maxSubmissions = settingsObj?.max_submissions ?? (studentActiveAssignment as any)?.max_submissions ?? null
+        const attemptsCount = Array.isArray(studentSub?.quiz_answers?._attempts)
+          ? studentSub.quiz_answers._attempts.length
+          : (studentSub && studentSub.status !== 'draft' ? 1 : 0)
+
+        const isSubmissionLimitReached = Boolean(
+          typeof maxSubmissions === 'number' &&
+          maxSubmissions > 0 &&
+          attemptsCount >= maxSubmissions &&
+          studentSub &&
+          studentSub.status !== 'draft'
+        )
 
         const allowedTypes = Array.isArray(studentActiveAssignment.submission_types) && studentActiveAssignment.submission_types.length > 0 ? (studentActiveAssignment.submission_types as string[]) : ['text_journal', 'document_pdf'];
         const isVideoAllowed = allowedTypes.includes('recorded_video') || allowedTypes.includes('video');
@@ -3405,7 +3453,7 @@ export default function AssignmentsClient({
                 <form onSubmit={handleStudentSubmit} className="flex-1 space-y-5 overflow-x-hidden overflow-y-auto p-4 sm:p-6">
                   {isSubmissionLimitReached && (
                     <div className="rounded-[11px] border border-amber-200 bg-amber-50 p-3 text-xs font-semibold text-amber-800">
-                      Submission limit reached: Only 1 submission attempt allowed for this assignment.
+                      Submission limit reached: Maximum {maxSubmissions} {maxSubmissions === 1 ? 'attempt' : 'attempts'} allowed for this assignment.
                     </div>
                   )}
                   {isRevisionRequested && studentSub && (
@@ -4298,7 +4346,7 @@ export default function AssignmentsClient({
                   className="min-h-11 rounded-[11px] bg-[var(--navy)] px-6 py-2 text-sm font-semibold text-white shadow-xs hover:bg-[var(--navy-hover)] disabled:opacity-50"
                 >
                   {isSubmissionLimitReached
-                    ? 'Submitted (1/1 Attempt)'
+                    ? `Submitted (${attemptsCount}/${maxSubmissions} ${maxSubmissions === 1 ? 'Attempt' : 'Attempts'})`
                     : studentFileUploading
                     ? 'Uploading file…'
                     : studentPhotoUploading
