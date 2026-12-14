@@ -146,10 +146,13 @@ function AssignmentRow({ entry }: { entry: AssignmentEntry }) {
                     href={mat.doctored_url || mat.url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-[var(--navy)] hover:bg-slate-100"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-[var(--navy)] hover:bg-slate-100 transition-colors"
                   >
-                    <Paperclip className="h-3.5 w-3.5 text-slate-500" />
-                    <span>{mat.title}</span>
+                    <Paperclip className="h-3.5 w-3.5 text-slate-500 shrink-0" />
+                    <span className="truncate">{mat.title}</span>
+                    <span className="text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded shrink-0">
+                      View &rarr;
+                    </span>
                   </a>
                 ))}
               </div>

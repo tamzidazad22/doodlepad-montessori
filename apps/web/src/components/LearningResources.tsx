@@ -84,10 +84,12 @@ export function ResourceLinks({
   items,
   emptyMessage,
   onRemove,
+  columns = 2,
 }: {
   items: LearningResource[]
   emptyMessage?: string
   onRemove?: (item: LearningResource, index: number) => void
+  columns?: 2 | 3
 }) {
   const [lightbox, setLightbox] = useState<{
     src: string
@@ -106,7 +108,7 @@ export function ResourceLinks({
 
   return (
     <>
-      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+      <div className={`grid grid-cols-1 gap-2.5 sm:grid-cols-2${columns === 3 ? ' lg:grid-cols-3' : ''}`}>
         {items.map((r, i) => {
           const downloadUrl = r.file_id ? `/api/learning-files/${r.file_id}` : r.url || '#'
           const previewUrl = r.file_id ? `/api/learning-files/${r.file_id}?preview=1` : r.url || ''
@@ -124,8 +126,8 @@ export function ResourceLinks({
                     <Video size={18} />
                   </div>
                   <div className="min-w-0">
-                    <p className="truncate text-xs font-semibold text-[var(--navy)]" title={r.title}>
-                      {r.title}
+                    <p className="truncate text-xs font-semibold text-[var(--navy)]" title={r.title || 'Video Material'}>
+                      {r.title || 'Video Material'}
                     </p>
                     <span className="truncate block text-[10px] text-[var(--slate)]">Video</span>
                   </div>
@@ -133,7 +135,7 @@ export function ResourceLinks({
                 <div className="flex items-center gap-1.5 shrink-0">
                   <button
                     type="button"
-                    onClick={() => setVideoModal({ embedUrl: getVideoEmbedUrl(r), title: r.title })}
+                    onClick={() => setVideoModal({ embedUrl: getVideoEmbedUrl(r), title: r.title || 'Video Material' })}
                     className="inline-flex items-center gap-1 rounded-md bg-[var(--bg-soft)] px-2 py-1 text-xs font-medium text-[var(--navy)] hover:bg-[var(--line)] shrink-0"
                   >
                     <Play size={12} />
@@ -195,9 +197,19 @@ export function ResourceLinks({
                     <p className="truncate text-xs font-semibold text-[var(--navy)]" title={r.title}>
                       {r.title}
                     </p>
-                    <span className="text-[10px] text-[var(--slate)]">Screenshot · Click to enlarge</span>
+                    <span className="truncate block text-[10px] text-[var(--slate)]">Screenshot · Click to enlarge</span>
                   </div>
                   <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setLightbox({ src: previewUrl, title: r.title, downloadUrl })}
+                      className="inline-flex items-center gap-1 rounded-md bg-[var(--bg-soft)] px-2 py-1 text-xs font-medium text-[var(--navy)] hover:bg-[var(--line)]"
+                      title="View full size"
+                      aria-label={`View ${r.title}`}
+                    >
+                      <Eye size={12} />
+                      View
+                    </button>
                     <a
                       href={downloadUrl}
                       download={r.file_id ? r.title : undefined}
@@ -230,7 +242,7 @@ export function ResourceLinks({
             return (
               <div
                 key={i}
-                className="flex items-center justify-between gap-3 rounded-[11px] border border-[var(--line)] bg-white p-2.5 shadow-sm transition hover:shadow"
+                className="flex items-center justify-between gap-3 rounded-[11px] border border-[var(--line)] bg-white p-3 shadow-sm transition hover:shadow"
               >
                 <div className="flex min-w-0 items-center gap-2.5">
                   <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[var(--bg-soft)] text-[var(--slate)]">
@@ -249,12 +261,12 @@ export function ResourceLinks({
                     <span className="text-[10px] text-[var(--slate)]">Attached file</span>
                   </div>
                 </div>
-                <div className="flex items-center gap-1.5 shrink-0">
+                <div className="flex flex-wrap items-center gap-1.5 shrink-0">
                   {docType === 'pdf' && (
                     <button
                       type="button"
                       onClick={() => setPdfPreview({ src: previewUrl, title: r.title })}
-                      className="inline-flex items-center gap-1 rounded-md bg-[var(--bg-soft)] px-2 py-1 text-xs font-medium text-[var(--navy)] hover:bg-[var(--line)]"
+                      className="inline-flex items-center gap-1 rounded-md bg-[var(--bg-soft)] px-2 py-1 text-xs font-medium text-[var(--navy)] hover:bg-[var(--line)] shrink-0"
                     >
                       <Eye size={12} />
                       Preview
@@ -263,16 +275,15 @@ export function ResourceLinks({
                   <a
                     href={downloadUrl}
                     download={r.title}
-                    className="inline-flex items-center gap-1 rounded-md bg-[var(--bg-soft)] px-2 py-1 text-xs font-medium text-[var(--navy)] hover:bg-[var(--line)]"
+                    className="inline-flex items-center gap-1 rounded-md bg-[var(--bg-soft)] px-2 py-1 text-xs font-medium text-[var(--navy)] hover:bg-[var(--line)] shrink-0"
                   >
                     <Download size={12} />
-                    Download
                   </a>
                   {onRemove && (
                     <button
                       type="button"
                       onClick={() => onRemove(r, i)}
-                      className="inline-flex items-center justify-center rounded-md p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600 transition"
+                      className="inline-flex items-center justify-center rounded-md p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600 transition shrink-0"
                       title="Remove material"
                       aria-label={`Remove ${r.title}`}
                     >
@@ -284,24 +295,24 @@ export function ResourceLinks({
             )
           }
 
-          // URL link card — globe icon, title, domain pill, preview button
+          // URL link card — globe icon, title, domain pill, open button
           return (
             <div
               key={i}
-              className="flex items-center justify-between gap-3 rounded-[11px] border border-[var(--line)] bg-white p-2.5 shadow-sm transition hover:shadow"
+              className="flex items-center justify-between gap-3 rounded-[11px] border border-[var(--line)] bg-white p-3 shadow-sm transition hover:shadow"
             >
               <div className="flex min-w-0 items-center gap-2.5">
                 <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[var(--bg-soft)] text-[var(--slate)]">
                   <Globe size={18} />
                 </div>
                 <div className="min-w-0">
-                  <p className="truncate text-xs font-semibold text-[var(--navy)]" title={r.title}>
+                  <p className="truncate text-xs font-semibold text-[var(--navy)]" title={r.title || r.url}>
                     {r.title || r.url}
                   </p>
                   {r.url && (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-[var(--bg-soft)] px-1.5 py-0.5 text-[10px] text-[var(--slate)] mt-0.5">
-                      <Globe size={9} />
-                      {getDomain(r.url)}
+                    <span className="inline-flex max-w-full items-center gap-1 truncate rounded-full bg-[var(--bg-soft)] px-1.5 py-0.5 text-[10px] text-[var(--slate)] mt-0.5">
+                      <Globe size={9} className="shrink-0" />
+                      <span className="truncate">{getDomain(r.url)}</span>
                     </span>
                   )}
                 </div>
@@ -314,7 +325,7 @@ export function ResourceLinks({
                   className="inline-flex items-center gap-1 rounded-md bg-[var(--bg-soft)] px-2 py-1 text-xs font-medium text-[var(--navy)] hover:bg-[var(--line)] shrink-0"
                 >
                   <ExternalLink size={12} />
-                  Preview / Test link
+                  Open link
                 </a>
                 {onRemove && (
                   <button

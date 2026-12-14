@@ -52,7 +52,7 @@ test('determineNextUpActivity prioritizes revision requested assignments with "C
   assert.equal(nextUp.status, 'needs_revision')
   assert.equal(nextUp.priority, 'high')
   assert.equal(nextUp.ctaLabel, 'Continue Work')
-  assert.equal(nextUp.ctaHref, '#session-session-botany-revision')
+  assert.equal(nextUp.ctaHref, '/student-home?session=session-botany-revision')
   assert.equal(nextUp.badgeText, 'Revision requested')
   assert.equal(nextUp.revisionNote, 'Please include your drawing of parallel venation.')
   assert.equal(nextUp.subject, 'Science')
@@ -213,9 +213,9 @@ test('StudentSessions.tsx renders the reassuring tactile completion badge with C
   // Check reassuring feedback notice on submit
   assert.match(content, /Work submitted · Sent to guide\. Your guide will review your work\./)
 
-  // Check smooth scroll and auto-activation of work editor
-  assert.match(content, /openSessionEditor/)
-  assert.match(content, /scrollIntoView\(\{ behavior: 'smooth'/)
+  // Check deep-link activation opens hub modal
+  assert.match(content, /setHubSession/)
+  assert.match(content, /getTargetSessionId/)
 })
 
 test('student-home/page.tsx renders Next Up priority card and progressive hierarchy', () => {

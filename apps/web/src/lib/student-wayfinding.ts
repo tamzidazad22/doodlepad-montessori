@@ -189,7 +189,7 @@ export function determineNextUpActivity(
       startsAt: revisionSession.starts_at,
       isOverdue: false,
       ctaLabel: 'Continue Work',
-      ctaHref: `#session-${revisionSession.id}`,
+      ctaHref: `/student-home?session=${revisionSession.id}`,
       badgeText: 'Revision requested',
       revisionNote: w?.revision_note || null,
     }
@@ -223,7 +223,7 @@ export function determineNextUpActivity(
       startsAt: nextSession.starts_at,
       isOverdue,
       ctaLabel: 'Start Session',
-      ctaHref: `#session-${nextSession.id}`,
+      ctaHref: `/student-home?session=${nextSession.id}`,
       badgeText: isOverdue ? 'Past due' : 'Next up',
     }
   }
@@ -253,7 +253,7 @@ export function determineNextUpActivity(
       startsAt: lastSubmitted.starts_at,
       isOverdue: false,
       ctaLabel: 'View Activity',
-      ctaHref: `#session-${lastSubmitted.id}`,
+      ctaHref: `/student-home?session=${lastSubmitted.id}`,
       badgeText: SUBMISSION_CONFIRMATION_LABEL,
     }
   }

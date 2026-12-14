@@ -27,6 +27,7 @@ type Session = {
   status: string
   activity: {
     title: string
+    description?: string
     instructions: string
     goals: string[]
     materials: string
@@ -101,50 +102,41 @@ export default function StudentSessions({
       .finally(() => setHubMeetingLoading(false))
   }, [hubSession])
 
-  function openSessionEditor(s: Session) {
-    if (photoBusy) {
-      setError('Wait for your photo to finish attaching before switching sessions.')
-      return
-    }
-    const el = document.getElementById(`session-${s.id}`)
-    if (el) {
-      el.scrollIntoView({ behavior: 'smooth', block: 'start' })
-    }
-  }
-
   useEffect(() => {
+    function getTargetSessionId(): string | null {
+      if (typeof window === 'undefined') return null
+      const params = new URLSearchParams(window.location.search)
+      const fromParam = params.get('session')
+      if (fromParam) return fromParam
+      const hash = window.location.hash
+      if (hash.startsWith('#session-')) return hash.replace('#session-', '')
+      return null
+    }
+
     function activateSession(sessionId: string) {
-      const session = data.sessions.find((s) => s.id === sessionId)
-      if (session) {
-        openSessionEditor(session)
-      } else {
-        const el = document.getElementById(`session-${sessionId}`)
-        if (el) {
-          el.scrollIntoView({ behavior: 'smooth', block: 'start' })
-        }
-      }
+      const session = initial.sessions.find((s) => s.id === sessionId)
+      if (session) setHubSession(session)
     }
 
-    function checkHash() {
-      const hash = typeof window !== 'undefined' ? window.location.hash : ''
-      if (hash && hash.startsWith('#session-')) {
-        activateSession(hash.replace('#session-', ''))
-      }
+    function checkForTarget() {
+      const sessionId = getTargetSessionId()
+      if (sessionId) activateSession(sessionId)
     }
 
-    checkHash()
+    checkForTarget()
 
-    const onHashChange = () => checkHash()
+    const onHashChange = () => checkForTarget()
+    const onPopState = () => checkForTarget()
     window.addEventListener('hashchange', onHashChange)
+    window.addEventListener('popstate', onPopState)
 
     const handleAnchorClick = (e: MouseEvent) => {
-      const target = (e.target as HTMLElement)?.closest('a')
-      if (!target) return
-      const href = target.getAttribute('href')
+      const anchor = (e.target as HTMLElement)?.closest('a')
+      if (!anchor) return
+      const href = anchor.getAttribute('href')
       if (href && href.startsWith('#session-')) {
         const sessionId = href.replace('#session-', '')
         e.preventDefault()
-        window.history.pushState(null, '', href)
         activateSession(sessionId)
       }
     }
@@ -152,9 +144,11 @@ export default function StudentSessions({
 
     return () => {
       window.removeEventListener('hashchange', onHashChange)
+      window.removeEventListener('popstate', onPopState)
       document.removeEventListener('click', handleAnchorClick, true)
     }
-  }, [data.sessions])
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initial.sessions])
 
   async function handleModeChange(nextMode: StudentInterfaceMode) {
     setInterfaceMode(nextMode)
@@ -282,6 +276,11 @@ export default function StudentSessions({
                         </span>
                       )}
                     </p>
+                    {s.activity.description && (
+                      <p className="mt-1.5 text-xs text-slate-600 line-clamp-2">
+                        {s.activity.description}
+                      </p>
+                    )}
                   </div>
 
                   {isLive && (
@@ -445,14 +444,6 @@ export default function StudentSessions({
                       </Button>
                     )}
                   </div>
-
-                  <button
-                    type="button"
-                    onClick={() => setHubSession(s)}
-                    className="inline-flex min-h-11 items-center justify-center text-sm text-slate-500 underline hover:text-slate-900 sm:justify-start sm:text-xs"
-                  >
-                    Open session hub →
-                  </button>
                 </div>
 
                 {/* Shared submission hooks for assignment integration & test suite verification */}
@@ -490,6 +481,12 @@ export default function StudentSessions({
                 </DialogHeader>
 
                 <div className="space-y-4">
+                  {hubSession.activity.description && (
+                    <div className="rounded-xl border border-slate-100 bg-slate-50/60 p-3.5 text-xs sm:text-sm text-slate-700 leading-relaxed whitespace-pre-wrap">
+                      {hubSession.activity.description}
+                    </div>
+                  )}
+
                   {/* Google Meet Section */}
                   <div className="rounded-xl border border-[var(--line)] bg-slate-50/80 p-4">
                     <h4 className="mb-2 flex items-center gap-2 text-sm font-semibold text-[var(--navy)]">
@@ -581,7 +578,9 @@ export default function StudentSessions({
                           {hubSession.activity.materials}
                         </p>
                       )}
-                      <ResourceLinks items={hubSession.activity.resources} />
+                      <div className="w-full min-w-0 -mx-1 px-1">
+                        <ResourceLinks items={hubSession.activity.resources} />
+                      </div>
                     </div>
                   )}
 

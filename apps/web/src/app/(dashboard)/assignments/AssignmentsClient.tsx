@@ -633,6 +633,37 @@ export default function AssignmentsClient({
     if (!studentActiveAssignment) return null
     return submissions.find((s) => s.assignment_id === studentActiveAssignment.id) ?? null
   }, [studentActiveAssignment, submissions])
+
+  useEffect(() => {
+    function getTargetAssignmentId(): string | null {
+      if (typeof window === 'undefined') return null
+      const hash = window.location.hash
+      if (hash.startsWith('#assignment-')) return hash.replace('#assignment-', '')
+      const params = new URLSearchParams(window.location.search)
+      return params.get('assignment') || null
+    }
+
+    function openTargetAssignment() {
+      const targetId = getTargetAssignmentId()
+      if (!targetId) return
+      const target = assignments.find((a) => a.id === targetId)
+      if (!target) return
+
+      if (isStudent) {
+        openStudentStation(target)
+      } else {
+        openReviewTray(target)
+      }
+    }
+
+    openTargetAssignment()
+
+    const onHashChange = () => openTargetAssignment()
+    window.addEventListener('hashchange', onHashChange)
+    return () => window.removeEventListener('hashchange', onHashChange)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [assignments, isStudent])
+
   // Derived filtered assignments
   const filteredAssignments = useMemo(() => {
     return assignments.filter((a) => {

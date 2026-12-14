@@ -1,7 +1,8 @@
 import Link from 'next/link'
-import { FileText } from 'lucide-react'
+import { ExternalLink, FileText } from 'lucide-react'
 import { PortalPage, EmptyNote, childColor } from '@/components/portal/PortalPage'
 import { ChildFilter } from '@/components/portal/ChildFilter'
+import { ResourceLinks } from '@/components/LearningResources'
 import { getParentBase, loadSessions } from '@/lib/parent-portal-server'
 import { pickChild, timeRange } from '@/lib/parent-view'
 
@@ -103,6 +104,23 @@ export default async function ParentSchedulePage({
                                   Assignment: {a.title}
                                 </Link>
                               ))}
+                              {session.meet_url && !cancelled && (
+                                <a
+                                  href={session.meet_url}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="mt-2 inline-flex h-11 items-center gap-2 sm:h-8 rounded-lg bg-emerald-500 px-3 text-xs font-bold text-white shadow-sm hover:bg-emerald-600 transition-colors"
+                                >
+                                  <span className="h-2 w-2 animate-pulse rounded-full bg-white" />
+                                  Join Google Meet
+                                  <ExternalLink className="h-3 w-3" />
+                                </a>
+                              )}
+                              {session.resources && session.resources.length > 0 && (
+                                <div className="mt-2 w-full">
+                                  <ResourceLinks items={session.resources} />
+                                </div>
+                              )}
                             </div>
                           </li>
                         )

@@ -197,8 +197,8 @@ export async function loadSessions(
   const classIds = [...new Set((data || []).map((s) => s.class_id as string))]
   const [{ data: classes }, assignmentsRes] = await Promise.all([
     classIds.length
-      ? base.admin.from('school_classes').select('id,name').in('id', classIds)
-      : Promise.resolve({ data: [] as { id: unknown; name: unknown }[] }),
+      ? base.admin.from('school_classes').select('id,name,meet_url').in('id', classIds)
+      : Promise.resolve({ data: [] as { id: unknown; name: unknown; meet_url?: unknown }[] }),
     sessionIds.length
       ? base.admin
           .from('assignments')
@@ -214,18 +214,25 @@ export async function loadSessions(
     if (!assignmentsBySession.has(sid)) assignmentsBySession.set(sid, [])
     assignmentsBySession.get(sid)!.push({ id: a.id as string, title: a.title as string })
   }
-  return (data || []).map((s) => ({
-    id: s.id as string,
-    class_id: s.class_id as string,
-    student_ids: (s.student_ids as string[]).filter((id) => ids.includes(id)),
-    starts_at: s.starts_at as string,
-    ends_at: s.ends_at as string,
-    timezone: s.timezone as string,
-    status: s.status as PortalSession['status'],
-    title: ((s.activity_snapshot as { title?: string } | null)?.title as string) || 'Session',
-    class_name: className.get(s.class_id as string) ?? '',
-    assignments: assignmentsBySession.get(s.id as string),
-  }))
+  return (data || []).map((s) => {
+    const snap = s.activity_snapshot as Record<string, unknown> | null
+    const cls = (classes || []).find((c) => (c.id as string) === (s.class_id as string)) as Record<string, unknown> | undefined
+    return {
+      id: s.id as string,
+      class_id: s.class_id as string,
+      student_ids: (s.student_ids as string[]).filter((id) => ids.includes(id)),
+      starts_at: s.starts_at as string,
+      ends_at: s.ends_at as string,
+      timezone: s.timezone as string,
+      status: s.status as PortalSession['status'],
+      title: (snap?.title as string) || 'Session',
+      class_name: className.get(s.class_id as string) ?? '',
+      assignments: assignmentsBySession.get(s.id as string),
+      resources: (snap?.resources as any[] | undefined) ?? undefined,
+      materials: (snap?.materials as string | undefined) ?? undefined,
+      meet_url: (snap?.meet_url as string | undefined) ?? (cls?.meet_url as string | undefined) ?? undefined,
+    }
+  })
 }
 
 /** Attendance the teacher has recorded for these children, newest sessions first. */
