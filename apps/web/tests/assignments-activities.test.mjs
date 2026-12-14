@@ -702,5 +702,45 @@ test('Submit route sanitizes whiteboard board JSON from responseValue', () => {
   assert.equal(sanitize('text', '{"not":"sanitized"}'), '{"not":"sanitized"}')
 })
 
+// -----------------------------------------------------------------------------
+// Media Download: blob-based download instead of cross-origin anchor
+// -----------------------------------------------------------------------------
+test('downloadMediaBlob helper is defined in AssignmentsClient', () => {
+  const src = read('src/app/(dashboard)/assignments/AssignmentsClient.tsx')
+  assert.match(src, /async function downloadMediaBlob\(/, 'downloadMediaBlob helper must be defined')
+  assert.match(src, /URL\.createObjectURL/, 'downloadMediaBlob must use blob URLs')
+  assert.match(src, /URL\.revokeObjectURL/, 'downloadMediaBlob must revoke blob URLs')
+})
+
+test('voice memo download uses button with downloadMediaBlob, not an anchor', () => {
+  const src = read('src/app/(dashboard)/assignments/AssignmentsClient.tsx')
+  assert.doesNotMatch(
+    src,
+    /href=\{audioUrl\}\s*\n\s*download=\{/,
+    'voice memo download must not use <a href download> (browsers ignore download on cross-origin URLs)',
+  )
+  assert.match(
+    src,
+    /downloadMediaBlob\(audioUrl,\s*attachment\?\.name \|\| 'voice-memo\.webm'\)/,
+    'voice memo download must call downloadMediaBlob with audioUrl',
+  )
+})
+
+test('annotated worksheet downloads use button with downloadMediaBlob, not anchors', () => {
+  const src = read('src/app/(dashboard)/assignments/AssignmentsClient.tsx')
+  assert.doesNotMatch(
+    src,
+    /href=\{snapshotUrl\}\s*\n\s*download="annotated_worksheet\.png"/,
+    'snapshot download must not use <a href download>',
+  )
+  assert.doesNotMatch(
+    src,
+    /href=\{enlargedImageUrl\}\s*\n\s*download="annotated_worksheet\.png"/,
+    'enlarged image download must not use <a href download>',
+  )
+  const blobCalls = src.match(/downloadMediaBlob\([^)]*'annotated_worksheet\.png'\)/g)
+  assert.ok(blobCalls && blobCalls.length >= 2, 'both annotated worksheet download sites must call downloadMediaBlob')
+})
+
 
 

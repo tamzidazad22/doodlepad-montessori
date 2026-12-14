@@ -68,6 +68,30 @@ export {
   autoPrefixUrl,
 }
 
+async function downloadMediaBlob(url: string, filename: string) {
+  try {
+    const res = await fetch(url)
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    const blob = await res.blob()
+    const blobUrl = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = blobUrl
+    a.download = filename
+    document.body.appendChild(a)
+    a.click()
+    document.body.removeChild(a)
+    setTimeout(() => URL.revokeObjectURL(blobUrl), 1000)
+  } catch {
+    const a = document.createElement('a')
+    a.href = url
+    a.download = filename
+    a.target = '_blank'
+    document.body.appendChild(a)
+    a.click()
+    document.body.removeChild(a)
+  }
+}
+
 export const SUBMISSION_METHODS: Array<{
   id: SubmissionMethodType
   label: string
@@ -2296,16 +2320,14 @@ export default function AssignmentsClient({
                                   <ZoomIn className="h-3.5 w-3.5" />
                                   Zoom
                                 </button>
-                                <a
-                                  href={snapshotUrl}
-                                  download="annotated_worksheet.png"
-                                  target="_blank"
-                                  rel="noreferrer"
+                                <button
+                                  type="button"
+                                  onClick={() => void downloadMediaBlob(snapshotUrl, 'annotated_worksheet.png')}
                                   className="inline-flex items-center gap-1.5 rounded-[9px] bg-[var(--navy)] px-3 py-1.5 text-xs font-semibold text-white shadow-2xs hover:bg-[var(--navy-hover)]"
                                 >
                                   <Download className="h-3.5 w-3.5" />
                                   Download Annotated Worksheet
-                                </a>
+                                </button>
                               </div>
                             </div>
                           )
@@ -2419,16 +2441,14 @@ export default function AssignmentsClient({
                                 </div>
                               </div>
                               <div className="flex items-center gap-2">
-                                <a
-                                  href={audioUrl}
-                                  download={attachment?.name || 'voice-memo.webm'}
-                                  target="_blank"
-                                  rel="noreferrer"
+                                <button
+                                  type="button"
+                                  onClick={() => void downloadMediaBlob(audioUrl, attachment?.name || 'voice-memo.webm')}
                                   className="inline-flex items-center gap-1.5 rounded-[9px] border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs hover:bg-slate-50"
                                 >
                                   <Download className="h-3.5 w-3.5" />
                                   <span>Download</span>
-                                </a>
+                                </button>
                                 <a
                                   href={audioUrl}
                                   target="_blank"
@@ -3483,16 +3503,14 @@ export default function AssignmentsClient({
             <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3 bg-slate-50">
               <span className="text-xs font-bold text-slate-800">Student Annotated Worksheet (High-Res)</span>
               <div className="flex items-center gap-2">
-                <a
-                  href={enlargedImageUrl}
-                  download="annotated_worksheet.png"
-                  target="_blank"
-                  rel="noreferrer"
+                <button
+                  type="button"
+                  onClick={() => void downloadMediaBlob(enlargedImageUrl!, 'annotated_worksheet.png')}
                   className="inline-flex items-center gap-1 rounded-[9px] bg-[var(--navy)] px-3 py-1.5 text-xs font-semibold text-white shadow-2xs hover:bg-[var(--navy-hover)]"
                 >
                   <Download className="h-3.5 w-3.5" />
                   Download
-                </a>
+                </button>
                 <button
                   type="button"
                   aria-label="Close enlarged preview"
