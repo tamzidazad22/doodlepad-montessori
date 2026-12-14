@@ -51,9 +51,10 @@ test('LearningWorkspace provides handleDeleteSession with confirmation and UI de
     /<Button\s+type="button"\s+variant="destructive"\s+onClick=\{\(\)\s*=>\s*handleDeleteSession\(session\.id\)\}>\s*Delete Session\s*<\/Button>/,
   )
 
-  // Delete button in expanded session card header
+  // Delete button in expanded session card header (icon button with Trash2)
+  assert.match(workspaceSrc, /<Trash2\s+className="h-3\.5\s+w-3\.5"\s*\/>/)
   assert.match(
     workspaceSrc,
-    /<Button\s+variant="outline"\s+className="text-rose-600 hover:text-rose-700 hover:bg-rose-50 border-rose-200"\s+onClick=\{\(\)\s*=>\s*handleDeleteSession\(s\.id\)\}>\s*Delete\s*<\/Button>/,
+    /<Button[\s\S]*?title="Delete session"[\s\S]*?onClick=\{\(\)\s*=>\s*handleDeleteSession\(s\.id\)\}[\s\S]*?<Trash2/,
   )
 })

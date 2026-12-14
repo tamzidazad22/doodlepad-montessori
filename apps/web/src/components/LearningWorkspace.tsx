@@ -15,7 +15,7 @@ import { ResourceEditor, ResourceLinks, isImageResource } from '@/components/Lea
 import { GoogleIcon } from '@/components/icons/GoogleIcon'
 import MasteryRubricView from '@/components/mastery/MasteryRubricView'
 import { buildMasteryByStudent } from '@/lib/mastery-progress'
-import { Video, Info, Calendar, Clock, BookOpen, Presentation, LayoutGrid, ExternalLink, RotateCcw, Plus, Layers, Search, Check, X, Upload, Maximize2, Download, Paperclip, ChevronDown, ChevronRight, FileText } from 'lucide-react'
+import { Video, Info, Calendar, Clock, BookOpen, Presentation, LayoutGrid, ExternalLink, RotateCcw, Plus, Layers, Search, Check, X, Upload, Maximize2, Download, Paperclip, ChevronDown, ChevronRight, FileText, Pencil, Trash2 } from 'lucide-react'
 import { useConfirm } from '@/components/ui/ConfirmProvider'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog'
 import { STARTER_ACTIVITY_PRESETS, extractActivityTags } from '@/lib/starter-activities'
@@ -3209,10 +3209,26 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
                       </Link>
                       {open && (
                         <>
-                          <Button variant="outline" onClick={() => editSession(s)}>
-                            {compact ? 'Edit or reschedule' : 'Edit / reschedule'}
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="h-8 w-8 p-0 inline-flex items-center justify-center text-slate-600 hover:text-slate-900"
+                            title="Edit or reschedule session"
+                            aria-label="Edit or reschedule session"
+                            onClick={() => editSession(s)}
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
                           </Button>
-                          <Button variant="outline" className="text-rose-600 hover:text-rose-700 hover:bg-rose-50 border-rose-200" onClick={() => handleDeleteSession(s.id)}>Delete</Button>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="h-8 w-8 p-0 inline-flex items-center justify-center text-rose-600 hover:text-rose-700 hover:bg-rose-50 border-rose-200"
+                            title="Delete session"
+                            aria-label="Delete session"
+                            onClick={() => handleDeleteSession(s.id)}
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </Button>
                         </>
                       )}
                       {compact && (
