@@ -15,10 +15,18 @@ import {
   Bookmark,
   Copy as CopyIcon,
   PenLine,
+  Mic,
+  PenTool,
+  Upload,
+  Folder,
+  Trash2,
 } from 'lucide-react'
 import type { AuditChecklist } from '@/types/assignments'
 import { getTemplateBadgeInfo, type TemplateMaterial } from '@/lib/template-doctor'
 import StudentAssignmentSlate from '@/components/student/StudentAssignmentSlate'
+import StudentCanvas from '@/components/student/StudentCanvas'
+import VoiceRecorder from '@/components/student/VoiceRecorder'
+import CameraSnapshot from '@/components/student/CameraSnapshot'
 
 export type AssignmentDrawerProps = {
   assignment: {
@@ -52,6 +60,9 @@ export default function StudentAssignmentDrawer({
   onSubmitSuccess,
   onOpenShowcase,
 }: AssignmentDrawerProps) {
+  // Unified Response Mode Tab: Type, Draw, Voice
+  const [responseTab, setResponseTab] = useState<'type' | 'draw' | 'voice'>('type')
+
   // Audit Checklist State
   const [locationName, setLocationName] = useState('')
   const [cityCountry, setCityCountry] = useState('')
@@ -65,8 +76,14 @@ export default function StudentAssignmentDrawer({
   const [videoUrl, setVideoUrl] = useState('')
   const [photoUrl, setPhotoUrl] = useState('')
   const [reflectionText, setReflectionText] = useState('')
+  const [customLink, setCustomLink] = useState('')
+  const [attachedFiles, setAttachedFiles] = useState<
+    Array<{ name: string; url: string; type?: string; size?: number }>
+  >([])
 
   const [submitting, setSubmitting] = useState(false)
+  const [photoUploading, setPhotoUploading] = useState(false)
+  const [fileUploading, setFileUploading] = useState(false)
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [submitSuccess, setSubmitSuccess] = useState(false)
   const [draftLink, setDraftLink] = useState('')
@@ -149,6 +166,53 @@ export default function StudentAssignmentDrawer({
     }
   }
 
+  const handleUploadFile = async (file: File, typeLabel: string) => {
+    setFileUploading(true)
+    setSubmitError(null)
+    try {
+      const form = new FormData()
+      form.set('file', file)
+      form.set('assignment_id', assignment.id)
+      const res = await fetch('/api/learning-files', { method: 'POST', body: form })
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.error || 'The file could not be uploaded.')
+      const fileId = typeof data.file?.id === 'string' ? data.file.id : ''
+      if (!fileId) throw new Error('The uploaded file could not be attached.')
+      const url = `/api/learning-files/${fileId}?preview=1`
+      const newAttachment = {
+        name: file.name || typeLabel,
+        url,
+        type: file.type || 'application/octet-stream',
+        size: file.size,
+      }
+      setAttachedFiles((prev) => [...prev, newAttachment])
+      return url
+    } catch (err) {
+      console.error('Upload error:', err)
+      setSubmitError(err instanceof Error ? err.message : 'The file could not be uploaded.')
+      return null
+    } finally {
+      setFileUploading(false)
+    }
+  }
+
+  const handleAttachDrawing = async (file: File) => {
+    await handleUploadFile(file, 'Drawing / Sketch')
+  }
+
+  const handleAttachVoice = async (file: File) => {
+    await handleUploadFile(file, 'Voice Memo')
+  }
+
+  const handleAttachPhoto = async (file: File) => {
+    const url = await handleUploadFile(file, 'Photo Evidence')
+    if (url) setPhotoUrl(url)
+  }
+
+  const removeAttachment = (idx: number) => {
+    setAttachedFiles((prev) => prev.filter((_, i) => i !== idx))
+  }
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setSubmitting(true)
@@ -164,28 +228,46 @@ export default function StudentAssignmentDrawer({
       free_public_access: Boolean(freePublicAccess),
     }
 
-    const attachments = []
-    if (photoUrl.trim()) {
-      attachments.push({
+    const allAttachments = [...attachedFiles]
+    if (photoUrl.trim() && !allAttachments.some((a) => a.url === photoUrl.trim())) {
+      allAttachments.push({
         name: 'Community Site Photo',
         url: photoUrl.trim(),
         type: 'image/jpeg',
       })
     }
-    if (videoUrl.trim()) {
-      attachments.push({
+    if (videoUrl.trim() && !allAttachments.some((a) => a.url === videoUrl.trim())) {
+      allAttachments.push({
         name: 'Accessibility Walkthrough Video',
         url: videoUrl.trim(),
         type: 'video',
       })
     }
+    if (customLink.trim() && !allAttachments.some((a) => a.url === customLink.trim())) {
+      const link = customLink.trim().startsWith('http') ? customLink.trim() : `https://${customLink.trim()}`
+      allAttachments.push({
+        name: 'Resource Link',
+        url: link,
+        type: 'link',
+      })
+    }
+
+    const inferredType = videoUrl
+      ? 'recorded_video'
+      : photoUrl
+        ? 'photo_evidence'
+        : attachedFiles.some((a) => a.type?.startsWith('audio/') || a.name.includes('Voice'))
+          ? 'voice_memo'
+          : attachedFiles.some((a) => a.name.includes('Drawing') || a.name.includes('Sketch'))
+            ? 'whiteboard_drawing'
+            : 'text'
 
     const payload = {
-      submission_type: videoUrl ? 'recorded_video' : photoUrl ? 'photo_evidence' : 'text',
+      submission_type: inferredType,
       content: reflectionText.trim(),
-      attachments,
+      attachments: allAttachments,
       video_url: videoUrl.trim() || undefined,
-      audit_checklist: auditChecklist,
+      audit_checklist: locationName.trim() && cityCountry.trim() ? auditChecklist : undefined,
       studentId: studentId,
     }
 
@@ -198,7 +280,7 @@ export default function StudentAssignmentDrawer({
 
       const data = await res.json()
       if (!res.ok) {
-        throw new Error(data.error || 'Failed to submit community project.')
+        throw new Error(data.error || 'Failed to submit work.')
       }
 
       setSubmitSuccess(true)
@@ -221,7 +303,7 @@ export default function StudentAssignmentDrawer({
           <div>
             <div className="flex items-center gap-2">
               <span className="text-[11px] font-semibold tracking-wider text-slate-400 uppercase">
-                {assignment.className || 'Community Investigation'}
+                {assignment.className || 'Student Assignment'}
               </span>
               {assignment.allow_peer_showcase && (
                 <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
@@ -245,7 +327,7 @@ export default function StudentAssignmentDrawer({
           {submitSuccess && (
             <div className="flex items-center gap-2 rounded-[11px] border border-emerald-200 bg-emerald-50 p-3 text-xs font-semibold text-emerald-800">
               <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-              Community audit submitted successfully! Your submission is saved to the Showcase.
+              Work submitted successfully! Your submission has been sent to your guide.
             </div>
           )}
 
@@ -261,7 +343,7 @@ export default function StudentAssignmentDrawer({
               <div className="flex items-center gap-2 text-xs text-emerald-900">
                 <Globe className="h-4 w-4 text-emerald-600" />
                 <span>
-                  This assignment is published to the <strong>Global Peer Showcase</strong>. Your classmates can see your audit and photos after submitting!
+                  This assignment is published to the <strong>Global Peer Showcase</strong>. Your classmates can see your work and photos after submitting!
                 </span>
               </div>
               {onOpenShowcase && (
@@ -279,7 +361,7 @@ export default function StudentAssignmentDrawer({
           {/* Instructions */}
           {assignment.instructions && (
             <div className="rounded-[11px] border border-slate-100 bg-slate-50 p-3.5">
-              <div className="text-[11px] font-bold text-slate-500 uppercase">Mission Prompt</div>
+              <div className="text-[11px] font-bold text-slate-500 uppercase">Instructions</div>
               <p className="mt-1 text-xs leading-relaxed text-slate-700">
                 {assignment.instructions}
               </p>
@@ -401,6 +483,206 @@ export default function StudentAssignmentDrawer({
           </div>
 
           {/* ----------------------------------------------------------------- */}
+          {/* Unified Student Submission UI: How do you want to answer? */}
+          {/* ----------------------------------------------------------------- */}
+          <div className="space-y-4">
+            <div>
+              <label className="block text-xs font-bold tracking-wider text-slate-700 uppercase">
+                How do you want to answer?
+              </label>
+              <div className="mt-2 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={() => setResponseTab('type')}
+                  className={`inline-flex min-h-11 items-center gap-2 rounded-[11px] border px-4 py-2 text-xs font-semibold transition-all ${
+                    responseTab === 'type'
+                      ? 'border-[var(--navy)] bg-slate-50 font-bold text-slate-900 shadow-2xs'
+                      : 'border-slate-200 text-slate-600 hover:border-slate-300'
+                  }`}
+                >
+                  <span className="font-serif font-bold text-sm">T</span>
+                  <span>Type</span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={() => setResponseTab('draw')}
+                  className={`inline-flex min-h-11 items-center gap-2 rounded-[11px] border px-4 py-2 text-xs font-semibold transition-all ${
+                    responseTab === 'draw'
+                      ? 'border-[var(--navy)] bg-slate-50 font-bold text-slate-900 shadow-2xs'
+                      : 'border-slate-200 text-slate-600 hover:border-slate-300'
+                  }`}
+                >
+                  <PenTool className="h-3.5 w-3.5" />
+                  <span>Draw</span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={() => setResponseTab('voice')}
+                  className={`inline-flex min-h-11 items-center gap-2 rounded-[11px] border px-4 py-2 text-xs font-semibold transition-all ${
+                    responseTab === 'voice'
+                      ? 'border-[var(--navy)] bg-slate-50 font-bold text-slate-900 shadow-2xs'
+                      : 'border-slate-200 text-slate-600 hover:border-slate-300'
+                  }`}
+                >
+                  <Mic className="h-3.5 w-3.5" />
+                  <span>Record voice</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Hand-In Response Work Area */}
+            <div className="rounded-[12px] border border-slate-200 bg-white p-4">
+              {responseTab === 'type' && (
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <label className="block text-xs font-semibold text-slate-700">
+                      Written Response / Journal Reflection
+                    </label>
+                    <div className="text-[11px] font-medium text-slate-400">
+                      <span>{reflectionText.trim() ? reflectionText.trim().split(/\s+/).length : 0} words</span>
+                      <span className="mx-1">•</span>
+                      <span>{reflectionText.length} characters</span>
+                    </div>
+                  </div>
+                  <textarea
+                    rows={5}
+                    placeholder="Write your response, findings, or reflection here..."
+                    value={reflectionText}
+                    onChange={(e) => setReflectionText(e.target.value)}
+                    className="w-full rounded-[10px] border border-slate-200 p-3 text-xs leading-relaxed text-slate-900 placeholder-slate-400 focus:border-slate-400 focus:outline-hidden"
+                  />
+                </div>
+              )}
+
+              {responseTab === 'draw' && (
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <label className="block text-xs font-semibold text-slate-700">
+                      Sketch, diagram, or write your math model
+                    </label>
+                    <span className="text-[11px] text-slate-500">Draw below and click Attach to work</span>
+                  </div>
+                  <StudentCanvas onAttach={handleAttachDrawing} disabled={submitting} />
+                </div>
+              )}
+
+              {responseTab === 'voice' && (
+                <div className="space-y-3">
+                  <label className="block text-xs font-semibold text-slate-700">
+                    Spoken Reflection / Voice Memo
+                  </label>
+                  <VoiceRecorder onAttach={handleAttachVoice} disabled={submitting} />
+                </div>
+              )}
+            </div>
+
+            {/* Photo of Physical Work Section */}
+            <div className="space-y-3 rounded-[12px] border border-slate-200 bg-white p-4">
+              <div className="flex items-center gap-2">
+                <Camera className="h-4 w-4 text-[var(--navy)]" />
+                <h4 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
+                  Photo of physical work
+                </h4>
+              </div>
+              <CameraSnapshot
+                onUsePhoto={handleAttachPhoto}
+                onBusyChange={setPhotoUploading}
+                disabled={submitting}
+              />
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-[11px] border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 shadow-2xs hover:bg-slate-50">
+                  <Upload className="h-4 w-4 text-slate-500" />
+                  <span>{fileUploading ? 'Uploading photo…' : 'Or upload image from computer'}</span>
+                  <input
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp,image/heic,image/*"
+                    className="hidden"
+                    disabled={fileUploading || photoUploading}
+                    onChange={(e) => {
+                      const file = e.target.files?.[0]
+                      if (file) handleAttachPhoto(file)
+                    }}
+                  />
+                </label>
+              </div>
+            </div>
+
+            {/* Resources and Files Section */}
+            <div className="space-y-3 rounded-[12px] border border-slate-200 bg-white p-4">
+              <div className="flex items-center gap-2">
+                <Folder className="h-4 w-4 text-[var(--navy)]" />
+                <h4 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
+                  Resources and files
+                </h4>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700">
+                    Add Web Link / Video Link
+                  </label>
+                  <div className="mt-1 flex items-center gap-1.5">
+                    <input
+                      type="text"
+                      inputMode="url"
+                      placeholder="https://... (Google Doc, Loom, YouTube)"
+                      value={customLink}
+                      onChange={(e) => setCustomLink(e.target.value)}
+                      className="w-full rounded-[9px] border border-slate-200 px-3 py-1.5 text-xs text-slate-800 placeholder-slate-400 focus:border-slate-400 focus:outline-hidden"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700">
+                    Upload Document or File
+                  </label>
+                  <label className="mt-1 flex min-h-9 cursor-pointer items-center justify-center gap-2 rounded-[9px] border border-dashed border-slate-300 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100">
+                    <Upload className="h-3.5 w-3.5 text-slate-500" />
+                    <span>{fileUploading ? 'Uploading…' : 'Attach PDF, Doc or Video'}</span>
+                    <input
+                      type="file"
+                      accept=".pdf,.doc,.docx,.txt,video/*,image/*"
+                      className="hidden"
+                      disabled={fileUploading}
+                      onChange={(e) => {
+                        const file = e.target.files?.[0]
+                        if (file) handleUploadFile(file, file.name)
+                      }}
+                    />
+                  </label>
+                </div>
+              </div>
+
+              {/* Attached files summary */}
+              {attachedFiles.length > 0 && (
+                <div className="space-y-1.5 pt-2 border-t border-slate-100">
+                  <div className="text-[11px] font-semibold text-slate-500 uppercase">Attached Items ({attachedFiles.length}):</div>
+                  <div className="space-y-1">
+                    {attachedFiles.map((file, fIdx) => (
+                      <div key={fIdx} className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-800">
+                        <span className="truncate font-medium">{file.name}</span>
+                        <button
+                          type="button"
+                          onClick={() => removeAttachment(fIdx)}
+                          className="p-1 text-slate-400 hover:text-rose-600"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* ----------------------------------------------------------------- */}
           {/* Interactive Community Accessibility Audit Template */}
           {/* ----------------------------------------------------------------- */}
           <div className="rounded-[12px] border border-slate-200 bg-white p-4 shadow-2xs">
@@ -414,11 +696,10 @@ export default function StudentAssignmentDrawer({
             <div className="mt-3.5 grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
                 <label className="block text-xs font-semibold text-slate-700">
-                  Location / Public Facility Name *
+                  Location / Public Facility Name
                 </label>
                 <input
                   type="text"
-                  required
                   placeholder="e.g. Tokyo Metropolitan Central Library"
                   value={locationName}
                   onChange={(e) => setLocationName(e.target.value)}
@@ -428,11 +709,10 @@ export default function StudentAssignmentDrawer({
 
               <div>
                 <label className="block text-xs font-semibold text-slate-700">
-                  City & Country *
+                  City & Country
                 </label>
                 <input
                   type="text"
-                  required
                   placeholder="e.g. Tokyo, Japan or Toronto, Canada"
                   value={cityCountry}
                   onChange={(e) => setCityCountry(e.target.value)}
@@ -501,79 +781,22 @@ export default function StudentAssignmentDrawer({
             </div>
           </div>
 
-          {/* Media Links: Photo & Video Walkthrough */}
-          <div className="space-y-3 rounded-[12px] border border-slate-200 bg-white p-4">
-            <div className="text-xs font-bold text-slate-900 uppercase tracking-wider">
-              Investigation Media & Evidence
-            </div>
-
-            <div>
-              <label className="flex items-center gap-1.5 text-xs font-semibold text-slate-700">
-                <Camera className="h-3.5 w-3.5 text-slate-500" /> Site Photo URL
-              </label>
-              <input
-                type="text"
-                inputMode="url"
-                placeholder="https://... (Image link of the entrance, ramps, or signs)"
-                value={photoUrl}
-                onChange={(e) => setPhotoUrl(e.target.value)}
-                onBlur={(e) => {
-                  const v = e.target.value.trim()
-                  if (v && !/^https?:\/\//i.test(v)) setPhotoUrl(`https://${v}`)
-                }}
-                className="mt-1 w-full rounded-[9px] border border-slate-200 px-3 py-1.5 text-xs text-slate-800 placeholder-slate-400 focus:border-slate-400 focus:outline-hidden"
-              />
-            </div>
-
-            <div>
-              <label className="flex items-center gap-1.5 text-xs font-semibold text-slate-700">
-                <Video className="h-3.5 w-3.5 text-slate-500" /> Video Walkthrough Link
-              </label>
-              <input
-                type="text"
-                inputMode="url"
-                placeholder="https://... (Loom, YouTube, Google Drive video walkthrough)"
-                value={videoUrl}
-                onChange={(e) => setVideoUrl(e.target.value)}
-                onBlur={(e) => {
-                  const v = e.target.value.trim()
-                  if (v && !/^https?:\/\//i.test(v)) setVideoUrl(`https://${v}`)
-                }}
-                className="mt-1 w-full rounded-[9px] border border-slate-200 px-3 py-1.5 text-xs text-slate-800 placeholder-slate-400 focus:border-slate-400 focus:outline-hidden"
-              />
-            </div>
-          </div>
-
-          {/* Reflection Text */}
-          <div>
-            <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
-              Student Reflection & Observations
-            </label>
-            <textarea
-              rows={4}
-              required
-              placeholder="What surprised you about this facility's accessibility? How could the city or space improve access for elders, wheelchairs, or neurodivergent visitors?"
-              value={reflectionText}
-              onChange={(e) => setReflectionText(e.target.value)}
-              className="mt-1.5 w-full rounded-[10px] border border-slate-200 p-3 text-xs leading-relaxed text-slate-800 placeholder-slate-400 focus:border-slate-400 focus:outline-hidden"
-            />
-          </div>
-
           {/* Actions */}
           <div className="flex items-center justify-end gap-2 border-t border-slate-200 pt-3">
             <button
               type="button"
               onClick={onClose}
-              className="rounded-[11px] border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              disabled={submitting}
+              className="rounded-[11px] border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
             >
               Cancel
             </button>
             <button
               type="submit"
-              disabled={submitting}
+              disabled={submitting || photoUploading || fileUploading}
               className="rounded-[11px] bg-[var(--navy)] px-6 py-2 text-xs font-bold text-white shadow-xs hover:bg-[var(--navy-hover)] disabled:opacity-50"
             >
-              {submitting ? 'Submitting Audit...' : 'Submit Community Audit'}
+              {submitting ? 'Submitting Work...' : 'Submit Work'}
             </button>
           </div>
         </form>
