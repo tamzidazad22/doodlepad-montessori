@@ -26,7 +26,7 @@ export default async function LandingPage() {
         <div className={styles.heroInner}>
           <div className={styles.heroCopy}>
             <p className={styles.eyebrow}><span /> BUILT FOR SMALL SCHOOLS</p>
-            <h1 id="hero-title">Run your whole microschool<br /><span>from one simple place.</span></h1>
+            <h1 id="hero-title">Run your whole school<br /><span>from one simple place.</span></h1>
             <p className={styles.heroDescription}>Billing, family messages, progress, and scheduling — together, so a small team can run a real school without juggling separate tools.</p>
             <HeroActions signedIn={!!user} />
           </div>
