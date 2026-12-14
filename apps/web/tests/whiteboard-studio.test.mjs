@@ -44,10 +44,9 @@ test('students have whiteboard link in primary navigation pointing to student-wo
   assert.equal(wbLink.submodule, 'curriculum.whiteboard_studio')
   const workIdx = links.findIndex((l) => l.href === '/student-work')
   const wbIdx = links.findIndex((l) => l.href === '/student-work/whiteboard')
-  const messagesIdx = links.findIndex((l) => l.href === '/student-messages')
+  const assignIdx = links.findIndex((l) => l.href === '/assignments')
   assert.equal(wbIdx, workIdx + 1, 'Whiteboard link is directly after My Work')
-  assert.equal(messagesIdx, wbIdx + 1, 'Messages link is directly after Whiteboard')
-  assert.ok(!links.some((l) => l.href === '/assignments'), 'Redundant assignments link is removed for student')
+  assert.equal(assignIdx, wbIdx + 1, 'Assignments link is directly after Whiteboard')
 })
 
 test('the whiteboard link follows the curriculum module and submodule gates', () => {

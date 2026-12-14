@@ -59,6 +59,7 @@ const icons = {
   user: User,
   attendance: Clock,
   work: FileText,
+  assignments: FileText,
   people: Users,
   forms: FileText,
   classes: Users,

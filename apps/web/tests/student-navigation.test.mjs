@@ -48,7 +48,7 @@ test('on /student-work/whiteboard only Whiteboard link is active', () => {
   assert.equal(activeLinks[0].label, 'Whiteboard')
 })
 
-test('student primaryNavigation has clean streamlined links without redundant /assignments', () => {
+test('student primaryNavigation includes /assignments with section assignments', () => {
   const groups = n.primaryNavigation('student')
   assert.equal(groups.length, 1)
   assert.equal(groups[0].groupTitle, 'My Learning')
@@ -59,7 +59,12 @@ test('student primaryNavigation has clean streamlined links without redundant /a
       { href: '/student-learning', label: 'My Learning', section: 'learning' },
       { href: '/student-work', label: 'My Work', section: 'work' },
       { href: '/student-work/whiteboard', label: 'Whiteboard', section: 'whiteboard' },
+      { href: '/assignments', label: 'Assignments', section: 'assignments' },
       { href: '/student-messages', label: 'Messages', section: 'messages' },
     ],
+  )
+  assert.deepEqual(
+    groups[0].links.map((l) => l.label),
+    ['Today', 'My Learning', 'My Work', 'Whiteboard', 'Assignments', 'Messages'],
   )
 })

@@ -293,7 +293,7 @@ test('filterNavigationByModules filters teacher, student, and parent navigation'
   const studentGroups = nav.primaryNavigation('student')
   const studentFiltered = nav.filterNavigationByModules(studentGroups, m.ARCHETYPE_PRESETS.microschool)
   const myLearning = studentFiltered.find((g) => g.groupTitle === 'My Learning')
-  assert.deepEqual(myLearning.links.map((l) => l.label), ['Today', 'My Learning', 'My Work', 'Whiteboard', 'Messages'])
+  assert.deepEqual(myLearning.links.map((l) => l.label), ['Today', 'My Learning', 'My Work', 'Whiteboard', 'Assignments', 'Messages'])
 })
 
 test('settings exposes section links, a school model selector, and labeled optional feature controls', () => {

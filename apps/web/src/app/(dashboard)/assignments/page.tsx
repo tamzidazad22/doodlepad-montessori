@@ -2,7 +2,8 @@ import { redirect } from 'next/navigation'
 import { getRequestUser } from '@/lib/auth/request-user'
 import { getRoleHomePath, getUserRole, isOperatorRole } from '@/lib/auth/roles'
 import { getPrimarySchoolContextForUser } from '@/lib/school-context'
-import { getTeacherWorkspace } from '@/lib/portal-server'
+import { getTeacherWorkspace, getStudentClassWorkspace } from '@/lib/portal-server'
+import { getStudentProfile } from '@/lib/student-portal'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { fetchAssignments } from '@/lib/assignments-server'
 import type { AssignmentRow, SubmissionRow } from '@/lib/assignments-server'
@@ -45,10 +46,113 @@ export default async function AssignmentsPage() {
   const db = createAdminClient()
 
   // ------------------------------------------------------------------
-  // Student role branch -> seamless redirect to unified My Work hub
+  // Student role branch
   // ------------------------------------------------------------------
   if (role === 'student') {
-    redirect('/student-work')
+    const student = await getStudentProfile(user.id)
+    if (!student) {
+      return (
+        <div className="mx-auto max-w-3xl p-4 sm:p-6 lg:p-8">
+          <div className="rounded-[13px] border border-slate-200 bg-white p-6 shadow-xs">
+            <h1 className="text-xl font-bold text-[var(--navy)]">My Assignments</h1>
+            <p className="mt-2 text-sm text-slate-500">
+              Ask your school administrator to link this login to your student profile.
+            </p>
+          </div>
+        </div>
+      )
+    }
+
+    const studentWorkspace = await getStudentClassWorkspace(user).catch(() => null)
+    const studentClasses: ClassOption[] = (studentWorkspace?.classes ?? []).map((c) => ({
+      id: c.id,
+      name: c.name,
+      student_ids: [student.id],
+    }))
+    const studentClassIds = studentClasses.map((c) => c.id)
+
+    // Load assignments published for the school or student's classes
+    let rawAssignments: AssignmentRow[] = []
+    try {
+      rawAssignments = await fetchAssignments(db, student.school_id, { status: 'published' })
+    } catch {
+      rawAssignments = []
+    }
+
+    const filteredAssignments = rawAssignments.filter(
+      (a) => !a.class_id || studentClassIds.includes(a.class_id),
+    )
+
+    // Load student's own submissions
+    const { data: rawSubmissions } = await db
+      .from('assignment_submissions')
+      .select('*')
+      .eq('school_id', student.school_id)
+      .eq('student_id', student.id)
+
+    const classNameMap = new Map(studentClasses.map((c) => [c.id, c.name]))
+
+    const assignments: AssignmentData[] = filteredAssignments.map((a) => ({
+      id: a.id,
+      school_id: a.school_id,
+      class_id: a.class_id,
+      className: a.class_id ? classNameMap.get(a.class_id) ?? 'Class Assignment' : 'School-Wide',
+      session_id: a.session_id,
+      title: a.title,
+      subject: a.subject,
+      instructions: a.instructions,
+      objectives: a.objectives ?? [],
+      submission_types: a.submission_types ?? ['text'],
+      grading_type: a.grading_type ?? 'mastery',
+      points: a.points ?? 100,
+      due_date: a.due_date,
+      allow_peer_showcase: a.allow_peer_showcase ?? false,
+      status: a.status,
+      quiz_data: a.quiz_data ?? [],
+      template_materials: (a.template_materials as AssignmentData['template_materials']) ?? [],
+      created_by: a.created_by,
+      created_at: a.created_at,
+      updated_at: a.updated_at,
+    }))
+
+    const submissions: SubmissionData[] = (
+      (rawSubmissions ?? []) as Array<Record<string, unknown>>
+    ).map((s) => ({
+      id: String(s.id),
+      assignment_id: String(s.assignment_id),
+      student_id: String(s.student_id),
+      studentName: `${student.first_name} ${student.last_name}`.trim(),
+      school_id: String(s.school_id),
+      submission_type: String(s.submission_type ?? 'text'),
+      response: String(s.response ?? ''),
+      attachments: Array.isArray(s.attachments)
+        ? (s.attachments as Array<{ name: string; url: string; size?: number; type?: string }>)
+        : [],
+      quiz_answers: (s.quiz_answers as Record<string, unknown>) ?? {},
+      status: (s.status as SubmissionData['status']) ?? 'submitted',
+      score: typeof s.score === 'number' ? s.score : null,
+      mastery_rating: typeof s.mastery_rating === 'number' ? s.mastery_rating : null,
+      feedback: typeof s.feedback === 'string' ? s.feedback : null,
+      revision_note: typeof s.revision_note === 'string' ? s.revision_note : null,
+      submitted_at: String(s.submitted_at ?? ''),
+      reviewed_at: typeof s.reviewed_at === 'string' ? s.reviewed_at : null,
+      reviewed_by: typeof s.reviewed_by === 'string' ? s.reviewed_by : null,
+    }))
+
+    return (
+      <AssignmentsClient
+        role="student"
+        studentProfile={{
+          id: student.id,
+          name: `${student.first_name} ${student.last_name}`.trim(),
+        }}
+        classes={studentClasses}
+        sessions={[]}
+        students={[{ id: student.id, name: `${student.first_name} ${student.last_name}`.trim() }]}
+        initialAssignments={assignments}
+        initialSubmissions={submissions}
+      />
+    )
   }
 
   // ------------------------------------------------------------------
