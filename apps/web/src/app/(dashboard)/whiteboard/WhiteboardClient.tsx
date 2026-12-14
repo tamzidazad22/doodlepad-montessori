@@ -618,6 +618,7 @@ function Studio({
 
   const dirty = useRef(false) // local edits not yet loaded from / saved to the server
   const loaded = useRef(false)
+  const autosaveTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const feedbackTouched = useRef(new Set<string>())
 
   useEffect(() => {
@@ -705,12 +706,28 @@ function Studio({
 
   // Debounced autosave of the board this person owns (teacher board, or the student's own board).
   useEffect(() => {
-    if (!dirty.current || !loaded.current || unavailable) return
-    const t = setTimeout(() => {
+    if (!dirty.current || !loaded.current || unavailable) {
+      if (autosaveTimer.current) {
+        clearTimeout(autosaveTimer.current)
+        autosaveTimer.current = undefined
+      }
+      return
+    }
+    if (autosaveTimer.current) {
+      clearTimeout(autosaveTimer.current)
+    }
+    autosaveTimer.current = setTimeout(() => {
+      autosaveTimer.current = undefined
+      if (!dirty.current) return
       void putBoard(isTeacher ? 'teacher' : 'student', isTeacher ? null : (self?.id ?? null), hist.present, template, ready, isTeacher ? broadcasting : undefined, templatePrompts, backgroundUrl)
       dirty.current = false
     }, 1200)
-    return () => clearTimeout(t)
+    return () => {
+      if (autosaveTimer.current) {
+        clearTimeout(autosaveTimer.current)
+        autosaveTimer.current = undefined
+      }
+    }
   }, [hist.present, template, templatePrompts, ready, broadcasting, isTeacher, self?.id, putBoard, unavailable, backgroundUrl])
 
   // Leaving this board (switching child, class or session) saves pending edits to the board this Studio owned,
@@ -806,16 +823,44 @@ function Studio({
         }
         if (!isTeacher && mine?.pushed_at && mine.pushed_at !== lastAdoptedPushedAt.current) {
           lastAdoptedPushedAt.current = mine.pushed_at
-          const isOverwrite = (mine as any)?.push_mode === 'overwrite'
-          if (isOverwrite || (hist.present.length === 0 && !dirty.current)) {
+          const isOverwrite = mine.push_mode === 'overwrite'
+          if (isOverwrite) {
+            if (autosaveTimer.current) {
+              clearTimeout(autosaveTimer.current)
+              autosaveTimer.current = undefined
+            }
+            dirty.current = false
             setHist(createHistory(mine.objects || []))
             setTemplate(mine.template)
-            if (mine.templatePrompts && mine.templatePrompts.length > 0) setTemplatePrompts(mine.templatePrompts)
+            if (mine.templatePrompts && mine.templatePrompts.length > 0) {
+              setTemplatePrompts(mine.templatePrompts)
+            } else {
+              setTemplatePrompts([])
+            }
             if (mine.backgroundUrl) {
               setBackgroundUrl(mine.backgroundUrl)
               backgroundUrlRef.current = mine.backgroundUrl
+            } else {
+              setBackgroundUrl(null)
+              backgroundUrlRef.current = null
             }
-            if (isOverwrite) dirty.current = false
+            setPushedNotification('Teacher reset your slate with new activity material.')
+          } else if (hist.present.length === 0 && !dirty.current) {
+            setHist(createHistory(mine.objects || []))
+            setTemplate(mine.template)
+            if (mine.templatePrompts && mine.templatePrompts.length > 0) {
+              setTemplatePrompts(mine.templatePrompts)
+            } else {
+              setTemplatePrompts([])
+            }
+            if (mine.backgroundUrl) {
+              setBackgroundUrl(mine.backgroundUrl)
+              backgroundUrlRef.current = mine.backgroundUrl
+            } else {
+              setBackgroundUrl(null)
+              backgroundUrlRef.current = null
+            }
+            setPushedNotification('Teacher pushed updated activity material to your slate.')
           } else {
             if (mine.template) setTemplate(mine.template)
             if (mine.templatePrompts && mine.templatePrompts.length > 0) setTemplatePrompts(mine.templatePrompts)
@@ -1160,6 +1205,36 @@ function Studio({
       })
       const data = (await res.json().catch(() => ({}))) as { error?: string; pushed_count?: number }
       if (!res.ok) throw new Error(data.error || 'Failed to push board.')
+
+      if (pushMode === 'overwrite') {
+        setFeedback((prev) => {
+          const next = { ...prev }
+          for (const sId of selectedPushStudentIds) {
+            delete next[sId]
+            feedbackTouched.current.delete(sId)
+          }
+          return next
+        })
+        setStudentBoards((prev) => {
+          const next = { ...prev }
+          const nowStr = new Date().toISOString()
+          for (const sId of selectedPushStudentIds) {
+            next[sId] = {
+              doc: {
+                ...createEmptyBoard(template, templatePrompts, undefined, backgroundUrl ?? undefined),
+                objects: [...hist.present],
+                pushed_at: nowStr,
+                push_mode: 'overwrite',
+              },
+              ready: false,
+              updatedAt: nowStr,
+              status: deriveStudentStatus({ updatedAt: nowStr, ready: false }),
+            }
+          }
+          return next
+        })
+      }
+
       setPushModalOpen(false)
       setMessage({
         tone: 'ok',

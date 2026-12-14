@@ -160,6 +160,7 @@ export type BoardDoc = {
   templatePrompts?: string[]
   pushed_at?: string
   pushed_by?: string
+  push_mode?: 'merge' | 'overwrite'
 }
 
 const COLOR_VALUES: string[] = [
@@ -355,6 +356,7 @@ export function deserializeBoard(input: unknown): BoardDoc {
     ...(templatePrompts.length > 0 ? { templatePrompts } : {}),
     ...(typeof d.pushed_at === 'string' && d.pushed_at ? { pushed_at: d.pushed_at } : {}),
     ...(typeof d.pushed_by === 'string' && d.pushed_by ? { pushed_by: d.pushed_by } : {}),
+    ...(d.push_mode === 'overwrite' || d.push_mode === 'merge' ? { push_mode: d.push_mode } : {}),
   }
 }
 

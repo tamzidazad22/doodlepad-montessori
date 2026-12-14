@@ -55,6 +55,22 @@ test('deserializeBoard ignores empty string pushed_at / pushed_by', () => {
   assert.equal(doc.pushed_by, undefined)
 })
 
+test('deserializeBoard retains push_mode when overwrite or merge', () => {
+  const docOverwrite = wb.deserializeBoard({ template: 'blank', objects: [], push_mode: 'overwrite' })
+  assert.equal(docOverwrite.push_mode, 'overwrite')
+
+  const docMerge = wb.deserializeBoard({ template: 'blank', objects: [], push_mode: 'merge' })
+  assert.equal(docMerge.push_mode, 'merge')
+})
+
+test('deserializeBoard ignores invalid push_mode values', () => {
+  const docInvalid = wb.deserializeBoard({ template: 'blank', objects: [], push_mode: 'invalid' })
+  assert.equal(docInvalid.push_mode, undefined)
+
+  const docNull = wb.deserializeBoard({ template: 'blank', objects: [], push_mode: null })
+  assert.equal(docNull.push_mode, undefined)
+})
+
 // ---- Push route logic (stubbed) -----------------------------------------------------------------
 
 function makeFakeDb(tables) {
@@ -63,6 +79,37 @@ function makeFakeDb(tables) {
     ...base,
     from(table) {
       const q = base.from(table)
+      let isDelete = false
+      const deleteFilters = []
+      const origEq = q.eq
+      q.eq = (k, v) => {
+        deleteFilters.push((r) => r[k] === v)
+        return origEq.call(q, k, v)
+      }
+      const origIs = q.is
+      q.is = (k, v) => {
+        deleteFilters.push((r) => (r[k] ?? null) === v)
+        return origIs.call(q, k, v)
+      }
+      const origIn = q.in
+      q.in = (k, values) => {
+        deleteFilters.push((r) => values.includes(r[k]))
+        return origIn.call(q, k, values)
+      }
+      q.delete = () => {
+        isDelete = true
+        return q
+      }
+      const origThen = q.then
+      q.then = (resolve, reject) => {
+        if (isDelete) {
+          if (tables[table]) {
+            tables[table] = tables[table].filter((r) => !deleteFilters.every((f) => f(r)))
+          }
+          return Promise.resolve(resolve({ data: null, error: null }))
+        }
+        return origThen.call(q, resolve, reject)
+      }
       q.upsert = (rows, _opts) => {
         const arr = Array.isArray(rows) ? rows : [rows]
         if (!tables[table]) tables[table] = []
@@ -573,4 +620,56 @@ test('WhiteboardClient selective student push modal UI integration', () => {
   assert.ok(clientSrc.includes('Select at least 1 student to push slates.'), 'Should show helper text when none selected')
   assert.match(clientSrc, /Push to \{selectedPushStudentIds\.size\} Slate/, 'Primary button should dynamic label')
   assert.ok(clientSrc.includes('studentIds: Array.from(selectedPushStudentIds)'), 'Payload should include selected studentIds')
+})
+
+test('POST /api/whiteboard/push in overwrite mode clears existing feedback notes and sets push_mode', async () => {
+  const { mod, tables } = createPushRoute()
+  tables.whiteboard_boards = [
+    {
+      school_id: SCHOOL_ID,
+      class_id: CLASS_ID,
+      session_id: SESSION_ID,
+      student_id: STUDENT_A,
+      kind: 'feedback',
+      board_key: wb.boardKey({ sessionId: SESSION_ID, classId: CLASS_ID, studentId: STUDENT_A, kind: 'feedback' }),
+      doc: { template: 'blank', objects: [stroke('fb-1')] },
+    },
+    {
+      school_id: SCHOOL_ID,
+      class_id: CLASS_ID,
+      session_id: SESSION_ID,
+      student_id: STUDENT_B,
+      kind: 'feedback',
+      board_key: wb.boardKey({ sessionId: SESSION_ID, classId: CLASS_ID, studentId: STUDENT_B, kind: 'feedback' }),
+      doc: { template: 'blank', objects: [stroke('fb-2')] },
+    },
+  ]
+
+  const req = {
+    json: async () => ({
+      classId: CLASS_ID,
+      sessionId: SESSION_ID,
+      mode: 'overwrite',
+      studentIds: [STUDENT_A],
+      doc: {
+        template: 'blank',
+        objects: [stroke('teacher-stroke')],
+      },
+    }),
+  }
+
+  const res = await mod.POST(req)
+  assert.equal(res.status, 200)
+  assert.equal(res.body.ok, true)
+  assert.equal(res.body.mode, 'overwrite')
+
+  // Feedback for STUDENT_A should be deleted, while STUDENT_B's feedback remains
+  const feedbacks = tables.whiteboard_boards.filter((b) => b.kind === 'feedback')
+  assert.equal(feedbacks.length, 1)
+  assert.equal(feedbacks[0].student_id, STUDENT_B)
+
+  // Student A's board should have push_mode: 'overwrite'
+  const studentBoards = tables.whiteboard_boards.filter((b) => b.kind === 'student' && b.student_id === STUDENT_A)
+  assert.equal(studentBoards.length, 1)
+  assert.equal(studentBoards[0].doc.push_mode, 'overwrite')
 })

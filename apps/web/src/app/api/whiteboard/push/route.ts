@@ -141,6 +141,18 @@ export async function POST(req: NextRequest) {
       }
     })
 
+    if (mode === 'overwrite') {
+      let fbQ = access.db
+        .from('whiteboard_boards')
+        .delete()
+        .eq('school_id', schoolId)
+        .eq('class_id', classId)
+        .eq('kind', 'feedback')
+      fbQ = sessionId ? fbQ.eq('session_id', sessionId) : fbQ.is('session_id', null)
+      fbQ = fbQ.in('student_id', targetStudentIds)
+      await fbQ
+    }
+
     const { error } = await access.db.from('whiteboard_boards').upsert(rows, { onConflict: 'school_id,board_key' })
     if (error) {
       if (isMissingBoardsTable(error)) {
