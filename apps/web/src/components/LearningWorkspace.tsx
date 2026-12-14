@@ -119,14 +119,17 @@ const COMMON_TIME_ZONES = [
 ]
 
 function findMeetingUrl(text?: string | null, resources?: LearningResource[]) {
-  const urlRegex = /(https?:\/\/(?:meet\.google\.com|zoom\.us\/j|teams\.microsoft\.com\/l)[^\s]*)/i
   if (text) {
+    const notesMatch = text.match(/(?:^|\n)Meeting:\s*([^\s]+)/i)
+    if (notesMatch) return notesMatch[1]
+    const urlRegex = /(https?:\/\/(?:[a-zA-Z0-9-]+\.)?(?:meet\.google\.com|zoom\.us|teams\.microsoft\.com)[^\s]*)/i
     const match = text.match(urlRegex)
     if (match) return match[1]
   }
   if (resources?.length) {
+    const urlRegex = /(https?:\/\/(?:[a-zA-Z0-9-]+\.)?(?:meet\.google\.com|zoom\.us|teams\.microsoft\.com)[^\s]*)/i
     for (const r of resources) {
-      if (r.url && urlRegex.test(r.url)) return r.url
+      if (r.url && (urlRegex.test(r.url) || r.title === 'Online Meeting')) return r.url
     }
   }
   return null
@@ -803,38 +806,25 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
   const applyMeetingUrlToSession = (url: string) => {
     setSession((curr) => {
       if (!curr) return null
-      const existing = (curr.resources || []).filter(
+      // Clean out any meeting URLs mistakenly placed in resources to avoid validation schema errors
+      const cleanResources = (curr.resources || []).filter(
         (r) => !r.url || (!/(meet\.google\.com|zoom\.us|teams\.microsoft\.com)/i.test(r.url) && r.title !== 'Online Meeting'),
       )
-      const nextResources = url
-        ? [
-            ...existing,
-            {
-              id: globalThis.crypto?.randomUUID ? globalThis.crypto.randomUUID() : `meet-${Date.now()}`,
-              title: 'Online Meeting',
-              url,
-              kind: 'link',
-              type: 'link' as const,
-            },
-          ]
-        : existing
-
       const currentNotes = curr.private_notes || ''
-      let nextNotes = currentNotes
-      const meetingRegex = /(?:^|\n)Meeting:\s*https?:\/\/[^\s]+/i
-      if (url) {
-        if (meetingRegex.test(currentNotes)) {
-          nextNotes = currentNotes.replace(meetingRegex, `\nMeeting: ${url}`).trim()
-        } else {
-          nextNotes = currentNotes.trim() ? `${currentNotes.trim()}\nMeeting: ${url}` : `Meeting: ${url}`
-        }
-      } else {
-        nextNotes = currentNotes.replace(meetingRegex, '').trim()
-      }
+      const cleanedNotes = currentNotes
+        .split('\n')
+        .filter((line) => !line.trim().toLowerCase().startsWith('meeting:'))
+        .join('\n')
+        .trim()
+      const nextNotes = url
+        ? cleanedNotes
+          ? `${cleanedNotes}\nMeeting: ${url}`
+          : `Meeting: ${url}`
+        : cleanedNotes
 
       return {
         ...curr,
-        resources: nextResources,
+        resources: cleanResources,
         private_notes: nextNotes,
       }
     })
@@ -1509,7 +1499,9 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
                     timezone: d.timezone,
                     status: 'planned' as const,
                     private_notes: session.private_notes || d.private_notes || '',
-                    resources: session.resources || [],
+                    resources: (session.resources || []).filter(
+                      (r) => !r.url || (!/(meet\.google\.com|zoom\.us|teams\.microsoft\.com)/i.test(r.url) && r.title !== 'Online Meeting'),
+                    ),
                     adaptations: {},
                   }))
                   const count = payloadSessions.length
@@ -1550,6 +1542,9 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
                       custom_topic: session.custom_topic || session.title || '',
                       starts_at: zonedIso(session.starts_at, session.timezone),
                       ends_at: zonedIso(session.ends_at, session.timezone),
+                      resources: (session.resources || []).filter(
+                        (r) => !r.url || (!/(meet\.google\.com|zoom\.us|teams\.microsoft\.com)/i.test(r.url) && r.title !== 'Online Meeting'),
+                      ),
                     })
                   ) {
                     setSession(null)
@@ -2413,9 +2408,9 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
                             <Button
                               type="button"
                               variant="outline"
-                              disabled={generatingSessionMeet}
+                              disabled={generatingSessionMeet || Boolean(currentMeetUrl?.trim())}
                               onClick={() => void handleGenerateSessionMeet()}
-                              className="shrink-0 gap-1.5 border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 hover:text-emerald-900 font-medium text-xs h-9 px-3"
+                              className="shrink-0 gap-1.5 border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 hover:text-emerald-900 font-medium text-xs h-9 px-3 disabled:opacity-50 disabled:pointer-events-none"
                             >
                               {generatingSessionMeet ? (
                                 <svg className="h-3.5 w-3.5 animate-spin text-emerald-700" viewBox="0 0 24 24" fill="none">
@@ -3131,9 +3126,10 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
                         </p>
                         {meetUrl && (
                           <a
-                            href={meetUrl}
+                            href={meetUrl.startsWith('http') ? meetUrl : `https://${meetUrl}`}
                             target="_blank"
                             rel="noopener noreferrer"
+                            onClick={(e) => e.stopPropagation()}
                             className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300 bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 transition-colors shadow-2xs"
                           >
                             <Video className="h-3 w-3 text-emerald-600" />
@@ -3366,9 +3362,10 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
                                   <span>Online meeting link attached for remote learning</span>
                                 </div>
                                 <a
-                                  href={meetUrl}
+                                  href={meetUrl.startsWith('http') ? meetUrl : `https://${meetUrl}`}
                                   target="_blank"
                                   rel="noopener noreferrer"
+                                  onClick={(e) => e.stopPropagation()}
                                   className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white shadow-2xs hover:bg-emerald-700 transition-colors"
                                 >
                                   <Video className="h-3.5 w-3.5" />

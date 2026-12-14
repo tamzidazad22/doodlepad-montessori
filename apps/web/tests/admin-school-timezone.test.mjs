@@ -217,3 +217,44 @@ test('LearningWorkspace hides session status selector when creating a new sessio
   assert.equal(checkStatusDropdownVisible(false, 'session-abc'), true, 'Visible when editing existing standalone session')
   assert.equal(checkStatusDropdownVisible(true, 'session-abc'), false, 'Hidden when in seriesMode')
 })
+
+test('LearningWorkspace excludes meeting links from session.resources and disables generate button when link exists', () => {
+  const lwContent = readSource('src/components/LearningWorkspace.tsx')
+
+  // Meeting links excluded from resources in applyMeetingUrlToSession
+  assert.ok(
+    lwContent.includes('const cleanResources = (curr.resources || []).filter'),
+    'applyMeetingUrlToSession must clean resources array',
+  )
+  assert.ok(
+    !lwContent.includes("title: 'Online Meeting',\n              url,\n              kind: 'link'"),
+    'applyMeetingUrlToSession must not push meeting links into resources',
+  )
+
+  // Generate button disabled when meet url exists
+  assert.ok(
+    lwContent.includes('disabled={generatingSessionMeet || Boolean(currentMeetUrl?.trim())}'),
+    'Generate Google Meet Link button must be disabled when meeting URL already exists',
+  )
+})
+
+test('LearningWorkspace Join Online Meeting links open in new tab with stopPropagation', () => {
+  const lwContent = readSource('src/components/LearningWorkspace.tsx')
+
+  assert.ok(
+    lwContent.includes("href={meetUrl.startsWith('http') ? meetUrl : `https://${meetUrl}`}"),
+    'Join links must enforce https protocol',
+  )
+  assert.ok(
+    lwContent.includes('target="_blank"'),
+    'Join links must open in new tab',
+  )
+  assert.ok(
+    lwContent.includes('rel="noopener noreferrer"'),
+    'Join links must have noopener noreferrer',
+  )
+  assert.ok(
+    lwContent.includes('onClick={(e) => e.stopPropagation()}'),
+    'Join links must stop event propagation to avoid toggling card accordion',
+  )
+})
