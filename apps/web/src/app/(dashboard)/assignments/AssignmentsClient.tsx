@@ -470,6 +470,11 @@ export default function AssignmentsClient({
     setCollabInspectStudent(null)
   }
 
+  const closeCollabGrid = () => {
+    setCollabAssignment(null)
+    setCollabInspectStudent(null)
+  }
+
   const handleSelectCollabStudent = (student: StudentRosterItem) => {
     setCollabInspectStudent(student)
     const sub = collabSubmissions.find((s) => s.student_id === student.id)
@@ -3913,69 +3918,71 @@ export default function AssignmentsClient({
           : -1
 
         return (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-3 sm:p-6 backdrop-blur-xs">
-            <div className="relative flex h-[94vh] w-full max-w-7xl flex-col rounded-[15px] border border-slate-200 bg-white shadow-2xl overflow-hidden">
-              {/* Header */}
-              <div className="flex flex-wrap items-center justify-between border-b border-slate-200 px-6 py-4 bg-slate-50/70 gap-3">
-                <div className="flex items-center gap-3">
-                  <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-100 text-amber-700 shadow-2xs">
-                    <Zap className="h-5 w-5 fill-amber-500 text-amber-600" />
-                  </div>
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <h2 className="text-base font-bold text-slate-900">
-                        Live Collab Grid • {collabAssignment.title}
-                      </h2>
-                      <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700">
-                        <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
-                        Auto-syncing live (2.5s)
-                      </span>
-                    </div>
-                    <p className="text-xs text-slate-500 mt-0.5">
-                      Class: <span className="font-semibold text-slate-700">{assignmentClass?.name || 'All Students'}</span> • Real-time student slate workstream
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-3">
-                  {/* Mode Switcher: Submissions List vs Live Student Screens */}
-                  <div className="flex items-center rounded-lg border border-slate-200 bg-slate-100 p-0.5 shadow-2xs">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const a = collabAssignment
-                        setCollabAssignment(null)
-                        openReviewTray(a)
-                      }}
-                      className="inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-xs font-semibold text-slate-600 hover:text-slate-900 hover:bg-white/60 transition"
-                      title="Switch to Submissions List"
-                    >
-                      <FileText className="h-3.5 w-3.5 text-slate-600" />
-                      <span>Submissions List</span>
-                    </button>
-                    <button
-                      type="button"
-                      className="inline-flex items-center gap-1.5 rounded-md bg-white px-3 py-1 text-xs font-semibold text-slate-900 shadow-2xs"
-                      title="Live Student Screens"
-                    >
-                      <Zap className="h-3.5 w-3.5 fill-amber-500 text-amber-600" />
-                      <span>Live Student Screens</span>
-                    </button>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => setCollabAssignment(null)}
-                    className="rounded-full p-1.5 text-slate-400 hover:bg-slate-200 hover:text-slate-700 transition"
-                    title="Close Live Collab Grid"
-                  >
-                    <X className="h-5 w-5" />
-                  </button>
+          <div className="fixed inset-0 z-50 flex flex-col bg-slate-50 overflow-hidden">
+            {/* Top Bar */}
+            <div className="flex items-center justify-between border-b border-slate-200 bg-white px-6 py-3.5 shadow-2xs shrink-0">
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={closeCollabGrid}
+                  className="inline-flex items-center gap-1 rounded-[9px] border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 transition"
+                >
+                  <ChevronLeft className="h-3.5 w-3.5" />
+                  <span>Back</span>
+                </button>
+                <div className="h-4 w-px bg-slate-200" />
+                <div>
+                  <h2 className="text-sm font-bold text-slate-900">{collabAssignment.title}</h2>
+                  <p className="text-[11px] text-slate-500">
+                    {assignmentClass?.name || 'Class'} • {collabAssignment.subject}
+                  </p>
                 </div>
               </div>
 
-              {/* Toolbar: Status Dropdown, View Mode Toggle, Search */}
-              <div className="flex flex-wrap items-center justify-between border-b border-slate-200 bg-white px-6 py-3 gap-3">
+              {/* Mode Switcher: Submissions List vs Live Student Screens */}
+              <div className="flex items-center rounded-lg border border-slate-200 bg-slate-100 p-0.5 shadow-2xs">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const a = collabAssignment
+                    closeCollabGrid()
+                    openReviewTray(a)
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-xs font-semibold text-slate-600 hover:text-slate-900 hover:bg-white/60 transition"
+                  title="Switch to Submissions List"
+                >
+                  <FileText className="h-3.5 w-3.5 text-slate-600" />
+                  <span>Submissions List</span>
+                </button>
+                <button
+                  type="button"
+                  className="inline-flex items-center gap-1.5 rounded-md bg-white px-3 py-1 text-xs font-semibold text-slate-900 shadow-2xs"
+                  title="Live Student Screens"
+                >
+                  <Zap className="h-3.5 w-3.5 fill-amber-500 text-amber-600" />
+                  <span>Live Student Screens</span>
+                </button>
+              </div>
+
+              {/* Right: Live beacon & close button */}
+              <div className="flex items-center gap-3">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700">
+                  <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
+                  Auto-syncing live (2.5s)
+                </span>
+                <button
+                  type="button"
+                  onClick={closeCollabGrid}
+                  className="rounded-full p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition"
+                  title="Close Live Student Screens"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+
+            {/* Toolbar: Status Dropdown, View Mode Toggle, Search */}
+            <div className="flex flex-wrap items-center justify-between border-b border-slate-200 bg-white px-6 py-3 gap-3 shrink-0">
                 <div className="flex flex-wrap items-center gap-3">
                   {/* Status Dropdown */}
                   <div className="flex items-center gap-2">
@@ -4057,7 +4064,7 @@ export default function AssignmentsClient({
 
               {/* Content Area: Grid View or Slide View */}
               {filteredStudents.length === 0 ? (
-                <div className="flex-1 flex flex-col items-center justify-center py-20 text-center bg-slate-100/60">
+                <div className="flex-1 flex flex-col items-center justify-center py-20 text-center bg-slate-50">
                   <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-200 text-slate-500 mb-3">
                     <User className="h-6 w-6" />
                   </div>
@@ -4065,8 +4072,8 @@ export default function AssignmentsClient({
                   <p className="text-xs text-slate-500 mt-1">Try resetting the filter or search query</p>
                 </div>
               ) : collabViewMode === 'grid' ? (
-                <div className="flex-1 overflow-y-auto p-6 bg-slate-100/60">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+                <div className="flex-1 overflow-y-auto p-6 bg-slate-50">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-4.5 max-w-7xl mx-auto">
                     {filteredStudents.map((item) => {
                       const { student, sub, boardDoc, snapshotUrl, strokeCount, statusKey, statusLabel } = item
                       return (
@@ -4159,7 +4166,7 @@ export default function AssignmentsClient({
                 </div>
               ) : (
                 /* Slide View */
-                <div className="flex-1 flex flex-col overflow-hidden bg-slate-100/60">
+                <div className="flex-1 flex flex-col overflow-hidden bg-slate-50">
                   {(() => {
                     const safeSlideIndex = Math.max(0, Math.min(collabSlideIndex, filteredStudents.length - 1))
                     const currentItem = filteredStudents[safeSlideIndex]
@@ -4511,7 +4518,6 @@ export default function AssignmentsClient({
                   </div>
                 )
               })()}
-            </div>
           </div>
         )
       })()}

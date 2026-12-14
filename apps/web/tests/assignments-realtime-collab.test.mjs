@@ -77,8 +77,9 @@ test('Teacher Live Collab Grid polls submissions every 2.5s and renders live stu
   assert.match(assignmentsClientSrc, /setInterval\(fetchCollabData,\s*2500\)/)
   assert.match(assignmentsClientSrc, /\/api\/assignments\/\$\{collabAssignment\.id\}\/submissions/)
 
-  // Live Collab Grid modal header with status beacon
-  assert.match(assignmentsClientSrc, /Live Collab Grid •/)
+  // Live Collab Grid full-screen view with status beacon
+  assert.match(assignmentsClientSrc, /fixed inset-0 z-50 flex flex-col bg-slate-50 overflow-hidden/)
+  assert.match(assignmentsClientSrc, /Live Student Screens/)
   assert.match(assignmentsClientSrc, /Auto-syncing live \(2\.5s\)/)
 
   // Status dropdown filter: All, Active Now, Working, Submitted, Not Started
