@@ -72,6 +72,7 @@ type Data = {
     recorded_at: string
     state: LearningSession
   }[]
+  assignments?: { id: string; title: string; session_id: string; class_id?: string | null; status?: string }[]
 }
 type ActivityForm = {
   id?: string
@@ -3237,6 +3238,17 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
                         {s.activity_snapshot?.title || (s as any).title || (s as any).custom_topic || 'Class Session'}
                       </h3>
                       <p className="mt-1 text-sm text-slate-500">{compact ? when(s) : stamp(s)}</p>
+                      {data.assignments?.filter((a) => a.session_id === s.id).map((a) => (
+                        <Link
+                          key={a.id}
+                          href={`/assignments#assignment-${a.id}`}
+                          onClick={(e) => e.stopPropagation()}
+                          className="mt-1.5 inline-flex items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50/80 px-2.5 py-0.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 transition-colors shadow-2xs"
+                        >
+                          <FileText className="h-3 w-3" />
+                          Assignment: {a.title}
+                        </Link>
+                      ))}
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
                       <Link

@@ -125,6 +125,11 @@ export async function GET() {
           .in('session_id', sessionIds)
           .order('recorded_at', { ascending: false }),
       ])
+    const assignmentsRes = await db
+      .from('assignments')
+      .select('id, title, session_id, class_id, status')
+      .in('school_id', schoolIds)
+      .in('session_id', sessionIds)
     for (const result of [
       plans,
       activities,
@@ -153,6 +158,7 @@ export async function GET() {
       work: workRes.data || [],
       updates: updates.data || [],
       history: history.data || [],
+      assignments: assignmentsRes.data || [],
     })
   } catch {
     return NextResponse.json(

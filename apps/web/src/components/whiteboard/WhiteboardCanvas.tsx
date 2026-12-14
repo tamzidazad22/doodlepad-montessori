@@ -478,7 +478,11 @@ export function exportBoardPng(
   const ctx = canvas.getContext('2d')
   if (!ctx) return ''
   paintBoard(ctx, { template, templatePrompts, backgroundUrl, layers })
-  return canvas.toDataURL('image/png')
+  try {
+    return canvas.toDataURL('image/png')
+  } catch {
+    return ''
+  }
 }
 
 // ---- Mini preview ----------------------------------------------------------------------------

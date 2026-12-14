@@ -1,6 +1,7 @@
 'use client'
 
 import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react'
+import Link from 'next/link'
 import {
   HelpCircle,
   Video,
@@ -98,6 +99,187 @@ async function downloadMediaBlob(url: string, filename: string) {
     a.click()
     document.body.removeChild(a)
   }
+}
+
+function SpeedGraderSlateReview({
+  snapshotUrl,
+  boardDoc,
+  isDraft,
+  onEnlarge,
+  onDownload,
+}: {
+  snapshotUrl?: string
+  boardDoc?: any
+  isDraft?: boolean
+  onEnlarge: (url: string) => void
+  onDownload: (url: string, filename: string) => void
+}) {
+  const [imgError, setImgError] = useState(false)
+  const hasBoardDoc = Boolean(
+    boardDoc &&
+      (Boolean(boardDoc.backgroundUrl) ||
+        (Array.isArray(boardDoc.objects) && boardDoc.objects.length > 0))
+  )
+
+  if (snapshotUrl && !imgError) {
+    return (
+      <div className="space-y-3">
+        {isDraft && (
+          <div className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-800">
+            <span className="h-2 w-2 rounded-full bg-amber-500 animate-pulse" />
+            Work in Progress (Draft Slate)
+          </div>
+        )}
+        <div className="relative group overflow-hidden rounded-[11px] border border-slate-200 bg-slate-50">
+          <img
+            src={snapshotUrl}
+            alt="Student Annotated Worksheet"
+            onError={() => setImgError(true)}
+            className="max-h-96 w-full object-contain cursor-zoom-in bg-white"
+            onClick={() => onEnlarge(snapshotUrl)}
+          />
+          <div className="absolute right-3 top-3">
+            <button
+              type="button"
+              onClick={() => onEnlarge(snapshotUrl)}
+              className="inline-flex items-center gap-1 rounded-md bg-slate-900/75 px-2.5 py-1 text-[11px] font-medium text-white shadow-sm backdrop-blur-xs hover:bg-slate-900"
+            >
+              <ZoomIn className="h-3 w-3" />
+              Enlarge
+            </button>
+          </div>
+        </div>
+        <div className="flex items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={() => onEnlarge(snapshotUrl)}
+            className="inline-flex items-center gap-1.5 rounded-[9px] border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+          >
+            <ZoomIn className="h-3.5 w-3.5" />
+            Zoom
+          </button>
+          <button
+            type="button"
+            onClick={() => onDownload(snapshotUrl, 'annotated_worksheet.png')}
+            className="inline-flex items-center gap-1.5 rounded-[9px] bg-[var(--navy)] px-3 py-1.5 text-xs font-semibold text-white shadow-2xs hover:bg-[var(--navy-hover)]"
+          >
+            <Download className="h-3.5 w-3.5" />
+            Download Annotated Worksheet
+          </button>
+        </div>
+      </div>
+    )
+  }
+
+  if (hasBoardDoc) {
+    return (
+      <div className="space-y-3">
+        {isDraft && (
+          <div className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-800">
+            <span className="h-2 w-2 rounded-full bg-amber-500 animate-pulse" />
+            Work in Progress (Draft Slate)
+          </div>
+        )}
+        <div className="overflow-hidden rounded-[11px] border border-slate-200 bg-white p-2">
+          <MiniBoard
+            template={boardDoc.template || 'blank'}
+            templatePrompts={boardDoc.templatePrompts}
+            backgroundUrl={boardDoc.backgroundUrl}
+            layers={[boardDoc.objects || []]}
+            label="Student annotated worksheet"
+          />
+        </div>
+        <div className="flex items-center justify-between text-xs text-slate-500">
+          <span>
+            Live preview rendered from student&apos;s auto-saved vector strokes (
+            {Array.isArray(boardDoc.objects) ? boardDoc.objects.length : 0} objects)
+          </span>
+          {boardDoc.backgroundUrl && (
+            <a
+              href={boardDoc.backgroundUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1 text-blue-600 hover:underline font-medium"
+            >
+              <ExternalLink className="h-3 w-3" /> View Source Worksheet
+            </a>
+          )}
+        </div>
+      </div>
+    )
+  }
+
+  return (
+    <div className="space-y-2">
+      <div className="flex h-72 items-center justify-center rounded-[11px] border border-slate-200 bg-slate-50 text-slate-600">
+        <div className="text-center">
+          <PenTool className="mx-auto h-8 w-8 text-slate-400" />
+          <p className="mt-2 text-xs font-medium">Whiteboard Canvas Drawing</p>
+          <p className="text-[11px] text-slate-400">No drawing data available yet</p>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function StudentSlateImagePreview({
+  snapshotUrl,
+  boardDoc,
+  label,
+  className = 'h-full w-full object-contain',
+  containerClassName = 'h-full w-full',
+  emptyMessage,
+}: {
+  snapshotUrl?: string
+  boardDoc?: any
+  label: string
+  className?: string
+  containerClassName?: string
+  emptyMessage?: { title: string; subtitle?: string }
+}) {
+  const [loadError, setLoadError] = useState(false)
+  const hasBoardDoc = Boolean(
+    boardDoc &&
+      (Boolean(boardDoc.backgroundUrl) ||
+        (Array.isArray(boardDoc.objects) && boardDoc.objects.length > 0))
+  )
+
+  if (snapshotUrl && !loadError) {
+    return (
+      <img
+        src={snapshotUrl}
+        alt={label}
+        onError={() => setLoadError(true)}
+        className={className}
+      />
+    )
+  }
+
+  if (hasBoardDoc) {
+    return (
+      <div className={containerClassName}>
+        <MiniBoard
+          template={boardDoc.template || 'blank'}
+          templatePrompts={boardDoc.templatePrompts}
+          backgroundUrl={boardDoc.backgroundUrl}
+          layers={[boardDoc.objects || []]}
+          label={label}
+        />
+      </div>
+    )
+  }
+
+  return (
+    <div className="flex flex-col items-center justify-center p-6 text-center">
+      <PenLine className="h-8 w-8 text-slate-300 mb-2" />
+      <p className="text-xs font-semibold text-slate-500">
+        {emptyMessage?.title || 'Blank Canvas'}
+      </p>
+      {emptyMessage?.subtitle && (
+        <p className="text-[11px] text-slate-400 mt-1">{emptyMessage.subtitle}</p>
+      )}
+    </div>
+  )
 }
 
 export const SUBMISSION_METHODS: Array<{
@@ -258,6 +440,8 @@ export default function AssignmentsClient({
   const [builderClassId, setBuilderClassId] = useState<string>('')
   const [builderSessionId, setBuilderSessionId] = useState<string>('')
   const [builderDueDate, setBuilderDueDate] = useState('')
+  const [builderDueTime, setBuilderDueTime] = useState('17:00')
+  const [builderMaxSubmissions, setBuilderMaxSubmissions] = useState<'unlimited' | '1'>('unlimited')
   const [builderGradingStyle, setBuilderGradingStyle] = useState<'mastery' | 'points'>('mastery')
   const [builderPoints, setBuilderPoints] = useState(100)
   const [builderAllowedMethods, setBuilderAllowedMethods] = useState<SubmissionMethodType[]>([
@@ -376,6 +560,7 @@ export default function AssignmentsClient({
   const [gradeMastery, setGradeMastery] = useState<number | null>(null)
   const [gradeFeedback, setGradeFeedback] = useState<string>('')
   const [gradeSubmitting, setGradeSubmitting] = useState(false)
+  const [reviewSelectedAttemptIdx, setReviewSelectedAttemptIdx] = useState<number | null>(null)
 
   // Student Submission Station State
   const [studentActiveAssignment, setStudentActiveAssignment] = useState<AssignmentData | null>(null)
@@ -386,6 +571,36 @@ export default function AssignmentsClient({
   const [studentAttachmentUrl, setStudentAttachmentUrl] = useState('')
   const [studentAttachmentSize, setStudentAttachmentSize] = useState<number | null>(null)
   const [studentAttachmentType, setStudentAttachmentType] = useState<string | null>(null)
+  const [studentVoiceAttachment, setStudentVoiceAttachment] = useState<{
+    name: string
+    url: string
+    type?: string
+    size?: number
+  } | null>(null)
+  const [studentVideoAttachment, setStudentVideoAttachment] = useState<{
+    name: string
+    url: string
+    type?: string
+    size?: number
+  } | null>(null)
+  const [studentPhotoAttachment, setStudentPhotoAttachment] = useState<{
+    name: string
+    url: string
+    type?: string
+    size?: number
+  } | null>(null)
+  const [studentFileAttachment, setStudentFileAttachment] = useState<{
+    name: string
+    url: string
+    type?: string
+    size?: number
+  } | null>(null)
+  const [studentDrawAttachment, setStudentDrawAttachment] = useState<{
+    name: string
+    url: string
+    type?: string
+    size?: number
+  } | null>(null)
   const [studentFileUploading, setStudentFileUploading] = useState(false)
 
   // Voice recording state & refs
@@ -542,6 +757,8 @@ export default function AssignmentsClient({
     setBuilderClassId(classes[0]?.id ?? '')
     setBuilderSessionId('')
     setBuilderDueDate('')
+    setBuilderDueTime('17:00')
+    setBuilderMaxSubmissions('unlimited')
     setBuilderGradingStyle('mastery')
     setBuilderPoints(100)
     setBuilderAllowedMethods(['recorded_video', 'photo_evidence', 'whiteboard_drawing'])
@@ -570,10 +787,26 @@ export default function AssignmentsClient({
     setBuilderSessionId(a.session_id ?? '')
     if (a.due_date) {
       const d = new Date(a.due_date)
-      setBuilderDueDate(d.toISOString().slice(0, 10))
+      if (!isNaN(d.getTime())) {
+        const hh = String(d.getHours()).padStart(2, '0')
+        const mm = String(d.getMinutes()).padStart(2, '0')
+        setBuilderDueTime(`${hh}:${mm}`)
+        setBuilderDueDate(d.toISOString().slice(0, 10))
+      } else {
+        setBuilderDueDate('')
+        setBuilderDueTime('17:00')
+      }
     } else {
       setBuilderDueDate('')
+      setBuilderDueTime('17:00')
     }
+    const hasMaxSubOne =
+      (Array.isArray(a.quiz_data) &&
+        (a.quiz_data as any[]).some(
+          (q: any) => q?.type === 'settings' && q?.max_submissions === 1
+        )) ||
+      (a as any)?.max_submissions === 1
+    setBuilderMaxSubmissions(hasMaxSubOne ? '1' : 'unlimited')
     setBuilderGradingStyle(a.grading_type === 'points' ? 'points' : 'mastery')
     setBuilderPoints(a.points || 100)
     setBuilderAllowedMethods((a.submission_types as SubmissionMethodType[]) || ['text_journal'])
@@ -604,7 +837,7 @@ export default function AssignmentsClient({
 
     let dueDateIso: string | null = null
     if (builderDueDate) {
-      dueDateIso = new Date(`${builderDueDate}T17:00:00`).toISOString()
+      dueDateIso = new Date(`${builderDueDate}T${builderDueTime || '17:00'}:00`).toISOString()
     }
 
     setBuilderSubmitting(true)
@@ -629,6 +862,16 @@ export default function AssignmentsClient({
       status: 'published',
       allowPeerShowcase: builderAssignmentType === 'standard' ? builderAllowPeerShowcase : false,
       templateMaterials: builderTemplateMaterials,
+      quizData: (() => {
+        const existingQuiz = Array.isArray(editingAssignment?.quiz_data)
+          ? (editingAssignment.quiz_data as any[]).filter((q: any) => q?.type !== 'settings')
+          : []
+        const clean = [...existingQuiz]
+        if (builderMaxSubmissions === '1') {
+          clean.push({ type: 'settings', max_submissions: 1 })
+        }
+        return clean
+      })(),
     }
 
     try {
@@ -708,6 +951,7 @@ export default function AssignmentsClient({
   const openReviewTray = (assignment: AssignmentData) => {
     setReviewAssignment(assignment)
     setReviewFilter('needs_review')
+    setReviewSelectedAttemptIdx(null)
     // Pick first student needing review or first student in class
     const assignmentSubmissions = submissions.filter((s) => s.assignment_id === assignment.id)
     const needsReviewSub = assignmentSubmissions.find((s) => s.status === 'submitted')
@@ -735,6 +979,7 @@ export default function AssignmentsClient({
   const closeReviewTray = () => {
     setReviewAssignment(null)
     setSelectedStudentId(null)
+    setReviewSelectedAttemptIdx(null)
   }
 
   // Active assignment student roster in Review Tray
@@ -777,13 +1022,42 @@ export default function AssignmentsClient({
   }, [reviewAssignment, selectedStudentId, submissions, students])
 
   useEffect(() => {
-    if (activeReviewItem?.submission) {
-      setGradeMastery(activeReviewItem.submission.mastery_rating)
-      setGradeScore(activeReviewItem.submission.score ?? '')
+    setReviewSelectedAttemptIdx(null)
+  }, [selectedStudentId])
+
+  const reviewAttempts: any[] = useMemo(() => {
+    const atts = activeReviewItem?.submission?.quiz_answers?._attempts
+    return Array.isArray(atts) ? atts : []
+  }, [activeReviewItem?.submission?.quiz_answers?._attempts])
+
+  const displayedReviewSubmission = useMemo(() => {
+    if (!activeReviewItem?.submission) return null
+    if (reviewSelectedAttemptIdx !== null && reviewAttempts[reviewSelectedAttemptIdx]) {
+      const att = reviewAttempts[reviewSelectedAttemptIdx]
+      return {
+        ...activeReviewItem.submission,
+        submitted_at: att.submitted_at || activeReviewItem.submission.submitted_at,
+        response: att.response ?? activeReviewItem.submission.response,
+        attachments: att.attachments ?? activeReviewItem.submission.attachments,
+        submission_type: att.submission_type || activeReviewItem.submission.submission_type,
+        status: att.status || activeReviewItem.submission.status,
+        score: att.score ?? activeReviewItem.submission.score,
+        mastery_rating: att.mastery_rating ?? activeReviewItem.submission.mastery_rating,
+        feedback: att.feedback ?? activeReviewItem.submission.feedback,
+        quiz_answers: att.quiz_answers ?? activeReviewItem.submission.quiz_answers,
+      }
+    }
+    return activeReviewItem.submission
+  }, [activeReviewItem?.submission, reviewSelectedAttemptIdx, reviewAttempts])
+
+  useEffect(() => {
+    if (displayedReviewSubmission) {
+      setGradeMastery(displayedReviewSubmission.mastery_rating ?? null)
+      setGradeScore(displayedReviewSubmission.score ?? '')
       setGradeFeedback(
-        activeReviewItem.submission.feedback ??
-        activeReviewItem.submission.notes ??
-        activeReviewItem.submission.revision_note ??
+        displayedReviewSubmission.feedback ??
+        (displayedReviewSubmission as any).notes ??
+        (displayedReviewSubmission as any).revision_note ??
         ''
       )
     } else {
@@ -791,7 +1065,7 @@ export default function AssignmentsClient({
       setGradeScore('')
       setGradeFeedback('')
     }
-  }, [activeReviewItem])
+  }, [displayedReviewSubmission])
 
   // Grade action (Approve or Request Revision)
   const handleGradeSubmission = async (status: 'reviewed' | 'revision_requested') => {
@@ -915,10 +1189,28 @@ export default function AssignmentsClient({
       if (!fileId) throw new Error('The uploaded file could not be attached.')
 
       const fileName = file.name || typeLabel || 'Uploaded File'
+      const attachment = {
+        name: fileName,
+        url: `/api/learning-files/${fileId}?preview=1`,
+        size: file.size,
+        type: file.type || 'application/octet-stream',
+      }
       setStudentAttachmentName(fileName)
-      setStudentAttachmentUrl(`/api/learning-files/${fileId}?preview=1`)
+      setStudentAttachmentUrl(attachment.url)
       setStudentAttachmentSize(file.size)
-      setStudentAttachmentType(file.type || 'application/octet-stream')
+      setStudentAttachmentType(attachment.type ?? null)
+
+      if (typeLabel === 'Voice Memo' || attachment.type?.startsWith('audio/')) {
+        setStudentVoiceAttachment(attachment)
+      } else if (typeLabel === 'Recorded Video' || attachment.type?.startsWith('video/')) {
+        setStudentVideoAttachment(attachment)
+      } else if (typeLabel === 'Photo Evidence' || attachment.type?.startsWith('image/')) {
+        setStudentPhotoAttachment(attachment)
+      } else if (typeLabel === 'Whiteboard Drawing') {
+        setStudentDrawAttachment(attachment)
+      } else {
+        setStudentFileAttachment(attachment)
+      }
     } catch (err) {
       console.error('File upload error:', err)
       setStudentSubmitError(err instanceof Error ? err.message : 'The file could not be uploaded.')
@@ -1082,6 +1374,36 @@ export default function AssignmentsClient({
       }
       setStudentTextResponse(textToSet)
       setStudentLinkUrl(existing.response?.startsWith('http') ? existing.response : '')
+
+      let voiceAtt: { name: string; url: string; type?: string; size?: number } | null = null
+      let videoAtt: { name: string; url: string; type?: string; size?: number } | null = null
+      let photoAtt: { name: string; url: string; type?: string; size?: number } | null = null
+      let fileAtt: { name: string; url: string; type?: string; size?: number } | null = null
+      let drawAtt: { name: string; url: string; type?: string; size?: number } | null = null
+
+      if (Array.isArray(existing.attachments)) {
+        for (const att of existing.attachments) {
+          const t = (att.type || '').toLowerCase()
+          const n = (att.name || '').toLowerCase()
+          if (t.startsWith('audio/') || n.includes('voice') || n.includes('audio')) {
+            if (!voiceAtt) voiceAtt = att
+          } else if (t.startsWith('video/') || n.includes('video')) {
+            if (!videoAtt) videoAtt = att
+          } else if (t.startsWith('image/') || n.includes('photo')) {
+            if (!photoAtt) photoAtt = att
+          } else if (n.includes('whiteboard') || n.includes('drawing') || n.includes('slate')) {
+            if (!drawAtt) drawAtt = att
+          } else {
+            if (!fileAtt) fileAtt = att
+          }
+        }
+      }
+      setStudentVoiceAttachment(voiceAtt)
+      setStudentVideoAttachment(videoAtt)
+      setStudentPhotoAttachment(photoAtt)
+      setStudentFileAttachment(fileAtt)
+      setStudentDrawAttachment(drawAtt)
+
       if (existing.attachments?.[0]) {
         setStudentAttachmentName(existing.attachments[0].name)
         setStudentAttachmentUrl(existing.attachments[0].url)
@@ -1097,6 +1419,11 @@ export default function AssignmentsClient({
     } else {
       setStudentTextResponse('')
       setStudentLinkUrl('')
+      setStudentVoiceAttachment(null)
+      setStudentVideoAttachment(null)
+      setStudentPhotoAttachment(null)
+      setStudentFileAttachment(null)
+      setStudentDrawAttachment(null)
       setStudentAttachmentName('')
       setStudentAttachmentUrl('')
       setStudentAttachmentSize(null)
@@ -1115,9 +1442,20 @@ export default function AssignmentsClient({
       ? (studentAttachmentType?.startsWith('image/') || studentAttachmentName?.includes('Photo') ? 'photo_evidence' : 'document_pdf')
       : studentSelectedMethod
 
+    const activeAttachmentUrl =
+      effectiveMethod === 'voice_memo'
+        ? studentVoiceAttachment?.url || studentAttachmentUrl
+        : effectiveMethod === 'recorded_video'
+          ? studentVideoAttachment?.url || studentAttachmentUrl
+          : effectiveMethod === 'photo_evidence'
+            ? studentPhotoAttachment?.url || studentAttachmentUrl
+            : effectiveMethod === 'whiteboard_drawing'
+              ? studentDrawAttachment?.url || studentAttachmentUrl
+              : studentFileAttachment?.url || studentAttachmentUrl
+
     if (
       !isSubmissionMethodValid(effectiveMethod, {
-        attachmentUrl: studentAttachmentUrl,
+        attachmentUrl: activeAttachmentUrl,
         linkUrl: studentLinkUrl,
         textResponse: studentTextResponse,
         quizAnswers: studentQuizAnswers,
@@ -1148,36 +1486,41 @@ export default function AssignmentsClient({
     setStudentSubmitError(null)
     setStudentSubmitting(true)
 
-    const attachments = studentAttachmentUrl
-      ? [
-          {
-            name: studentAttachmentName || 'Submission File',
-            url: studentAttachmentUrl,
-            ...(studentAttachmentSize ? { size: studentAttachmentSize } : {}),
-            ...(studentAttachmentType
-              ? { type: studentAttachmentType }
-              : effectiveMethod === 'photo_evidence'
-                ? { type: 'image/jpeg' }
-                : effectiveMethod === 'voice_memo'
-                  ? { type: 'audio/webm' }
-                  : effectiveMethod === 'recorded_video'
-                    ? { type: 'video/mp4' }
-                    : effectiveMethod === 'document_pdf'
-                      ? { type: 'application/pdf' }
-                      : {}),
-          },
-        ]
-      : []
+    const attachments = [
+      studentVoiceAttachment,
+      studentVideoAttachment,
+      studentPhotoAttachment,
+      studentFileAttachment,
+      studentDrawAttachment,
+    ].filter(Boolean) as Array<{ name: string; url: string; size?: number; type?: string }>
+
+    if (attachments.length === 0 && studentAttachmentUrl) {
+      attachments.push({
+        name: studentAttachmentName || 'Submission File',
+        url: studentAttachmentUrl,
+        ...(studentAttachmentSize ? { size: studentAttachmentSize } : {}),
+        ...(studentAttachmentType
+          ? { type: studentAttachmentType }
+          : effectiveMethod === 'photo_evidence'
+            ? { type: 'image/jpeg' }
+            : effectiveMethod === 'voice_memo'
+              ? { type: 'audio/webm' }
+              : effectiveMethod === 'recorded_video'
+                ? { type: 'video/mp4' }
+                : effectiveMethod === 'document_pdf'
+                  ? { type: 'application/pdf' }
+                  : {}),
+      })
+    }
 
     if (
-      effectiveMethod === 'recorded_video' &&
       studentLinkUrl.trim() &&
-      !studentAttachmentUrl
+      !attachments.some((a) => a.url === studentLinkUrl.trim() || a.url === autoPrefixUrl(studentLinkUrl))
     ) {
       attachments.push({
-        name: 'Video Link',
+        name: effectiveMethod === 'recorded_video' ? 'Video Link' : 'Project Link',
         url: autoPrefixUrl(studentLinkUrl),
-        type: 'video/external',
+        type: effectiveMethod === 'recorded_video' ? 'video/external' : 'external/link',
       })
     }
 
@@ -1215,6 +1558,11 @@ export default function AssignmentsClient({
       setStudentSubmitSuccess(true)
       setTimeout(() => {
         setStudentActiveAssignment(null)
+        setStudentVoiceAttachment(null)
+        setStudentVideoAttachment(null)
+        setStudentPhotoAttachment(null)
+        setStudentFileAttachment(null)
+        setStudentDrawAttachment(null)
         setStudentSubmitSuccess(false)
       }, 1200)
     } catch (err) {
@@ -1292,10 +1640,17 @@ export default function AssignmentsClient({
       if (!res.ok) throw new Error(data.error || 'The photo could not be uploaded.')
       const fileId = typeof data.file?.id === 'string' ? data.file.id : ''
       if (!fileId) throw new Error('The uploaded photo could not be attached.')
-      setStudentAttachmentName('Photo Evidence')
-      setStudentAttachmentUrl(`/api/learning-files/${fileId}?preview=1`)
+      const photoAtt = {
+        name: 'Photo Evidence',
+        url: `/api/learning-files/${fileId}?preview=1`,
+        size: file.size,
+        type: file.type || 'image/jpeg',
+      }
+      setStudentPhotoAttachment(photoAtt)
+      setStudentAttachmentName(photoAtt.name)
+      setStudentAttachmentUrl(photoAtt.url)
       setStudentAttachmentSize(file.size)
-      setStudentAttachmentType(file.type || 'image/jpeg')
+      setStudentAttachmentType(photoAtt.type)
     } finally {
       setStudentPhotoUploading(false)
     }
@@ -1308,7 +1663,9 @@ export default function AssignmentsClient({
   }
 
   const studentPhotoMissing =
-    studentSelectedMethod === 'photo_evidence' && !studentAttachmentUrl.trim()
+    studentSelectedMethod === 'photo_evidence' &&
+    !studentPhotoAttachment?.url &&
+    !studentAttachmentUrl.trim()
 
   const liveTplBadge = useMemo(() => {
     if (!builderTplUrl.trim()) return null
@@ -1606,6 +1963,17 @@ export default function AssignmentsClient({
 
 
 
+                {/* Linked Session Indicator */}
+                {assignment.session_id && (
+                  <Link
+                    href={`/sessions?session=${assignment.session_id}`}
+                    className="mt-1.5 inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-xs font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-800 transition-colors"
+                  >
+                    <Calendar className="h-3 w-3 text-slate-400" />
+                    Session: {assignment.sessionTitle || 'Linked session'}
+                  </Link>
+                )}
+
                 {/* Student Revision Notice */}
                 {isStudent && studentSub?.status === 'revision_requested' && studentSub.revision_note && (
                   <div className="mt-2 rounded-[9px] border border-amber-200 bg-amber-50 p-2 text-xs text-amber-900">
@@ -1714,33 +2082,45 @@ export default function AssignmentsClient({
                           <ArrowRight className="h-3.5 w-3.5" />
                         </button>
                       </>
-                    ) : (
-                      <button
-                        onClick={() => openStudentStation(assignment)}
-                        className={`inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-[11px] px-3.5 py-2 text-sm font-semibold text-white shadow-2xs sm:w-auto sm:text-xs ${
-                          studentSub?.status === 'revision_requested'
-                            ? 'bg-amber-600 hover:bg-amber-700'
-                            : studentSub
-                            ? 'bg-slate-800 hover:bg-slate-900'
-                            : 'bg-[var(--navy)] hover:bg-[var(--navy-hover)]'
-                        }`}
-                      >
-                        <span>
-                          {studentSub?.status === 'revision_requested'
-                            ? 'Resubmit Work'
-                            : (assignment.submission_types?.includes('real_time_collab') || (assignment as any).type === 'real_time_collab')
-                            ? studentSub?.status === 'submitted'
-                              ? 'View Submitted Slate'
+                    ) : (() => {
+                      const hasCardMaxSubOne =
+                        (assignment.quiz_data as any[])?.some(
+                          (q: any) => q?.type === 'settings' && q?.max_submissions === 1
+                        ) || (assignment as any)?.max_submissions === 1
+                      const isCardSubLimitReached = Boolean(hasCardMaxSubOne && studentSub && studentSub.status !== 'draft')
+
+                      return (
+                        <button
+                          onClick={() => openStudentStation(assignment)}
+                          className={`inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-[11px] px-3.5 py-2 text-sm font-semibold text-white shadow-2xs sm:w-auto sm:text-xs ${
+                            isCardSubLimitReached || studentSub?.status === 'reviewed'
+                              ? 'bg-slate-800 hover:bg-slate-900'
+                              : studentSub?.status === 'revision_requested'
+                              ? 'bg-amber-600 hover:bg-amber-700'
                               : studentSub
-                              ? '✏️ Resume Live Slate'
-                              : '🎨 Open Live Slate'
-                            : studentSub
-                            ? 'View Submission'
-                            : 'Submit Assignment'}
-                        </span>
-                        <ArrowRight className="h-3.5 w-3.5" />
-                      </button>
-                    )}
+                              ? 'bg-slate-800 hover:bg-slate-900'
+                              : 'bg-[var(--navy)] hover:bg-[var(--navy-hover)]'
+                          }`}
+                        >
+                          <span>
+                            {isCardSubLimitReached
+                              ? 'View Submission'
+                              : studentSub?.status === 'revision_requested'
+                              ? 'Resubmit Work'
+                              : (assignment.submission_types?.includes('real_time_collab') || (assignment as any).type === 'real_time_collab')
+                              ? studentSub?.status === 'submitted'
+                                ? 'View Submitted Slate'
+                                : studentSub
+                                ? '✏️ Resume Live Slate'
+                                : '🎨 Open Live Slate'
+                              : studentSub
+                              ? 'View Submission'
+                              : 'Submit Assignment'}
+                          </span>
+                          <ArrowRight className="h-3.5 w-3.5" />
+                        </button>
+                      )
+                    })()}
                   </div>
                 </div>
               </div>
@@ -1952,16 +2332,24 @@ export default function AssignmentsClient({
 
                       <div>
                         <label className="block text-xs font-bold tracking-wider text-slate-700 uppercase">
-                          Due Date
+                          Due Date & Time
                         </label>
-                        <DatePicker
-                          value={builderDueDate}
-                          onChange={(val) => setBuilderDueDate(val)}
-                          placeholder="Select due date..."
-                          align="right"
-                          className="mt-1.5"
-                        />
-                        <p className="mt-1 text-[11px] text-slate-400">Defaults to 5:00 PM on the selected due date.</p>
+                        <div className="mt-1.5 flex items-center gap-2">
+                          <DatePicker
+                            value={builderDueDate}
+                            onChange={(val) => setBuilderDueDate(val)}
+                            placeholder="Select due date..."
+                            align="right"
+                            className="flex-1"
+                          />
+                          <input
+                            type="time"
+                            value={builderDueTime}
+                            onChange={(e) => setBuilderDueTime(e.target.value)}
+                            className="w-28 rounded-[11px] border border-slate-200 px-2.5 py-2 text-xs text-slate-900 focus:border-slate-400 focus:outline-hidden"
+                          />
+                        </div>
+                        <p className="mt-1 text-[11px] text-slate-400">Specify deadline date and exact time (e.g. 5:00 PM).</p>
                       </div>
                     </div>
 
@@ -2223,6 +2611,39 @@ export default function AssignmentsClient({
                         </div>
                       </div>
                     )}
+
+                    {/* Submission Attempts Selector */}
+                    <div>
+                      <label className="block text-xs font-bold tracking-wider text-slate-700 uppercase">
+                        Submission Attempts
+                      </label>
+                      <div className="mt-2 grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setBuilderMaxSubmissions('unlimited')}
+                          className={`rounded-[11px] border p-2.5 text-left text-xs transition-all ${
+                            builderMaxSubmissions === 'unlimited'
+                              ? 'border-[var(--navy)] bg-slate-50 font-semibold text-slate-900 shadow-2xs'
+                              : 'border-slate-200 text-slate-600 hover:bg-slate-50'
+                          }`}
+                        >
+                          <div className="font-semibold">Unlimited Attempts</div>
+                          <div className="text-[11px] text-slate-500">Students can resubmit work freely</div>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setBuilderMaxSubmissions('1')}
+                          className={`rounded-[11px] border p-2.5 text-left text-xs transition-all ${
+                            builderMaxSubmissions === '1'
+                              ? 'border-[var(--navy)] bg-slate-50 font-semibold text-slate-900 shadow-2xs'
+                              : 'border-slate-200 text-slate-600 hover:bg-slate-50'
+                          }`}
+                        >
+                          <div className="font-semibold">Single Attempt Only</div>
+                          <div className="text-[11px] text-slate-500">1 submission; locked after submitting</div>
+                        </button>
+                      </div>
+                    </div>
                   </div>
                 )}
               </div>
@@ -2412,6 +2833,19 @@ export default function AssignmentsClient({
                             <div className="truncate text-xs font-semibold text-slate-900">
                               {item.studentName}
                             </div>
+                            {(() => {
+                              const attemptsCount = Array.isArray(item.submission?.quiz_answers?._attempts)
+                                ? item.submission.quiz_answers._attempts.length
+                                : 0
+                              if (attemptsCount > 1) {
+                                return (
+                                  <span className="shrink-0 rounded-full bg-slate-200/70 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
+                                    {attemptsCount} attempts
+                                  </span>
+                                )
+                              }
+                              return null
+                            })()}
                           </div>
                           <div className="mt-1 flex items-center gap-1.5">
                             {item.status === 'submitted' && (
@@ -2474,324 +2908,343 @@ export default function AssignmentsClient({
                   {/* Submission Preview Container */}
                   <div className="space-y-4">
                     {/* Header info */}
-                    <div className="flex items-center justify-between rounded-[13px] border border-slate-200 bg-white p-4 shadow-xs">
-                      <div>
-                        <h3 className="text-sm font-bold text-slate-900">
-                          {activeReviewItem.studentName}
-                        </h3>
-                        <p className="text-xs text-slate-500">
-                          Submitted on{' '}
-                          {new Date(activeReviewItem.submission.submitted_at).toLocaleString([], {
-                            dateStyle: 'medium',
-                            timeStyle: 'short',
-                          })}
-                        </p>
+                    <div className="space-y-3 rounded-[13px] border border-slate-200 bg-white p-4 shadow-xs">
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <h3 className="text-sm font-bold text-slate-900">
+                            {activeReviewItem.studentName}
+                          </h3>
+                          <p className="text-xs text-slate-500">
+                            Submitted on{' '}
+                            {displayedReviewSubmission?.submitted_at
+                              ? new Date(displayedReviewSubmission.submitted_at).toLocaleString([], {
+                                  dateStyle: 'medium',
+                                  timeStyle: 'short',
+                                })
+                              : 'Unknown date'}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          {reviewAttempts.length > 1 && (
+                            <span className="rounded-full bg-blue-50 px-2.5 py-1 text-[11px] font-semibold text-blue-700">
+                              {reviewAttempts.length} Total Attempts
+                            </span>
+                          )}
+                          <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700 uppercase">
+                            {(displayedReviewSubmission || activeReviewItem.submission).submission_type.replace('_', ' ')}
+                          </span>
+                        </div>
                       </div>
-                      <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700 uppercase">
-                        {activeReviewItem.submission.submission_type.replace('_', ' ')}
-                      </span>
+
+                      {/* Multi-attempt selector pills */}
+                      {reviewAttempts.length > 0 && (
+                        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100">
+                          <span className="text-[11px] font-semibold text-slate-500">Submission Attempts:</span>
+                          <div className="flex flex-wrap gap-1.5">
+                            {reviewAttempts.map((att: any, idx: number) => {
+                              const isSelected =
+                                reviewSelectedAttemptIdx === idx ||
+                                (reviewSelectedAttemptIdx === null && idx === reviewAttempts.length - 1)
+                              const isLatest = idx === reviewAttempts.length - 1
+                              const timeFormatted = att.submitted_at
+                                ? new Date(att.submitted_at).toLocaleString([], {
+                                    month: 'short',
+                                    day: 'numeric',
+                                    hour: 'numeric',
+                                    minute: '2-digit',
+                                  })
+                                : `Attempt ${att.attempt_number || idx + 1}`
+
+                              return (
+                                <button
+                                  key={idx}
+                                  type="button"
+                                  onClick={() => setReviewSelectedAttemptIdx(idx)}
+                                  className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
+                                    isSelected
+                                      ? 'bg-slate-900 text-white shadow-2xs'
+                                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200 border border-slate-200/60'
+                                  }`}
+                                >
+                                  <span>Attempt {att.attempt_number || idx + 1}</span>
+                                  <span className={isSelected ? 'text-slate-300' : 'text-slate-400'}>
+                                    • {timeFormatted}
+                                  </span>
+                                  {isLatest && (
+                                    <span
+                                      className={`rounded-sm px-1 py-0.5 text-[9px] font-bold uppercase tracking-wider ${
+                                        isSelected ? 'bg-slate-800 text-slate-200' : 'bg-slate-200 text-slate-600'
+                                      }`}
+                                    >
+                                      Latest
+                                    </span>
+                                  )}
+                                </button>
+                              )
+                            })}
+                          </div>
+                        </div>
+                      )}
                     </div>
 
                     {/* Artifact Viewer based on submission_type */}
-                    <div className="rounded-[13px] border border-slate-200 bg-white p-6 shadow-xs">
-                      {/* Video Preview */}
-                      {activeReviewItem.submission.submission_type === 'recorded_video' && (
-                        <div className="space-y-3">
-                          {activeReviewItem.submission.attachments?.[0]?.url ? (
-                            activeReviewItem.submission.attachments[0].url.startsWith('http') &&
-                            (activeReviewItem.submission.attachments[0].type === 'video/external' ||
-                              !activeReviewItem.submission.attachments[0].url.includes('/api/learning-files')) ? (
-                              <div className="rounded-[11px] border border-blue-200 bg-blue-50/60 p-4">
-                                <p className="text-xs font-semibold text-blue-900">Submitted Video Link</p>
-                                <a
-                                  href={activeReviewItem.submission.attachments[0].url}
-                                  target="_blank"
-                                  rel="noreferrer"
-                                  className="mt-1.5 inline-flex items-center gap-1.5 text-xs font-medium text-blue-700 hover:underline break-all"
-                                >
-                                  <span>{activeReviewItem.submission.attachments[0].url}</span>
-                                  <ExternalLink className="h-3.5 w-3.5 shrink-0" />
-                                </a>
-                              </div>
-                            ) : (
-                              <video
-                                controls
-                                playsInline
-                                src={activeReviewItem.submission.attachments[0].url}
-                                className="max-h-96 w-full rounded-[11px] bg-black"
-                              />
-                            )
-                          ) : (
-                            <div className="flex aspect-video w-full items-center justify-center rounded-[11px] bg-slate-900 text-white">
-                              <div className="text-center">
-                                <Play className="mx-auto h-12 w-12 text-white/80" />
-                                <p className="mt-2 text-xs font-medium">Video Recording Preview</p>
-                              </div>
-                            </div>
-                          )}
-                          {activeReviewItem.submission.attachments?.[0]?.url && (
-                            <a
-                              href={activeReviewItem.submission.attachments[0].url}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="inline-flex items-center gap-1.5 text-xs font-medium text-blue-600 hover:underline"
-                            >
-                              <ExternalLink className="h-3.5 w-3.5" />
-                              <span>Open in new tab</span>
-                            </a>
-                          )}
-                        </div>
-                      )}
+                    {(() => {
+                      const sub = displayedReviewSubmission || activeReviewItem.submission
+                      const videoAttachment = sub.attachments?.find((a: any) =>
+                        a?.type?.startsWith('video/') || a?.type === 'video/external' || /\.(mp4|webm|mov|ogg)$/i.test(a?.url || '')
+                      ) || (sub.submission_type === 'recorded_video' ? sub.attachments?.[0] : null)
 
-                      {/* Photo Preview */}
-                      {activeReviewItem.submission.submission_type === 'photo_evidence' && (
-                        <div className="space-y-3">
-                          {activeReviewItem.submission.attachments?.[0]?.url ? (
-                            <img
-                              src={activeReviewItem.submission.attachments[0].url}
-                              alt="Student Photo Evidence"
-                              className="max-h-96 w-auto rounded-[11px] object-contain"
-                            />
-                          ) : (
-                            <div className="flex h-64 items-center justify-center rounded-[11px] bg-slate-100 text-slate-400">
-                              <Camera className="h-8 w-8" />
-                            </div>
-                          )}
-                        </div>
-                      )}
+                      const photoAttachment = sub.attachments?.find((a: any) =>
+                        (a?.type?.startsWith('image/') || /\.(png|jpe?g|webp|gif)$/i.test(a?.url || '')) &&
+                        !a?.name?.toLowerCase().includes('drawing') &&
+                        !a?.name?.toLowerCase().includes('whiteboard')
+                      ) || (sub.submission_type === 'photo_evidence' ? sub.attachments?.[0] : null)
 
-                      {/* Whiteboard / Interactive Slate Preview */}
-                      {(activeReviewItem.submission.submission_type === 'whiteboard_drawing' ||
-                        activeReviewItem.submission.submission_type === 'draft' ||
-                        Boolean(activeReviewItem.submission.quiz_answers?._board_doc)) && (() => {
-                        const snapshotUrl =
-                          activeReviewItem.submission.attachments?.[0]?.url ||
-                          (activeReviewItem.submission.quiz_answers?._snapshot_url as string | undefined)
-                        const boardDoc = activeReviewItem.submission.quiz_answers?._board_doc as any
-                        const isDraft =
-                          activeReviewItem.status === 'not_submitted' ||
-                          activeReviewItem.submission.status === 'draft' ||
-                          activeReviewItem.submission.submission_type === 'draft' ||
-                          hasActiveDraftSlate(activeReviewItem.submission)
+                      const drawAttachment = sub.attachments?.find((a: any) =>
+                        a?.name?.toLowerCase().includes('drawing') || a?.name?.toLowerCase().includes('whiteboard')
+                      )
+                      const hasBoard =
+                        sub.submission_type === 'whiteboard_drawing' ||
+                        sub.submission_type === 'draft' ||
+                        Boolean(sub.quiz_answers?._board_doc) ||
+                        Boolean(drawAttachment)
 
-                        if (snapshotUrl) {
-                          return (
+                      const docAttachment = sub.attachments?.find((a: any) =>
+                        a?.type?.includes('pdf') ||
+                        a?.type?.includes('document') ||
+                        /\.(pdf|docx?|pptx?|xlsx?|txt)$/i.test(a?.url || a?.name || '')
+                      ) || (sub.submission_type === 'document_pdf' ? sub.attachments?.[0] : null)
+
+                      const voiceAttachment = sub.attachments?.find((a: any) =>
+                        a?.type?.startsWith('audio/') || /\.(mp3|wav|ogg|m4a|webm|aac)$/i.test(a?.url || a?.name || '')
+                      ) || (sub.submission_type === 'voice_memo' ? sub.attachments?.[0] : null)
+
+                      const projectLinkUrl = sub.submission_type === 'project_link'
+                        ? sub.response
+                        : sub.attachments?.find((a: any) => a?.type === 'external/link' || (a?.url?.startsWith('http') && a?.name?.includes('Link')))?.url
+
+                      const hasTextResponse = Boolean(
+                        sub.response &&
+                        sub.submission_type !== 'whiteboard_drawing' &&
+                        sub.submission_type !== 'draft' &&
+                        sub.response !== projectLinkUrl &&
+                        !(
+                          (sub.submission_type === 'voice_memo' || voiceAttachment) &&
+                          (sub.response.startsWith('http') || sub.response.startsWith('/api/learning-files'))
+                        )
+                      )
+
+                      return (
+                        <div className="rounded-[13px] border border-slate-200 bg-white p-6 shadow-xs space-y-6">
+                          {/* Video Preview */}
+                          {(sub.submission_type === 'recorded_video' || videoAttachment) && (
                             <div className="space-y-3">
-                              {isDraft && (
-                                <div className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-800">
-                                  <span className="h-2 w-2 rounded-full bg-amber-500 animate-pulse" />
-                                  Work in Progress (Draft Slate)
+                              {videoAttachment?.url ? (
+                                videoAttachment.url.startsWith('http') &&
+                                (videoAttachment.type === 'video/external' ||
+                                  !videoAttachment.url.includes('/api/learning-files')) ? (
+                                  <div className="rounded-[11px] border border-blue-200 bg-blue-50/60 p-4">
+                                    <p className="text-xs font-semibold text-blue-900">Submitted Video Link</p>
+                                    <a
+                                      href={videoAttachment.url}
+                                      target="_blank"
+                                      rel="noreferrer"
+                                      className="mt-1.5 inline-flex items-center gap-1.5 text-xs font-medium text-blue-700 hover:underline break-all"
+                                    >
+                                      <span>{videoAttachment.url}</span>
+                                      <ExternalLink className="h-3.5 w-3.5 shrink-0" />
+                                    </a>
+                                  </div>
+                                ) : (
+                                  <video
+                                    controls
+                                    playsInline
+                                    src={videoAttachment.url}
+                                    className="max-h-96 w-full rounded-[11px] bg-black"
+                                  />
+                                )
+                              ) : (
+                                <div className="flex aspect-video w-full items-center justify-center rounded-[11px] bg-slate-900 text-white">
+                                  <div className="text-center">
+                                    <Play className="mx-auto h-12 w-12 text-white/80" />
+                                    <p className="mt-2 text-xs font-medium">Video Recording Preview</p>
+                                  </div>
                                 </div>
                               )}
-                              <div className="relative group overflow-hidden rounded-[11px] border border-slate-200 bg-slate-50">
-                                <img
-                                  src={snapshotUrl}
-                                  alt="Student Annotated Worksheet"
-                                  className="max-h-96 w-full object-contain cursor-zoom-in bg-white"
-                                  onClick={() => setEnlargedImageUrl(snapshotUrl)}
-                                />
-                                <div className="absolute right-3 top-3">
-                                  <button
-                                    type="button"
-                                    onClick={() => setEnlargedImageUrl(snapshotUrl)}
-                                    className="inline-flex items-center gap-1 rounded-md bg-slate-900/75 px-2.5 py-1 text-[11px] font-medium text-white shadow-sm backdrop-blur-xs hover:bg-slate-900"
-                                  >
-                                    <ZoomIn className="h-3 w-3" />
-                                    Enlarge
-                                  </button>
-                                </div>
-                              </div>
-                              <div className="flex items-center justify-between gap-2">
-                                <button
-                                  type="button"
-                                  onClick={() => setEnlargedImageUrl(snapshotUrl)}
-                                  className="inline-flex items-center gap-1.5 rounded-[9px] border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-                                >
-                                  <ZoomIn className="h-3.5 w-3.5" />
-                                  Zoom
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => void downloadMediaBlob(snapshotUrl, 'annotated_worksheet.png')}
-                                  className="inline-flex items-center gap-1.5 rounded-[9px] bg-[var(--navy)] px-3 py-1.5 text-xs font-semibold text-white shadow-2xs hover:bg-[var(--navy-hover)]"
-                                >
-                                  <Download className="h-3.5 w-3.5" />
-                                  Download Annotated Worksheet
-                                </button>
-                              </div>
-                            </div>
-                          )
-                        }
-
-                        if (boardDoc && Array.isArray(boardDoc.objects) && boardDoc.objects.length > 0) {
-                          return (
-                            <div className="space-y-3">
-                              <div className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-800">
-                                <span className="h-2 w-2 rounded-full bg-amber-500 animate-pulse" />
-                                Work in Progress (Draft Slate)
-                              </div>
-                              <div className="overflow-hidden rounded-[11px] border border-slate-200 bg-white p-2">
-                                <MiniBoard
-                                  template={boardDoc.template || 'blank'}
-                                  templatePrompts={boardDoc.templatePrompts}
-                                  backgroundUrl={boardDoc.backgroundUrl}
-                                  layers={[boardDoc.objects || []]}
-                                  label="In-progress student slate drawing"
-                                />
-                              </div>
-                              <div className="flex items-center justify-between text-xs text-slate-500">
-                                <span>Live preview rendered from student&apos;s auto-saved vector strokes ({boardDoc.objects.length} objects)</span>
-                                {boardDoc.backgroundUrl && (
-                                  <a
-                                    href={boardDoc.backgroundUrl}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                    className="inline-flex items-center gap-1 text-blue-600 hover:underline font-medium"
-                                  >
-                                    <ExternalLink className="h-3 w-3" /> View Source Worksheet
-                                  </a>
-                                )}
-                              </div>
-                            </div>
-                          )
-                        }
-
-                        return (
-                          <div className="space-y-2">
-                            <div className="flex h-72 items-center justify-center rounded-[11px] border border-slate-200 bg-slate-50 text-slate-600">
-                              <div className="text-center">
-                                <PenTool className="mx-auto h-8 w-8 text-slate-400" />
-                                <p className="mt-2 text-xs font-medium">Whiteboard Canvas Drawing</p>
-                                <p className="text-[11px] text-slate-400">No drawing data available yet</p>
-                              </div>
-                            </div>
-                          </div>
-                        )
-                      })()}
-
-                      {activeReviewItem.submission.submission_type === 'document_pdf' && (
-                        <div className="flex items-center gap-3 rounded-[11px] border border-slate-200 bg-slate-50 p-4">
-                          <FileText className="h-8 w-8 text-blue-600" />
-                          <div className="flex-1">
-                            <div className="text-xs font-semibold text-slate-800">
-                              {activeReviewItem.submission.attachments?.[0]?.name || 'Document.pdf'}
-                            </div>
-                            <div className="text-[11px] text-slate-500">Document Submission</div>
-                          </div>
-                          {activeReviewItem.submission.attachments?.[0]?.url && (
-                            <a
-                              href={activeReviewItem.submission.attachments[0].url}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="rounded-[9px] bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white"
-                            >
-                              Download
-                            </a>
-                          )}
-                        </div>
-                      )}
-
-                      {activeReviewItem.submission.submission_type === 'voice_memo' && (() => {
-                        const attachment = activeReviewItem.submission.attachments?.[0]
-                        const audioUrl =
-                          attachment?.url ||
-                          (activeReviewItem.submission.response &&
-                          (activeReviewItem.submission.response.startsWith('http') ||
-                            activeReviewItem.submission.response.startsWith('/api/learning-files'))
-                            ? activeReviewItem.submission.response
-                            : null)
-
-                        if (!audioUrl) {
-                          return (
-                            <div className="flex items-center gap-3 rounded-[11px] border border-slate-200 bg-slate-50 p-4">
-                              <Volume2 className="h-8 w-8 text-slate-400" />
-                              <div className="flex-1">
-                                <div className="text-xs font-semibold text-slate-800">Voice Memo</div>
-                                <div className="text-[11px] text-slate-500">
-                                  No audio recording file was attached to this submission.
-                                </div>
-                              </div>
-                            </div>
-                          )
-                        }
-
-                        return (
-                          <div className="rounded-[11px] border border-slate-200 bg-slate-50 p-4">
-                            <div className="flex flex-wrap items-center justify-between gap-3">
-                              <div className="flex items-center gap-3">
-                                <Volume2 className="h-8 w-8 text-indigo-600" />
-                                <div>
-                                  <div className="text-xs font-semibold text-slate-800">
-                                    {attachment?.name || 'Voice Memo Recording'}
-                                  </div>
-                                  <div className="text-[11px] text-slate-500">
-                                    Audio Recording
-                                    {attachment?.size ? ` • ${formatBytes(attachment.size)}` : ''}
-                                  </div>
-                                </div>
-                              </div>
-                              <div className="flex items-center gap-2">
-                                <button
-                                  type="button"
-                                  onClick={() => void downloadMediaBlob(audioUrl, attachment?.name || 'voice-memo.webm')}
-                                  className="inline-flex items-center gap-1.5 rounded-[9px] border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs hover:bg-slate-50"
-                                >
-                                  <Download className="h-3.5 w-3.5" />
-                                  <span>Download</span>
-                                </button>
+                              {videoAttachment?.url && (
                                 <a
-                                  href={audioUrl}
+                                  href={videoAttachment.url}
                                   target="_blank"
                                   rel="noreferrer"
-                                  className="inline-flex items-center gap-1.5 rounded-[9px] border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs hover:bg-slate-50"
+                                  className="inline-flex items-center gap-1.5 text-xs font-medium text-blue-600 hover:underline"
                                 >
                                   <ExternalLink className="h-3.5 w-3.5" />
-                                  <span>Open</span>
+                                  <span>Open in new tab</span>
                                 </a>
-                              </div>
+                              )}
                             </div>
-                            <audio
-                              controls
-                              src={audioUrl}
-                              preload="metadata"
-                              className="w-full h-11 rounded-lg mt-3 bg-slate-100"
-                            />
-                          </div>
-                        )
-                      })()}
+                          )}
 
-                      {activeReviewItem.submission.submission_type === 'project_link' && (
-                        <div className="rounded-[11px] border border-slate-200 bg-slate-50 p-4">
-                          <div className="text-xs font-semibold text-slate-800">Project URL</div>
-                          <a
-                            href={activeReviewItem.submission.response}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="mt-1 inline-flex items-center gap-1.5 text-xs text-blue-600 hover:underline"
-                          >
-                            <span>{activeReviewItem.submission.response}</span>
-                            <ExternalLink className="h-3.5 w-3.5" />
-                          </a>
-                        </div>
-                      )}
+                          {/* Photo Preview */}
+                          {(sub.submission_type === 'photo_evidence' || photoAttachment) && (
+                            <div className="space-y-3">
+                              {photoAttachment?.url ? (
+                                <img
+                                  src={photoAttachment.url}
+                                  alt="Student Photo Evidence"
+                                  className="max-h-96 w-auto rounded-[11px] object-contain"
+                                />
+                              ) : (
+                                <div className="flex h-64 items-center justify-center rounded-[11px] bg-slate-100 text-slate-400">
+                                  <Camera className="h-8 w-8" />
+                                </div>
+                              )}
+                            </div>
+                          )}
 
-                      {/* Text Journal or Written Response */}
-                      {(activeReviewItem.submission.submission_type === 'text_journal' ||
-                        (activeReviewItem.submission.response &&
-                          activeReviewItem.submission.submission_type !== 'whiteboard_drawing' &&
-                          activeReviewItem.submission.submission_type !== 'draft' &&
-                          !(
-                            activeReviewItem.submission.submission_type === 'voice_memo' &&
-                            (activeReviewItem.submission.response.startsWith('http') ||
-                              activeReviewItem.submission.response.startsWith('/api/learning-files'))
-                          ))) && (
-                        <div className="prose prose-sm max-w-none text-slate-800">
-                          <p className="whitespace-pre-wrap text-sm leading-relaxed">
-                            {activeReviewItem.submission.response}
-                          </p>
+                          {/* Whiteboard / Interactive Slate Preview */}
+                          {hasBoard && (() => {
+                            const snapshotUrl =
+                              drawAttachment?.url ||
+                              sub.attachments?.[0]?.url ||
+                              (sub.quiz_answers?._snapshot_url as string | undefined)
+                            const boardDoc = sub.quiz_answers?._board_doc as any
+                            const isDraft =
+                              activeReviewItem.status === 'not_submitted' ||
+                              sub.status === 'draft' ||
+                              sub.submission_type === 'draft' ||
+                              hasActiveDraftSlate(sub)
+
+                            return (
+                              <SpeedGraderSlateReview
+                                snapshotUrl={snapshotUrl}
+                                boardDoc={boardDoc}
+                                isDraft={isDraft}
+                                onEnlarge={(url) => setEnlargedImageUrl(url)}
+                                onDownload={(url, filename) => void downloadMediaBlob(url, filename)}
+                              />
+                            )
+                          })()}
+
+                          {/* Document PDF Preview */}
+                          {(sub.submission_type === 'document_pdf' || docAttachment) && (
+                            <div className="flex items-center gap-3 rounded-[11px] border border-slate-200 bg-slate-50 p-4">
+                              <FileText className="h-8 w-8 text-blue-600" />
+                              <div className="flex-1">
+                                <div className="text-xs font-semibold text-slate-800">
+                                  {docAttachment?.name || 'Document.pdf'}
+                                </div>
+                                <div className="text-[11px] text-slate-500">Document Submission</div>
+                              </div>
+                              {docAttachment?.url && (
+                                <a
+                                  href={docAttachment.url}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="rounded-[9px] bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white"
+                                >
+                                  Download
+                                </a>
+                              )}
+                            </div>
+                          )}
+
+                          {/* Voice Memo Preview */}
+                          {(sub.submission_type === 'voice_memo' || voiceAttachment) && (() => {
+                            const audioUrl =
+                              voiceAttachment?.url ||
+                              (sub.response &&
+                              (sub.response.startsWith('http') ||
+                                sub.response.startsWith('/api/learning-files'))
+                                ? sub.response
+                                : null)
+
+                            if (!audioUrl) {
+                              return (
+                                <div className="flex items-center gap-3 rounded-[11px] border border-slate-200 bg-slate-50 p-4">
+                                  <Volume2 className="h-8 w-8 text-slate-400" />
+                                  <div className="flex-1">
+                                    <div className="text-xs font-semibold text-slate-800">Voice Memo</div>
+                                    <div className="text-[11px] text-slate-500">
+                                      No audio recording file was attached to this submission.
+                                    </div>
+                                  </div>
+                                </div>
+                              )
+                            }
+
+                            return (
+                              <div className="rounded-[11px] border border-slate-200 bg-slate-50 p-4">
+                                <div className="flex flex-wrap items-center justify-between gap-3">
+                                  <div className="flex items-center gap-3">
+                                    <Volume2 className="h-8 w-8 text-indigo-600" />
+                                    <div>
+                                      <div className="text-xs font-semibold text-slate-800">
+                                        {voiceAttachment?.name || 'Voice Memo Recording'}
+                                      </div>
+                                      <div className="text-[11px] text-slate-500">
+                                        Audio Recording
+                                        {voiceAttachment?.size ? ` • ${formatBytes(voiceAttachment.size)}` : ''}
+                                      </div>
+                                    </div>
+                                  </div>
+                                  <div className="flex items-center gap-2">
+                                    <button
+                                      type="button"
+                                      onClick={() => void downloadMediaBlob(audioUrl, voiceAttachment?.name || 'voice-memo.webm')}
+                                      className="inline-flex items-center gap-1.5 rounded-[9px] border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs hover:bg-slate-50"
+                                    >
+                                      <Download className="h-3.5 w-3.5" />
+                                      <span>Download</span>
+                                    </button>
+                                    <a
+                                      href={audioUrl}
+                                      target="_blank"
+                                      rel="noreferrer"
+                                      className="inline-flex items-center gap-1.5 rounded-[9px] border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs hover:bg-slate-50"
+                                    >
+                                      <ExternalLink className="h-3.5 w-3.5" />
+                                      <span>Open</span>
+                                    </a>
+                                  </div>
+                                </div>
+                                <audio
+                                  controls
+                                  src={audioUrl}
+                                  preload="metadata"
+                                  className="w-full h-11 rounded-lg mt-3 bg-slate-100"
+                                />
+                              </div>
+                            )
+                          })()}
+
+                          {/* Project Link Preview */}
+                          {projectLinkUrl && (
+                            <div className="rounded-[11px] border border-slate-200 bg-slate-50 p-4">
+                              <div className="text-xs font-semibold text-slate-800">Project URL</div>
+                              <a
+                                href={projectLinkUrl}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="mt-1 inline-flex items-center gap-1.5 text-xs text-blue-600 hover:underline"
+                              >
+                                <span>{projectLinkUrl}</span>
+                                <ExternalLink className="h-3.5 w-3.5" />
+                              </a>
+                            </div>
+                          )}
+
+                          {/* Text Journal or Written Response */}
+                          {(sub.submission_type === 'text_journal' || hasTextResponse) && (
+                            <div className="prose prose-sm max-w-none text-slate-800">
+                              <p className="whitespace-pre-wrap text-sm leading-relaxed">
+                                {sub.response}
+                              </p>
+                            </div>
+                          )}
                         </div>
-                      )}
-                    </div>
+                      )
+                    })()}
                   </div>
 
                   {/* Bottom Rapid Evaluation Bar */}
@@ -2802,16 +3255,18 @@ export default function AssignmentsClient({
                           <CheckCircle2 className="h-4 w-4 text-emerald-600" />
                           <span className="font-bold">✓ Graded &amp; Approved</span>
                         </div>
-                        {activeReviewItem.submission?.mastery_rating !== null && activeReviewItem.submission?.mastery_rating !== undefined ? (
+                        {(displayedReviewSubmission || activeReviewItem.submission)?.mastery_rating !== null &&
+                        (displayedReviewSubmission || activeReviewItem.submission)?.mastery_rating !== undefined ? (
                           <span className="rounded-lg border border-emerald-300 bg-white px-2.5 py-1 text-xs font-bold text-emerald-800 shadow-2xs">
-                            Level {activeReviewItem.submission.mastery_rating}
-                            {MASTERY_LEVELS.find((l) => l.score === activeReviewItem.submission?.mastery_rating)?.label
-                              ? ` · ${MASTERY_LEVELS.find((l) => l.score === activeReviewItem.submission?.mastery_rating)?.label}`
+                            Level {(displayedReviewSubmission || activeReviewItem.submission).mastery_rating}
+                            {MASTERY_LEVELS.find((l) => l.score === (displayedReviewSubmission || activeReviewItem.submission)?.mastery_rating)?.label
+                              ? ` · ${MASTERY_LEVELS.find((l) => l.score === (displayedReviewSubmission || activeReviewItem.submission)?.mastery_rating)?.label}`
                               : ''}
                           </span>
-                        ) : activeReviewItem.submission?.score !== null && activeReviewItem.submission?.score !== undefined ? (
+                        ) : (displayedReviewSubmission || activeReviewItem.submission)?.score !== null &&
+                          (displayedReviewSubmission || activeReviewItem.submission)?.score !== undefined ? (
                           <span className="rounded-lg border border-emerald-300 bg-white px-2.5 py-1 text-xs font-bold text-emerald-800 shadow-2xs tabular-nums">
-                            {activeReviewItem.submission.score} / {reviewAssignment.points || 100} pts
+                            {(displayedReviewSubmission || activeReviewItem.submission).score} / {reviewAssignment.points || 100} pts
                           </span>
                         ) : null}
                       </div>
@@ -2919,6 +3374,12 @@ export default function AssignmentsClient({
         const isReviewed = studentSub?.status === 'reviewed'
         const isRevisionRequested = studentSub?.status === 'revision_requested'
 
+        const hasMaxSubOne =
+          (studentActiveAssignment.quiz_data as any[])?.some(
+            (q: any) => q?.type === 'settings' && q?.max_submissions === 1
+          ) || (studentActiveAssignment as any)?.max_submissions === 1
+        const isSubmissionLimitReached = Boolean(hasMaxSubOne && studentSub && studentSub.status !== 'draft')
+
         const allowedTypes = Array.isArray(studentActiveAssignment.submission_types) && studentActiveAssignment.submission_types.length > 0 ? (studentActiveAssignment.submission_types as string[]) : ['text_journal', 'document_pdf'];
         const isVideoAllowed = allowedTypes.includes('recorded_video') || allowedTypes.includes('video');
         const isFileAllowed = allowedTypes.includes('document_pdf') || allowedTypes.includes('file') || allowedTypes.includes('document') || allowedTypes.includes('pdf');
@@ -2972,6 +3433,11 @@ export default function AssignmentsClient({
                 </div>
               ) : (
                 <form onSubmit={handleStudentSubmit} className="flex-1 space-y-5 overflow-x-hidden overflow-y-auto p-4 sm:p-6">
+                  {isSubmissionLimitReached && (
+                    <div className="rounded-[11px] border border-amber-200 bg-amber-50 p-3 text-xs font-semibold text-amber-800">
+                      Submission limit reached: Only 1 submission attempt allowed for this assignment.
+                    </div>
+                  )}
                   {isRevisionRequested && studentSub && (
                     <AssignmentRevisionNotice submission={studentSub} />
                   )}
@@ -3235,7 +3701,7 @@ export default function AssignmentsClient({
                       <label className="block text-xs font-semibold text-slate-700">
                         Attach Exported Whiteboard Image or Drawing
                       </label>
-                      {studentAttachmentUrl ? (
+                      {(studentDrawAttachment || (studentAttachmentUrl && (studentAttachmentName?.includes('Drawing') || studentAttachmentName?.includes('Whiteboard')))) ? (
                         <div className="flex items-center justify-between gap-3 rounded-[11px] border border-emerald-200 bg-emerald-50/60 p-3">
                           <div className="flex items-center gap-2.5 overflow-hidden">
                             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-emerald-100 text-emerald-700">
@@ -3243,14 +3709,14 @@ export default function AssignmentsClient({
                             </div>
                             <div className="min-w-0">
                               <p className="truncate text-xs font-semibold text-slate-800">
-                                {studentAttachmentName || 'Whiteboard Drawing'}
+                                {studentDrawAttachment?.name || studentAttachmentName || 'Whiteboard Drawing'}
                               </p>
                               <div className="flex items-center gap-2 text-[11px] text-emerald-700">
                                 <span>Drawing attached</span>
-                                {studentAttachmentSize ? (
+                                {(studentDrawAttachment?.size || studentAttachmentSize) ? (
                                   <>
                                     <span>•</span>
-                                    <span>{formatBytes(studentAttachmentSize)}</span>
+                                    <span>{formatBytes((studentDrawAttachment?.size || studentAttachmentSize)!)}</span>
                                   </>
                                 ) : null}
                               </div>
@@ -3258,7 +3724,7 @@ export default function AssignmentsClient({
                           </div>
                           <div className="flex items-center gap-2">
                             <a
-                              href={studentAttachmentUrl}
+                              href={studentDrawAttachment?.url || studentAttachmentUrl}
                               target="_blank"
                               rel="noreferrer"
                               className="inline-flex items-center gap-1 rounded-[8px] border border-emerald-300 bg-white px-2.5 py-1.5 text-xs font-medium text-emerald-800 hover:bg-emerald-50"
@@ -3266,14 +3732,21 @@ export default function AssignmentsClient({
                               <span>Preview</span>
                               <ExternalLink className="h-3 w-3" />
                             </a>
-                            <button
-                              type="button"
-                              onClick={handleRemoveAttachment}
-                              className="rounded-full p-1.5 text-slate-400 hover:bg-emerald-100 hover:text-slate-600"
-                              title="Remove drawing"
-                            >
-                              <X className="h-4 w-4" />
-                            </button>
+                            {!isSubmissionLimitReached && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setStudentDrawAttachment(null)
+                                  if (studentAttachmentUrl === (studentDrawAttachment?.url || studentAttachmentUrl)) {
+                                    handleRemoveAttachment()
+                                  }
+                                }}
+                                className="rounded-full p-1.5 text-slate-400 hover:bg-emerald-100 hover:text-slate-600"
+                                title="Remove drawing"
+                              >
+                                <X className="h-4 w-4" />
+                              </button>
+                            )}
                           </div>
                         </div>
                       ) : (
@@ -3341,42 +3814,51 @@ export default function AssignmentsClient({
                             <span>Stop Recording</span>
                           </button>
                         </div>
-                      ) : studentAttachmentUrl && (studentAttachmentType?.startsWith('audio/') || studentAttachmentName?.includes('Audio')) ? (
+                      ) : (studentVoiceAttachment || (studentAttachmentUrl && (studentAttachmentType?.startsWith('audio/') || studentAttachmentName?.includes('Audio')))) ? (
                         <div className="space-y-2 rounded-[11px] border border-indigo-200 bg-indigo-50/50 p-3">
                           <div className="flex items-center justify-between">
                             <div className="flex items-center gap-2">
                               <Volume2 className="h-4 w-4 text-indigo-600" />
                               <span className="text-xs font-semibold text-indigo-900">
-                                {studentAttachmentName || 'Recorded Audio Memo'}
+                                {studentVoiceAttachment?.name || studentAttachmentName || 'Recorded Audio Memo'}
                               </span>
-                              {studentAttachmentSize ? (
+                              {(studentVoiceAttachment?.size || studentAttachmentSize) ? (
                                 <span className="text-[11px] text-indigo-600">
-                                  ({formatBytes(studentAttachmentSize)})
+                                  ({formatBytes((studentVoiceAttachment?.size || studentAttachmentSize)!)}
                                 </span>
                               ) : null}
                             </div>
                             <div className="flex items-center gap-2">
-                              <button
-                                type="button"
-                                onClick={startAudioRecording}
-                                className="inline-flex items-center gap-1 text-xs font-medium text-indigo-700 hover:underline"
-                              >
-                                <RefreshCw className="h-3 w-3" />
-                                <span>Record again</span>
-                              </button>
-                              <button
-                                type="button"
-                                onClick={handleRemoveAttachment}
-                                className="rounded-full p-1 text-slate-400 hover:bg-indigo-100 hover:text-slate-700"
-                                title="Delete recording"
-                              >
-                                <X className="h-3.5 w-3.5" />
-                              </button>
+                              {!isSubmissionLimitReached && (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={startAudioRecording}
+                                    className="inline-flex items-center gap-1 text-xs font-medium text-indigo-700 hover:underline"
+                                  >
+                                    <RefreshCw className="h-3 w-3" />
+                                    <span>Record again</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setStudentVoiceAttachment(null)
+                                      if (studentAttachmentUrl === (studentVoiceAttachment?.url || studentAttachmentUrl)) {
+                                        handleRemoveAttachment()
+                                      }
+                                    }}
+                                    className="rounded-full p-1 text-slate-400 hover:bg-indigo-100 hover:text-slate-700"
+                                    title="Delete recording"
+                                  >
+                                    <X className="h-3.5 w-3.5" />
+                                  </button>
+                                </>
+                              )}
                             </div>
                           </div>
                           <audio
                             controls
-                            src={audioPreviewUrl || studentAttachmentUrl}
+                            src={audioPreviewUrl || studentVoiceAttachment?.url || studentAttachmentUrl}
                             className="w-full h-10 rounded-md"
                           />
                         </div>
@@ -3537,12 +4019,12 @@ export default function AssignmentsClient({
                   disabled={studentSubmitting}
                 />
 
-                {studentAttachmentUrl && (studentAttachmentType?.startsWith('image/') || studentAttachmentName?.includes('Photo')) ? (
+                {(studentPhotoAttachment || (studentAttachmentUrl && (studentAttachmentType?.startsWith('image/') || studentAttachmentName?.includes('Photo')))) ? (
                   <div className="flex items-center justify-between gap-3 rounded-[11px] border border-emerald-200 bg-emerald-50/60 p-3">
                     <div className="flex items-center gap-2.5 overflow-hidden">
                       <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-emerald-200 bg-white">
                         <img
-                          src={studentAttachmentUrl}
+                          src={studentPhotoAttachment?.url || studentAttachmentUrl}
                           alt="Photo preview"
                           className="h-full w-full object-cover"
                           onError={(e) => {
@@ -3552,14 +4034,14 @@ export default function AssignmentsClient({
                       </div>
                       <div className="min-w-0">
                         <p className="truncate text-xs font-semibold text-slate-800">
-                          {studentAttachmentName || 'Photo Evidence'}
+                          {studentPhotoAttachment?.name || studentAttachmentName || 'Photo Evidence'}
                         </p>
                         <p className="text-[11px] text-emerald-700">Photo attached successfully</p>
                       </div>
                     </div>
                     <div className="flex items-center gap-2">
                       <a
-                        href={studentAttachmentUrl}
+                        href={studentPhotoAttachment?.url || studentAttachmentUrl}
                         target="_blank"
                         rel="noreferrer"
                         className="inline-flex items-center gap-1 rounded-[8px] border border-emerald-300 bg-white px-2.5 py-1.5 text-xs font-medium text-emerald-800 hover:bg-emerald-50"
@@ -3567,14 +4049,21 @@ export default function AssignmentsClient({
                         <span>View</span>
                         <ExternalLink className="h-3 w-3" />
                       </a>
-                      <button
-                        type="button"
-                        onClick={handleRemoveAttachment}
-                        className="rounded-full p-1.5 text-slate-400 hover:bg-emerald-100 hover:text-slate-600"
-                        title="Remove photo"
-                      >
-                        <X className="h-4 w-4" />
-                      </button>
+                      {!isSubmissionLimitReached && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setStudentPhotoAttachment(null)
+                            if (studentAttachmentUrl === (studentPhotoAttachment?.url || studentAttachmentUrl)) {
+                              handleRemoveAttachment()
+                            }
+                          }}
+                          className="rounded-full p-1.5 text-slate-400 hover:bg-emerald-100 hover:text-slate-600"
+                          title="Remove photo"
+                        >
+                          <X className="h-4 w-4" />
+                        </button>
+                      )}
                     </div>
                   </div>
                 ) : null}
@@ -3614,32 +4103,31 @@ export default function AssignmentsClient({
                   </h4>
                 </div>
 
-                {/* File Attachment status (Document / Video / Other) */}
-                {studentAttachmentUrl &&
-                !studentAttachmentType?.startsWith('image/') &&
-                !studentAttachmentName?.includes('Photo') &&
-                !studentAttachmentType?.startsWith('audio/') &&
-                !studentAttachmentName?.includes('Audio') &&
-                !studentAttachmentName?.includes('Whiteboard') ? (
+                {/* Document Attachment card */}
+                {(studentFileAttachment || (studentAttachmentUrl &&
+                  !studentAttachmentType?.startsWith('image/') &&
+                  !studentAttachmentName?.includes('Photo') &&
+                  !studentAttachmentType?.startsWith('audio/') &&
+                  !studentAttachmentName?.includes('Audio') &&
+                  !studentAttachmentType?.startsWith('video/') &&
+                  !studentAttachmentName?.includes('Video') &&
+                  !studentAttachmentName?.includes('Drawing') &&
+                  !studentAttachmentName?.includes('Whiteboard'))) ? (
                   <div className="flex items-center justify-between gap-3 rounded-[11px] border border-emerald-200 bg-emerald-50/60 p-3">
                     <div className="flex items-center gap-2.5 overflow-hidden">
                       <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-emerald-100 text-emerald-700">
-                        {studentAttachmentType?.startsWith('video/') || studentAttachmentName?.includes('Video') ? (
-                          <Video className="h-4 w-4" />
-                        ) : (
-                          <FileText className="h-4 w-4" />
-                        )}
+                        <FileText className="h-4 w-4" />
                       </div>
                       <div className="min-w-0">
                         <p className="truncate text-xs font-semibold text-slate-800">
-                          {studentAttachmentName || 'Attached File'}
+                          {studentFileAttachment?.name || studentAttachmentName || 'Attached Document'}
                         </p>
                         <div className="flex items-center gap-2 text-[11px] text-emerald-700">
-                          <span>File attached successfully</span>
-                          {studentAttachmentSize ? (
+                          <span>Document attached successfully</span>
+                          {(studentFileAttachment?.size || studentAttachmentSize) ? (
                             <>
                               <span>•</span>
-                              <span>{formatBytes(studentAttachmentSize)}</span>
+                              <span>{formatBytes((studentFileAttachment?.size || studentAttachmentSize)!)}</span>
                             </>
                           ) : null}
                         </div>
@@ -3647,7 +4135,7 @@ export default function AssignmentsClient({
                     </div>
                     <div className="flex items-center gap-2">
                       <a
-                        href={studentAttachmentUrl}
+                        href={studentFileAttachment?.url || studentAttachmentUrl}
                         target="_blank"
                         rel="noreferrer"
                         className="inline-flex items-center gap-1 rounded-[8px] border border-emerald-300 bg-white px-2.5 py-1.5 text-xs font-medium text-emerald-800 hover:bg-emerald-50"
@@ -3655,14 +4143,73 @@ export default function AssignmentsClient({
                         <span>Preview</span>
                         <ExternalLink className="h-3 w-3" />
                       </a>
-                      <button
-                        type="button"
-                        onClick={handleRemoveAttachment}
-                        className="rounded-full p-1.5 text-slate-400 hover:bg-emerald-100 hover:text-slate-600"
-                        title="Remove file"
+                      {!isSubmissionLimitReached && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setStudentFileAttachment(null)
+                            if (studentAttachmentUrl === (studentFileAttachment?.url || studentAttachmentUrl)) {
+                              handleRemoveAttachment()
+                            }
+                          }}
+                          className="rounded-full p-1.5 text-slate-400 hover:bg-emerald-100 hover:text-slate-600"
+                          title="Remove document"
+                        >
+                          <X className="h-4 w-4" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ) : null}
+
+                {/* Video Attachment card */}
+                {(studentVideoAttachment || (studentAttachmentUrl &&
+                  (studentAttachmentType?.startsWith('video/') || studentAttachmentName?.includes('Video')))) ? (
+                  <div className="flex items-center justify-between gap-3 rounded-[11px] border border-emerald-200 bg-emerald-50/60 p-3">
+                    <div className="flex items-center gap-2.5 overflow-hidden">
+                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-emerald-100 text-emerald-700">
+                        <Video className="h-4 w-4" />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="truncate text-xs font-semibold text-slate-800">
+                          {studentVideoAttachment?.name || studentAttachmentName || 'Recorded Video'}
+                        </p>
+                        <div className="flex items-center gap-2 text-[11px] text-emerald-700">
+                          <span>Video attached successfully</span>
+                          {(studentVideoAttachment?.size || studentAttachmentSize) ? (
+                            <>
+                              <span>•</span>
+                              <span>{formatBytes((studentVideoAttachment?.size || studentAttachmentSize)!)}</span>
+                            </>
+                          ) : null}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <a
+                        href={studentVideoAttachment?.url || studentAttachmentUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 rounded-[8px] border border-emerald-300 bg-white px-2.5 py-1.5 text-xs font-medium text-emerald-800 hover:bg-emerald-50"
                       >
-                        <X className="h-4 w-4" />
-                      </button>
+                        <span>Preview</span>
+                        <ExternalLink className="h-3 w-3" />
+                      </a>
+                      {!isSubmissionLimitReached && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setStudentVideoAttachment(null)
+                            if (studentAttachmentUrl === (studentVideoAttachment?.url || studentAttachmentUrl)) {
+                              handleRemoveAttachment()
+                            }
+                          }}
+                          className="rounded-full p-1.5 text-slate-400 hover:bg-emerald-100 hover:text-slate-600"
+                          title="Remove video"
+                        >
+                          <X className="h-4 w-4" />
+                        </button>
+                      )}
                     </div>
                   </div>
                 ) : null}
@@ -3777,10 +4324,12 @@ export default function AssignmentsClient({
                 </button>
                 <button
                   type="submit"
-                  disabled={studentFileUploading || studentSubmitting || studentPhotoUploading || studentPhotoMissing}
+                  disabled={studentFileUploading || studentSubmitting || studentPhotoUploading || studentPhotoMissing || isSubmissionLimitReached}
                   className="min-h-11 rounded-[11px] bg-[var(--navy)] px-6 py-2 text-sm font-semibold text-white shadow-xs hover:bg-[var(--navy-hover)] disabled:opacity-50"
                 >
-                  {studentFileUploading
+                  {isSubmissionLimitReached
+                    ? 'Submitted (1/1 Attempt)'
+                    : studentFileUploading
                     ? 'Uploading file…'
                     : studentPhotoUploading
                       ? 'Attaching photo…'
@@ -4136,28 +4685,14 @@ export default function AssignmentsClient({
 
                           {/* Mini Slate Canvas Preview */}
                           <div className="relative aspect-4/3 w-full overflow-hidden rounded-[9px] border border-slate-200 bg-slate-50 flex items-center justify-center">
-                            {snapshotUrl ? (
-                              <img
-                                src={snapshotUrl}
-                                alt={`${student.name}'s slate`}
-                                className="h-full w-full object-contain bg-white"
-                              />
-                            ) : boardDoc && strokeCount > 0 ? (
-                              <div className="h-full w-full pointer-events-none p-1">
-                                <MiniBoard
-                                  template={boardDoc.template || 'blank'}
-                                  templatePrompts={boardDoc.templatePrompts}
-                                  backgroundUrl={boardDoc.backgroundUrl}
-                                  layers={[boardDoc.objects || []]}
-                                  label={`${student.name}'s board`}
-                                />
-                              </div>
-                            ) : (
-                              <div className="flex flex-col items-center justify-center p-4 text-center">
-                                <PenLine className="h-6 w-6 text-slate-300 mb-1" />
-                                <span className="text-[11px] text-slate-400 font-medium">Blank Canvas</span>
-                              </div>
-                            )}
+                            <StudentSlateImagePreview
+                              snapshotUrl={snapshotUrl}
+                              boardDoc={boardDoc}
+                              label={`${student.name}'s slate`}
+                              className="h-full w-full object-contain bg-white"
+                              containerClassName="h-full w-full pointer-events-none p-1"
+                              emptyMessage={{ title: 'Blank Canvas' }}
+                            />
 
                             {/* Hover overlay button */}
                             <div className="absolute inset-0 bg-slate-900/30 opacity-0 group-hover:opacity-100 transition flex items-center justify-center">
@@ -4273,29 +4808,17 @@ export default function AssignmentsClient({
                             onClick={() => handleSelectCollabStudent(student)}
                             className="group relative max-w-5xl mx-auto w-full aspect-16/10 rounded-[13px] border border-slate-200 bg-white p-3 shadow-sm hover:shadow-md hover:border-slate-300 transition cursor-pointer flex items-center justify-center overflow-hidden"
                           >
-                            {snapshotUrl ? (
-                              <img
-                                src={snapshotUrl}
-                                alt={`${student.name}'s slate`}
-                                className="h-full w-full object-contain bg-white rounded-lg"
-                              />
-                            ) : boardDoc && strokeCount > 0 ? (
-                              <div className="h-full w-full pointer-events-none p-2">
-                                <MiniBoard
-                                  template={boardDoc.template || 'blank'}
-                                  templatePrompts={boardDoc.templatePrompts}
-                                  backgroundUrl={boardDoc.backgroundUrl}
-                                  layers={[boardDoc.objects || []]}
-                                  label={`${student.name}'s board`}
-                                />
-                              </div>
-                            ) : (
-                              <div className="flex flex-col items-center justify-center p-8 text-center">
-                                <PenLine className="h-12 w-12 text-slate-300 mb-2" />
-                                <p className="text-sm font-semibold text-slate-600">Student canvas is currently blank</p>
-                                <p className="text-xs text-slate-400 mt-1">Strokes will automatically stream here as the student draws.</p>
-                              </div>
-                            )}
+                            <StudentSlateImagePreview
+                              snapshotUrl={snapshotUrl}
+                              boardDoc={boardDoc}
+                              label={`${student.name}'s slate`}
+                              className="h-full w-full object-contain bg-white rounded-lg"
+                              containerClassName="h-full w-full pointer-events-none p-2"
+                              emptyMessage={{
+                                title: 'Student canvas is currently blank',
+                                subtitle: 'Strokes will automatically stream here as the student draws.',
+                              }}
+                            />
 
                             {/* Hover overlay */}
                             <div className="absolute inset-0 bg-slate-900/20 opacity-0 group-hover:opacity-100 transition flex items-center justify-center pointer-events-none">
@@ -4423,29 +4946,17 @@ export default function AssignmentsClient({
                         {/* Enlarged Slate Preview */}
                         <div className="flex-1 bg-slate-100/70 p-4 flex flex-col items-center justify-center overflow-auto">
                           <div className="relative w-full max-w-2xl aspect-4/3 rounded-[11px] border border-slate-200 bg-white p-2 shadow-xs overflow-hidden flex items-center justify-center">
-                            {inspectSnapshotUrl ? (
-                              <img
-                                src={inspectSnapshotUrl}
-                                alt={`${collabInspectStudent.name}'s slate`}
-                                className="h-full w-full object-contain"
-                              />
-                            ) : inspectBoardDoc && inspectStrokes > 0 ? (
-                              <div className="h-full w-full">
-                                <MiniBoard
-                                  template={inspectBoardDoc.template || 'blank'}
-                                  templatePrompts={inspectBoardDoc.templatePrompts}
-                                  backgroundUrl={inspectBoardDoc.backgroundUrl}
-                                  layers={[inspectBoardDoc.objects || []]}
-                                  label={`${collabInspectStudent.name}'s board`}
-                                />
-                              </div>
-                            ) : (
-                              <div className="flex flex-col items-center justify-center text-center p-8">
-                                <PenLine className="h-12 w-12 text-slate-300 mb-2" />
-                                <p className="text-sm font-semibold text-slate-600">Student canvas is currently blank</p>
-                                <p className="text-xs text-slate-400 mt-1">Strokes will automatically stream here as the student draws.</p>
-                              </div>
-                            )}
+                            <StudentSlateImagePreview
+                              snapshotUrl={inspectSnapshotUrl}
+                              boardDoc={inspectBoardDoc}
+                              label={`${collabInspectStudent.name}'s slate`}
+                              className="h-full w-full object-contain"
+                              containerClassName="h-full w-full"
+                              emptyMessage={{
+                                title: 'Student canvas is currently blank',
+                                subtitle: 'Strokes will automatically stream here as the student draws.',
+                              }}
+                            />
                           </div>
                         </div>
 

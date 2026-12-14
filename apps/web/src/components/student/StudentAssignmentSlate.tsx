@@ -202,21 +202,28 @@ export default function StudentAssignmentSlate({
     if (submitting) return
     setSubmitting(true)
     try {
-      const pngDataUrl = exportBoardPng('blank', [objects], undefined, currentBackgroundUrl)
+      let pngDataUrl = ''
+      try {
+        pngDataUrl = exportBoardPng('blank', [objects], undefined, currentBackgroundUrl)
+      } catch (err) {
+        console.warn('Canvas export to PNG failed (likely cross-origin tainted canvas):', err)
+      }
       const currentDoc = buildDoc(objects, currentBackgroundUrl)
+      const attachments = []
+      if (pngDataUrl && pngDataUrl.startsWith('data:image/')) {
+        attachments.push({
+          file_name: 'annotated_worksheet.png',
+          url: pngDataUrl,
+          mime_type: 'image/png',
+        })
+      }
       const res = await fetch(`/api/assignments/${assignment.id}/submit`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           submission_type: 'whiteboard_drawing',
           content: '',
-          attachments: [
-            {
-              file_name: 'annotated_worksheet.png',
-              url: pngDataUrl,
-              mime_type: 'image/png',
-            },
-          ],
+          attachments,
           boardDoc: currentDoc,
         }),
       })

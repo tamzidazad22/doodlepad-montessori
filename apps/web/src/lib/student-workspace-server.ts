@@ -25,7 +25,7 @@ export async function loadStudentWorkspace(
   if (sessionsRes.error) throw sessionsRes.error
   const sessions = (sessionsRes.data || []) as LearningSession[]
   const sessionIds = sessions.map((s) => s.id)
-  const [records, work, timeZone] = await Promise.all([
+  const [records, work, timeZone, assignmentsRes] = await Promise.all([
     db
       .from('learning_records')
       .select('*')
@@ -39,12 +39,21 @@ export async function loadStudentWorkspace(
       .in('session_id', sessionIds)
       .eq('student_id', student.id),
     getSchoolTimeZone(db, student.school_id),
+    sessionIds.length
+      ? db
+          .from('assignments')
+          .select('id, title, session_id')
+          .eq('school_id', student.school_id)
+          .in('session_id', sessionIds)
+          .neq('status', 'draft')
+      : Promise.resolve({ data: [], error: null }),
   ])
   if (records.error || work.error) throw new Error('Learner records could not be loaded.')
   return {
     timeZone,
     sessions: sessions.map(safeStudentSession),
     records: ((records.data || []) as LearningRecord[]).map(studentRecord),
+    assignments: (assignmentsRes.data || []) as { id: string; title: string; session_id: string }[],
     work: ((work.data || []) as LearningWork[]).map((w) => {
       const fallback = getInMemoryRevision(w.session_id, w.student_id)
       return {

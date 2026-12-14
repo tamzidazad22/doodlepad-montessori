@@ -10,6 +10,7 @@ export type PortalSession = {
   status: 'planned' | 'completed' | 'cancelled'
   title: string
   class_name: string
+  assignments?: { id: string; title: string }[]
 }
 
 export type PortalAttendance = {

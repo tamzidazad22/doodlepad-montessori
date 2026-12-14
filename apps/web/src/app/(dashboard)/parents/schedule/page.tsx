@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { FileText } from 'lucide-react'
 import { PortalPage, EmptyNote, childColor } from '@/components/portal/PortalPage'
 import { ChildFilter } from '@/components/portal/ChildFilter'
 import { getParentBase, loadSessions } from '@/lib/parent-portal-server'
@@ -92,6 +93,16 @@ export default async function ParentSchedulePage({
                                   Join whiteboard
                                 </Link>
                               )}
+                              {session.assignments?.map((a) => (
+                                <Link
+                                  key={a.id}
+                                  href={`/parents/assignments?child=${child.id}#assignment-${a.id}`}
+                                  className="mt-1.5 inline-flex items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50/80 px-2.5 py-0.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 transition-colors"
+                                >
+                                  <FileText className="h-3 w-3" />
+                                  Assignment: {a.title}
+                                </Link>
+                              ))}
                             </div>
                           </li>
                         )

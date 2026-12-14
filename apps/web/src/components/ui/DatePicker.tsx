@@ -1,6 +1,7 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Calendar as CalendarIcon, ChevronLeft, ChevronRight } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
@@ -64,6 +65,8 @@ export function DatePicker({
 }: DatePickerProps) {
   const [open, setOpen] = useState(false)
   const containerRef = useRef<HTMLDivElement>(null)
+  const dropdownRef = useRef<HTMLDivElement>(null)
+  const [popoverStyle, setPopoverStyle] = useState<React.CSSProperties>({})
   const parsed = useMemo(() => parseDateValue(value), [value])
 
   const now = new Date()
@@ -85,12 +88,40 @@ export function DatePicker({
     }
   }, [parsed])
 
+  useLayoutEffect(() => {
+    if (!open || !containerRef.current) return
+    const updatePosition = () => {
+      const rect = containerRef.current!.getBoundingClientRect()
+      const popoverHeight = 330
+      const spaceBelow = window.innerHeight - rect.bottom
+      setPopoverStyle({
+        position: 'fixed' as const,
+        top: spaceBelow < popoverHeight ? Math.max(10, rect.top - popoverHeight - 8) : rect.bottom + 6,
+        left: align === 'right' ? Math.max(10, rect.right - 320) : Math.max(10, rect.left),
+        width: 320,
+        zIndex: 9999,
+      })
+    }
+    updatePosition()
+    window.addEventListener('scroll', updatePosition, true)
+    window.addEventListener('resize', updatePosition)
+    return () => {
+      window.removeEventListener('scroll', updatePosition, true)
+      window.removeEventListener('resize', updatePosition)
+    }
+  }, [open, align])
+
   useEffect(() => {
     if (!open) return
     const handleClick = (e: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-        setOpen(false)
+      const target = e.target as Node
+      if (
+        containerRef.current?.contains(target) ||
+        dropdownRef.current?.contains(target)
+      ) {
+        return
       }
+      setOpen(false)
     }
     const handleKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setOpen(false)
@@ -188,12 +219,12 @@ export function DatePicker({
         <span className="text-xs text-slate-400 select-none ml-1">▼</span>
       </button>
 
-      {open && (
-        <div className={cn(
-          'absolute z-50 w-[320px] rounded-xl border border-[var(--line)] bg-white shadow-xl shadow-slate-200/80 animate-in fade-in-0 zoom-in-95',
-          side === 'top' ? 'bottom-full mb-1.5' : 'top-full mt-1.5',
-          align === 'right' ? 'right-0' : 'left-0'
-        )}>
+      {open && typeof document !== 'undefined' && createPortal(
+        <div
+          ref={dropdownRef}
+          style={popoverStyle}
+          className="fixed w-[320px] rounded-xl border border-[var(--line)] bg-white shadow-xl shadow-slate-200/80 animate-in fade-in-0 zoom-in-95"
+        >
           {/* Calendar header */}
           <div className="flex items-center justify-between border-b border-[var(--line)] px-3.5 py-2.5">
             <button
@@ -277,7 +308,8 @@ export function DatePicker({
               Next Monday
             </button>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   )

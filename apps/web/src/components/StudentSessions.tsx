@@ -1,7 +1,7 @@
 'use client'
 import { useState, useEffect } from 'react'
 import Link from 'next/link'
-import { CheckCircle2, RotateCcw } from 'lucide-react'
+import { CheckCircle2, FileText, RotateCcw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { ResourceEditor, ResourceLinks } from '@/components/LearningResources'
 import StudentCanvas from '@/components/student/StudentCanvas'
@@ -39,7 +39,7 @@ type RecordView = {
   goal_refs: string[]
   student_feedback: string
 }
-export type StudentSessionsData = { sessions: Session[]; records: RecordView[]; work: LearningWork[] }
+export type StudentSessionsData = { sessions: Session[]; records: RecordView[]; work: LearningWork[]; assignments?: { id: string; title: string; session_id: string }[] }
 type Data = StudentSessionsData
 
 export default function StudentSessions({
@@ -276,6 +276,17 @@ export default function StudentSessions({
                     </a>
                   )}
                 </div>
+
+                {data.assignments?.filter((a) => a.session_id === s.id).map((a) => (
+                  <Link
+                    key={a.id}
+                    href={`/assignments#assignment-${a.id}`}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50/80 px-2.5 py-0.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 transition-colors shadow-2xs"
+                  >
+                    <FileText className="h-3 w-3" />
+                    Assignment: {a.title}
+                  </Link>
+                ))}
 
                 {s.activity.instructions && (
                   <p className="whitespace-pre-wrap text-sm text-slate-700">{s.activity.instructions}</p>

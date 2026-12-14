@@ -806,14 +806,16 @@ function Studio({
         }
         if (!isTeacher && mine?.pushed_at && mine.pushed_at !== lastAdoptedPushedAt.current) {
           lastAdoptedPushedAt.current = mine.pushed_at
-          if (hist.present.length === 0 && !dirty.current) {
-            setHist(createHistory(mine.objects))
+          const isOverwrite = (mine as any)?.push_mode === 'overwrite'
+          if (isOverwrite || (hist.present.length === 0 && !dirty.current)) {
+            setHist(createHistory(mine.objects || []))
             setTemplate(mine.template)
             if (mine.templatePrompts && mine.templatePrompts.length > 0) setTemplatePrompts(mine.templatePrompts)
             if (mine.backgroundUrl) {
               setBackgroundUrl(mine.backgroundUrl)
               backgroundUrlRef.current = mine.backgroundUrl
             }
+            if (isOverwrite) dirty.current = false
           } else {
             if (mine.template) setTemplate(mine.template)
             if (mine.templatePrompts && mine.templatePrompts.length > 0) setTemplatePrompts(mine.templatePrompts)

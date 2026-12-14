@@ -124,6 +124,7 @@ export async function POST(req: NextRequest) {
         objects: mergedObjects,
         pushed_at: now,
         pushed_by: access.user.id,
+        push_mode: mode,
       })
 
       return {

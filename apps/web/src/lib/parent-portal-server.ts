@@ -193,11 +193,27 @@ export async function loadSessions(
     .order('starts_at')
     .limit(300)
   if (error) return []
+  const sessionIds = (data || []).map((s) => s.id as string)
   const classIds = [...new Set((data || []).map((s) => s.class_id as string))]
-  const { data: classes } = classIds.length
-    ? await base.admin.from('school_classes').select('id,name').in('id', classIds)
-    : { data: [] }
+  const [{ data: classes }, assignmentsRes] = await Promise.all([
+    classIds.length
+      ? base.admin.from('school_classes').select('id,name').in('id', classIds)
+      : Promise.resolve({ data: [] as { id: unknown; name: unknown }[] }),
+    sessionIds.length
+      ? base.admin
+          .from('assignments')
+          .select('id, title, session_id')
+          .in('session_id', sessionIds)
+          .neq('status', 'draft')
+      : Promise.resolve({ data: [] as { id: unknown; title: unknown; session_id: unknown }[] }),
+  ])
   const className = new Map((classes || []).map((c) => [c.id as string, c.name as string]))
+  const assignmentsBySession = new Map<string, { id: string; title: string }[]>()
+  for (const a of assignmentsRes.data || []) {
+    const sid = a.session_id as string
+    if (!assignmentsBySession.has(sid)) assignmentsBySession.set(sid, [])
+    assignmentsBySession.get(sid)!.push({ id: a.id as string, title: a.title as string })
+  }
   return (data || []).map((s) => ({
     id: s.id as string,
     class_id: s.class_id as string,
@@ -208,6 +224,7 @@ export async function loadSessions(
     status: s.status as PortalSession['status'],
     title: ((s.activity_snapshot as { title?: string } | null)?.title as string) || 'Session',
     class_name: className.get(s.class_id as string) ?? '',
+    assignments: assignmentsBySession.get(s.id as string),
   }))
 }
 

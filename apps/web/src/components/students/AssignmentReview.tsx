@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useRef } from 'react'
+import React, { useMemo, useRef, useState } from 'react'
 import {
   AlertTriangle, Bookmark, CheckCircle2, ExternalLink, FileText, MessageSquare, Mic, Video, X, ZoomIn,
 } from 'lucide-react'
@@ -38,10 +38,18 @@ function safeLink(value: unknown): string | undefined {
 }
 
 function safeImage(value: unknown): string | undefined {
-  if (typeof value === 'string' && /^data:image\/(?:png|jpe?g|gif|webp);base64,[a-z0-9+/]+={0,2}$/i.test(value)) {
-    return value
+  if (typeof value !== 'string') return
+  const str = value.trim()
+  if (str.startsWith('data:image/')) {
+    const commaIndex = str.indexOf(',')
+    if (commaIndex > 0) {
+      const header = str.slice(0, commaIndex)
+      if (/^data:image\/[a-zA-Z0-9.+-]+(;[a-zA-Z0-9.+=_-]+)*$/i.test(header)) {
+        return str
+      }
+    }
   }
-  return safeLink(value)
+  return safeLink(str)
 }
 
 function getPreviewFiles(attachments: unknown[] = []) {
@@ -76,8 +84,28 @@ function SubmissionLink({ url, label, project }: { url: string; label: string; p
   )
 }
 
-function ZoomableImage({ src, label }: { src: string; label: string }) {
+function ZoomableImage({
+  src,
+  label,
+  fallback,
+}: {
+  src: string
+  label: string
+  fallback?: React.ReactNode
+}) {
+  const [loadError, setLoadError] = useState(false)
   const dialog = useRef<HTMLDialogElement>(null)
+
+  if (loadError) {
+    if (fallback) return <>{fallback}</>
+    return (
+      <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-500">
+        <AlertTriangle className="h-4 w-4 text-slate-400" />
+        <span>Unable to display image preview.</span>
+      </div>
+    )
+  }
+
   return (
     <div className="space-y-2">
       <button
@@ -87,7 +115,13 @@ function ZoomableImage({ src, label }: { src: string; label: string }) {
         aria-label={`Enlarge ${label}`}
       >
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={src} alt={label} loading="lazy" className="max-h-80 w-full object-contain" />
+        <img
+          src={src}
+          alt={label}
+          loading="lazy"
+          onError={() => setLoadError(true)}
+          className="max-h-80 w-full object-contain"
+        />
         <span className="absolute right-2 bottom-2 inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 shadow-xs group-hover:bg-slate-50">
           <ZoomIn aria-hidden="true" className="h-3.5 w-3.5" /> Enlarge
         </span>
@@ -104,7 +138,13 @@ function ZoomableImage({ src, label }: { src: string; label: string }) {
           </button>
         </div>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={src} alt={label} loading="lazy" className="max-h-[80dvh] max-w-full object-contain" />
+        <img
+          src={src}
+          alt={label}
+          loading="lazy"
+          onError={() => setLoadError(true)}
+          className="max-h-[80dvh] max-w-full object-contain"
+        />
       </dialog>
     </div>
   )
@@ -132,34 +172,68 @@ export function GradedAssignmentWork({
   points?: number | null
   assignmentTitle?: string
 }) {
-  const feedback = getAssignmentFeedback(submission)
-  const feedbackAudio = safeLink(submission.feedback_audio_url)
-  const feedbackVideo = safeLink(submission.feedback_video_url)
-  const mastery = MASTERY_LEVELS.find((level) => level.score === submission.mastery_rating)
-  const submittedDate = submission.submitted_at ? new Date(submission.submitted_at) : null
+  const attempts = useMemo(() => {
+    const atts = submission.quiz_answers?._attempts
+    return Array.isArray(atts) ? (atts as Array<Record<string, unknown>>) : []
+  }, [submission.quiz_answers?._attempts])
+
+  const [selectedAttemptIdx, setSelectedAttemptIdx] = useState<number | null>(null)
+
+  const currentAttempt = selectedAttemptIdx !== null && attempts[selectedAttemptIdx] ? attempts[selectedAttemptIdx] : null
+
+  const effectiveSubmission: ReviewedSubmission = useMemo(() => {
+    if (!currentAttempt) return submission
+    return {
+      ...submission,
+      submitted_at: (currentAttempt.submitted_at as string | null) || submission.submitted_at,
+      response: (currentAttempt.response as string | undefined) ?? submission.response,
+      attachments: (currentAttempt.attachments as unknown[] | undefined) ?? submission.attachments,
+      submission_type: (currentAttempt.submission_type as string | undefined) || submission.submission_type,
+      status: (currentAttempt.status as string | undefined) || submission.status,
+      score: (currentAttempt.score as number | null | undefined) ?? submission.score,
+      mastery_rating: (currentAttempt.mastery_rating as number | null | undefined) ?? submission.mastery_rating,
+      feedback: (currentAttempt.feedback as string | null | undefined) ?? submission.feedback,
+      quiz_answers: (currentAttempt.quiz_answers as Record<string, unknown> | undefined) ?? submission.quiz_answers,
+    }
+  }, [submission, currentAttempt])
+
+  const feedback = getAssignmentFeedback(effectiveSubmission)
+  const feedbackAudio = safeLink(effectiveSubmission.feedback_audio_url)
+  const feedbackVideo = safeLink(effectiveSubmission.feedback_video_url)
+  const mastery = MASTERY_LEVELS.find((level) => level.score === effectiveSubmission.mastery_rating)
+  const submittedDate = effectiveSubmission.submitted_at ? new Date(effectiveSubmission.submitted_at) : null
   const validDate = submittedDate && !Number.isNaN(submittedDate.getTime())
 
-  const answers = submission.quiz_answers
-  const response = submission.response?.trim()
+  const answers = effectiveSubmission.quiz_answers
+  const response = effectiveSubmission.response?.trim()
   const responseLink = safeLink(response)
-  const voiceMemo = submission.submission_type === 'voice_memo' ? responseLink : undefined
+  const voiceMemo = effectiveSubmission.submission_type === 'voice_memo' ? responseLink : undefined
   const projectLinks = [...new Set([
     safeLink(answers?._work_link),
-    safeLink(submission.student_work_link),
-    submission.submission_type === 'project_link' ? responseLink : undefined,
+    safeLink(effectiveSubmission.student_work_link),
+    effectiveSubmission.submission_type === 'project_link' ? responseLink : undefined,
   ].filter((url): url is string => Boolean(url)))]
   const snapshot = safeImage(answers?._snapshot_url)
-  const files = getPreviewFiles(submission.attachments)
+  const files = getPreviewFiles(effectiveSubmission.attachments)
   const drawing = files.find((file) => file.image)
-  const isDrawing = submission.submission_type === 'whiteboard_drawing' || submission.submission_type === 'real_time_collab'
-  const board = !snapshot && !drawing && (answers?._board_doc || isDrawing)
-    ? deserializeBoard(answers?._board_doc || response)
-    : null
+  const isDrawing = effectiveSubmission.submission_type === 'whiteboard_drawing' || effectiveSubmission.submission_type === 'real_time_collab'
+  const boardSource = answers?._board_doc || (isDrawing && response?.startsWith('{') ? response : null)
+  const board = boardSource ? deserializeBoard(boardSource) : null
   const boardObjects = board?.objects.filter((object) => object.type !== 'image' || safeImage(object.url)) ?? []
-  const hasBoard = board && boardObjects.length > 0
+  const hasBoard = Boolean(board && (boardObjects.length > 0 || board.backgroundUrl))
   const writtenResponse = !voiceMemo && !projectLinks.includes(response ?? '') && !(isDrawing && response?.startsWith('{'))
     ? response
     : undefined
+
+  const miniBoardPreview = hasBoard && board ? (
+    <MiniBoard
+      template={board.template || 'blank'}
+      templatePrompts={board.templatePrompts}
+      backgroundUrl={safeImage(board.backgroundUrl) || board.backgroundUrl}
+      layers={[boardObjects]}
+      label="Student annotated worksheet"
+    />
+  ) : null
 
   return (
     <article className="overflow-hidden rounded-[13px] border border-slate-200 bg-white shadow-xs">
@@ -171,21 +245,66 @@ export function GradedAssignmentWork({
           <p className="text-xs font-semibold uppercase tracking-wider text-emerald-800/80">{assignmentTitle}</p>
         )}
         <h3 className="text-lg font-bold text-slate-900">Graded Work &amp; Teacher Feedback</h3>
-        {(submission.mastery_rating != null || submission.score != null) && (
+        {(effectiveSubmission.mastery_rating != null || effectiveSubmission.score != null) && (
           <div className="flex flex-wrap gap-2 text-xs font-semibold text-slate-800">
-            {submission.mastery_rating != null && (
+            {effectiveSubmission.mastery_rating != null && (
               <span className="rounded-lg border border-emerald-200 bg-white px-2.5 py-1.5">
-                Mastery: Level {submission.mastery_rating}/4{mastery && ` · ${mastery.label}`}
+                Mastery: Level {effectiveSubmission.mastery_rating}/4{mastery && ` · ${mastery.label}`}
               </span>
             )}
-            {submission.score != null && (
+            {effectiveSubmission.score != null && (
               <span className="rounded-lg border border-emerald-200 bg-white px-2.5 py-1.5 tabular-nums">
-                {submission.score} / {points || 100} pts
+                {effectiveSubmission.score} / {points || 100} pts
               </span>
             )}
           </div>
         )}
       </header>
+
+      {attempts.length > 1 && (
+        <div className="flex flex-wrap items-center gap-2 border-b border-emerald-100 bg-emerald-50/40 px-4 py-2.5 sm:px-5">
+          <span className="text-xs font-semibold text-slate-600">Attempts ({attempts.length}):</span>
+          <div className="flex flex-wrap gap-1.5">
+            {attempts.map((att, idx) => {
+              const isSelected = selectedAttemptIdx === idx || (selectedAttemptIdx === null && idx === attempts.length - 1)
+              const isLatest = idx === attempts.length - 1
+              const timeStr = att.submitted_at
+                ? new Date(att.submitted_at as string).toLocaleDateString(undefined, {
+                    month: 'short',
+                    day: 'numeric',
+                    hour: 'numeric',
+                    minute: '2-digit',
+                  })
+                : `Attempt ${(att.attempt_number as number) || idx + 1}`
+
+              return (
+                <button
+                  key={idx}
+                  type="button"
+                  onClick={() => setSelectedAttemptIdx(idx)}
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
+                    isSelected
+                      ? 'bg-emerald-700 text-white shadow-2xs'
+                      : 'bg-white text-slate-700 hover:bg-slate-100 border border-slate-200'
+                  }`}
+                >
+                  <span>Attempt {(att.attempt_number as number) || idx + 1}</span>
+                  <span className={isSelected ? 'text-emerald-200' : 'text-slate-400'}>• {timeStr}</span>
+                  {isLatest && (
+                    <span
+                      className={`rounded-sm px-1 py-0.5 text-[9px] font-bold uppercase tracking-wider ${
+                        isSelected ? 'bg-emerald-800 text-emerald-100' : 'bg-slate-100 text-slate-600'
+                      }`}
+                    >
+                      Latest
+                    </span>
+                  )}
+                </button>
+              )
+            })}
+          </div>
+        </div>
+      )}
 
       <div className="divide-y divide-slate-100">
         <section className="space-y-3 p-4 sm:p-5">
@@ -232,10 +351,11 @@ export function GradedAssignmentWork({
               {writtenResponse}
             </p>
           )}
-          {snapshot && <ZoomableImage src={snapshot} label="Submitted drawing" />}
-          {hasBoard && (
-            <MiniBoard template={board.template} templatePrompts={board.templatePrompts} backgroundUrl={safeImage(board.backgroundUrl)} layers={[boardObjects]} label="Submitted drawing" />
-          )}
+          {snapshot ? (
+            <ZoomableImage src={snapshot} label="Submitted drawing" fallback={miniBoardPreview} />
+          ) : hasBoard ? (
+            miniBoardPreview
+          ) : null}
           {projectLinks.map((url) => <SubmissionLink key={url} url={url} label="Open submitted project or document" project />)}
           {voiceMemo && !files.some((file) => file.audio && file.url === voiceMemo) && (
             <audio controls preload="metadata" aria-label="Your submitted voice memo" src={voiceMemo} className="w-full" />
@@ -244,7 +364,7 @@ export function GradedAssignmentWork({
             if (file.url === snapshot || projectLinks.includes(file.url)) return null
             return (
               <div key={`${file.url}-${index}`} className="space-y-2">
-                {file.image && <ZoomableImage src={file.url} label={file.name} />}
+                {file.image && <ZoomableImage src={file.url} label={file.name} fallback={miniBoardPreview} />}
                 {file.audio && <audio controls preload="metadata" aria-label={file.name} src={file.url} className="w-full" />}
                 {!file.url.startsWith('data:') && <SubmissionLink url={file.url} label={file.name} />}
               </div>

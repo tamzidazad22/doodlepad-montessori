@@ -183,6 +183,19 @@ export function groupGalleryCardsByCity(
   return groups
 }
 
+export type SubmissionAttempt = {
+  attempt_number: number
+  submitted_at: string
+  response: string
+  attachments: unknown[]
+  quiz_answers?: Record<string, unknown>
+  submission_type: string
+  status?: string
+  score?: number | null
+  mastery_rating?: number | null
+  feedback?: string | null
+}
+
 export type SubmissionRow = {
   id: string
   assignment_id: string
@@ -386,13 +399,105 @@ export async function createSubmission(
   db: SupabaseClient,
   payload: CreateSubmissionPayload,
 ): Promise<SubmissionRow> {
-  const { data, error } = await db
+  const { data: existing } = await db
     .from('assignment_submissions')
-    .upsert(payload, { onConflict: 'assignment_id,student_id' })
-    .select()
-    .single()
-  if (error) throw new Error('Submission could not be saved.')
-  return data as SubmissionRow
+    .select('*')
+    .eq('assignment_id', payload.assignment_id)
+    .eq('student_id', payload.student_id)
+    .maybeSingle()
+
+  const nowIso = new Date().toISOString()
+  let previousAttempts: SubmissionAttempt[] = []
+
+  if (existing) {
+    const existingAnswers = (existing.quiz_answers && typeof existing.quiz_answers === 'object')
+      ? (existing.quiz_answers as Record<string, unknown>)
+      : null
+
+    if (existingAnswers && Array.isArray(existingAnswers._attempts) && existingAnswers._attempts.length > 0) {
+      previousAttempts = [...(existingAnswers._attempts as SubmissionAttempt[])]
+    } else {
+      const cleanExistingQuizAnswers = existingAnswers ? { ...existingAnswers } : {}
+      delete cleanExistingQuizAnswers._attempts
+
+      previousAttempts = [
+        {
+          attempt_number: 1,
+          submitted_at: existing.submitted_at || nowIso,
+          response: existing.response || '',
+          attachments: Array.isArray(existing.attachments) ? existing.attachments : [],
+          quiz_answers: cleanExistingQuizAnswers,
+          submission_type: existing.submission_type || 'text',
+          status: existing.status,
+          score: existing.score,
+          mastery_rating: existing.mastery_rating,
+          feedback: existing.feedback,
+        },
+      ]
+    }
+
+    const nextAttemptNumber = previousAttempts.length + 1
+    const cleanPayloadQuizAnswers = payload.quiz_answers ? { ...payload.quiz_answers } : {}
+    delete cleanPayloadQuizAnswers._attempts
+
+    const currentAttempt: SubmissionAttempt = {
+      attempt_number: nextAttemptNumber,
+      submitted_at: nowIso,
+      response: payload.response || '',
+      attachments: Array.isArray(payload.attachments) ? payload.attachments : [],
+      quiz_answers: cleanPayloadQuizAnswers,
+      submission_type: payload.submission_type || 'text',
+    }
+    const allAttempts = [...previousAttempts, currentAttempt]
+
+    const updatedPayload = {
+      ...payload,
+      submitted_at: nowIso,
+      status: 'submitted',
+      quiz_answers: {
+        ...(payload.quiz_answers || {}),
+        _attempts: allAttempts,
+      },
+    }
+
+    const { data, error } = await db
+      .from('assignment_submissions')
+      .upsert(updatedPayload, { onConflict: 'assignment_id,student_id' })
+      .select()
+      .single()
+    if (error) throw new Error(error.message || 'Submission could not be saved.')
+    return data as SubmissionRow
+  } else {
+    const cleanPayloadQuizAnswers = payload.quiz_answers ? { ...payload.quiz_answers } : {}
+    delete cleanPayloadQuizAnswers._attempts
+
+    const firstAttempt: SubmissionAttempt = {
+      attempt_number: 1,
+      submitted_at: nowIso,
+      response: payload.response || '',
+      attachments: Array.isArray(payload.attachments) ? payload.attachments : [],
+      quiz_answers: cleanPayloadQuizAnswers,
+      submission_type: payload.submission_type || 'text',
+    }
+
+    const updatedPayload = {
+      ...payload,
+      submitted_at: nowIso,
+      status: 'submitted',
+      quiz_answers: {
+        ...(payload.quiz_answers || {}),
+        _attempts: [firstAttempt],
+      },
+    }
+
+    const { data, error } = await db
+      .from('assignment_submissions')
+      .upsert(updatedPayload, { onConflict: 'assignment_id,student_id' })
+      .select()
+      .single()
+    if (error) throw new Error(error.message || 'Submission could not be saved.')
+    return data as SubmissionRow
+  }
 }
 
 export async function gradeSubmission(
