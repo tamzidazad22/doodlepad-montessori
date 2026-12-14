@@ -4,6 +4,7 @@ import { useEffect, useState, useMemo } from 'react'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import Link from 'next/link'
 import { Button } from '@/components/ui/button'
+import { useConfirm } from '@/components/ui/ConfirmProvider'
 import { Input } from '@/components/ui/input'
 import {
   Users,
@@ -86,6 +87,7 @@ export default function ClassesClient({
   isOperator?: boolean
   currentStaffId?: string | null
 }) {
+  const confirm = useConfirm()
   const vocabulary = getArchetypeVocabulary(schoolModel)
   const groupName = vocabulary.classGroupSingular.toLowerCase()
   const groupNames = vocabulary.classGroupPlural.toLowerCase()
@@ -125,13 +127,13 @@ export default function ClassesClient({
       e.preventDefault()
       e.returnValue = ''
     }
-    const guard = (e: MouseEvent) => {
-      if (
-        (e.target as Element).closest('a[href]') &&
-        !window.confirm('Discard unsaved class changes?')
-      ) {
-        e.preventDefault()
-        e.stopPropagation()
+    const guard = async (e: MouseEvent) => {
+      const link = (e.target as Element).closest('a[href]') as HTMLAnchorElement | null
+      if (!link) return
+      e.preventDefault()
+      e.stopPropagation()
+      if (await confirm({ title: 'Discard unsaved class changes?', description: 'Your changes have not been saved and will be lost.', variant: 'warning', confirmLabel: 'Discard' })) {
+        window.location.href = link.href
       }
     }
     window.addEventListener('beforeunload', warn)
@@ -140,7 +142,7 @@ export default function ClassesClient({
       window.removeEventListener('beforeunload', warn)
       document.removeEventListener('click', guard, true)
     }
-  }, [dirty])
+  }, [dirty, confirm])
 
   // Extract all existing unique grades
   const availableGrades = useMemo(() => {
@@ -156,8 +158,9 @@ export default function ClassesClient({
     setNotice('')
   }
 
-  const close = () => {
-    if (saving || (dirty && !window.confirm('Discard unsaved class changes?'))) return
+  const close = async () => {
+    if (saving) return
+    if (dirty && !(await confirm({ title: 'Discard unsaved class changes?', description: 'Your changes have not been saved and will be lost.', variant: 'warning', confirmLabel: 'Discard' }))) return
     setEditor(null)
     setDirty(false)
     setError('')

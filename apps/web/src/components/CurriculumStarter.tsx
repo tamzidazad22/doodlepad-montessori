@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { MoreHorizontal, UserPlus } from 'lucide-react'
 import { DisclosureChevron } from '@/components/ui/disclosure-chevron'
 import { Button } from '@/components/ui/button'
+import { useConfirm } from '@/components/ui/ConfirmProvider'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
@@ -54,6 +55,7 @@ export default function CurriculumStarter({
   compact?: boolean
   montessoriStudents?: { id: string; first_name: string; last_name: string }[]
 }) {
+  const confirm = useConfirm()
   const [mode, setMode] = useState<'library' | 'custom' | null>(null),
     [step, setStep] = useState<'subjects' | 'topics'>('subjects'),
     [expandedPlans, setExpandedPlans] = useState<Record<string, boolean>>({})
@@ -299,12 +301,15 @@ export default function CurriculumStarter({
       setDraft(null)
     }
   }
-  function changeLevel(next: () => void) {
+  async function changeLevel(next: () => void) {
     if (
       chosen.length &&
-      !window.confirm(
-        'Change the library level and clear this unsaved selection? Your saved plans will stay available.',
-      )
+      !(await confirm({
+        title: 'Change library level?',
+        description: 'This will clear your unsaved selection. Your saved plans will stay available.',
+        variant: 'warning',
+        confirmLabel: 'Change level',
+      }))
     )
       return
     setLoading(true)
@@ -322,13 +327,13 @@ export default function CurriculumStarter({
       event.preventDefault()
       event.returnValue = ''
     }
-    const guard = (event: MouseEvent) => {
-      if (
-        (event.target as Element).closest('a[href]') &&
-        !window.confirm('Leave and discard this unsaved curriculum selection?')
-      ) {
-        event.preventDefault()
-        event.stopPropagation()
+    const guard = async (event: MouseEvent) => {
+      const link = (event.target as Element).closest('a[href]') as HTMLAnchorElement | null
+      if (!link) return
+      event.preventDefault()
+      event.stopPropagation()
+      if (await confirm({ title: 'Discard unsaved curriculum selection?', description: 'Your unsaved selection will be lost.', variant: 'warning', confirmLabel: 'Discard' })) {
+        window.location.href = link.href
       }
     }
     window.addEventListener('beforeunload', warn)
@@ -337,7 +342,7 @@ export default function CurriculumStarter({
       window.removeEventListener('beforeunload', warn)
       document.removeEventListener('click', guard, true)
     }
-  }, [hasUnsaved])
+  }, [hasUnsaved, confirm])
   function toggleSubject(s: CatalogSubject, checked: boolean) {
     setSelected((current) => {
       const next = { ...current }
@@ -678,8 +683,8 @@ export default function CurriculumStarter({
                                       </DropdownMenu.Item>
                                     )}
                                     <DropdownMenu.Item
-                                      onSelect={() => {
-                                        if (window.confirm(`Remove ${subjectName} from ${currentClass.name}? The curriculum stays in your school library.`))
+                                      onSelect={async () => {
+                                        if (await confirm({ title: `Remove ${subjectName}?`, description: `Remove from ${currentClass.name}? The curriculum stays in your school library.`, variant: 'danger', confirmLabel: 'Remove' }))
                                           removeAssignment(assignment.plan_id)
                                       }}
                                       className="cursor-pointer rounded-md px-3 py-2 text-sm text-red-700 outline-none data-[highlighted]:bg-red-50"
@@ -872,8 +877,8 @@ export default function CurriculumStarter({
             <Button
               variant="ghost"
               disabled={busy}
-              onClick={() => {
-                if ((draft || chosen.length) && !window.confirm('Close this unsaved selection?'))
+              onClick={async () => {
+                if ((draft || chosen.length) && !(await confirm({ title: 'Close this unsaved selection?', description: 'Your unsaved selection will be lost.', variant: 'warning', confirmLabel: 'Close' })))
                   return
                 setMode(null)
                 setError('')
@@ -1426,15 +1431,15 @@ export default function CurriculumStarter({
                 <div className="flex justify-between gap-3">
                   <Button
                     variant="ghost"
-                    onClick={() => {
+                    onClick={async () => {
                       if (mode === 'custom') {
-                        if (window.confirm('Discard this custom draft?')) {
+                        if (await confirm({ title: 'Discard this custom draft?', description: 'Your custom curriculum draft will be lost.', variant: 'warning', confirmLabel: 'Discard' })) {
                           setDraft(null)
                           setMode(null)
                           setError('')
                         }
                       } else {
-                        if (window.confirm('Discard this custom draft and return to the library?'))
+                        if (await confirm({ title: 'Discard this draft?', description: 'Your custom draft will be discarded and you will return to the library.', variant: 'warning', confirmLabel: 'Discard' }))
                           setDraft(null)
                       }
                     }}

@@ -15,6 +15,7 @@ import { GoogleIcon } from '@/components/icons/GoogleIcon'
 import MasteryRubricView from '@/components/mastery/MasteryRubricView'
 import { buildMasteryByStudent } from '@/lib/mastery-progress'
 import { Video, Info, Calendar, BookOpen, Presentation, LayoutGrid, ExternalLink, RotateCcw, Plus, Layers, Search, Check, X, Upload, Maximize2, Download, Paperclip, ChevronDown, ChevronRight, FileText } from 'lucide-react'
+import { useConfirm } from '@/components/ui/ConfirmProvider'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog'
 import { STARTER_ACTIVITY_PRESETS, extractActivityTags } from '@/lib/starter-activities'
 import { detectMeetingProvider, detectInteractiveResource } from '@/lib/virtual-classroom'
@@ -194,6 +195,7 @@ function when(s: LearningSession) {
   }).format(new Date(s.starts_at))
 }
 function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverride, scheduleView, weekOf, classSummaries }: WorkspaceProps) {
+  const confirm = useConfirm()
   const search = useSearchParams()
   const urlSession = search.get('session') || ''
   const urlScheduleActivity = search.get('scheduleActivity') || ''
@@ -672,8 +674,9 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
       setStartingStarterActivities(false)
     }
   }
-  function close() {
-    if (busy || (dirty && !window.confirm('Discard unsaved changes?'))) return
+  async function close() {
+    if (busy) return
+    if (dirty && !(await confirm({ title: 'Discard unsaved changes?', description: 'Your changes have not been saved and will be lost.', variant: 'warning', confirmLabel: 'Discard' }))) return
     setActivity(null)
     setSession(null)
     setRecord(null)
@@ -682,8 +685,8 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
     setDirty(false)
     setError('')
   }
-  function editActivity(a?: LearningActivity) {
-    if (dirty && !window.confirm('Discard unsaved changes?')) return
+  async function editActivity(a?: LearningActivity) {
+    if (dirty && !(await confirm({ title: 'Discard unsaved changes?', description: 'Your changes have not been saved and will be lost.', variant: 'warning', confirmLabel: 'Discard' }))) return
     const p = data?.plans[0]
     setActivity(
       a
@@ -726,8 +729,8 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
     )
     return matched.length > 0 ? matched : unarchived
   }
-  function editSession(s?: LearningSession, prefilledActivityId?: string, openPicker?: boolean) {
-    if (dirty && !window.confirm('Discard unsaved changes?')) return
+  async function editSession(s?: LearningSession, prefilledActivityId?: string, openPicker?: boolean) {
+    if (dirty && !(await confirm({ title: 'Discard unsaved changes?', description: 'Your changes have not been saved and will be lost.', variant: 'warning', confirmLabel: 'Discard' }))) return
     const c =
       data?.classes.find((c) => c.id === s?.class_id) || data?.classes.find((c) => !c.archived)
     const actId = prefilledActivityId ? prefilledActivityId : s ? (s.activity_id ?? null) : null
@@ -2485,9 +2488,9 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
       )}
       <Dialog
         open={Boolean(record && recordSession)}
-        onOpenChange={(open) => {
+        onOpenChange={async (open) => {
           if (!open) {
-            if (dirty && !window.confirm('Discard unsaved changes?')) return
+            if (dirty && !(await confirm({ title: 'Discard unsaved changes?', description: 'Your changes have not been saved and will be lost.', variant: 'warning', confirmLabel: 'Discard' }))) return
             setRecord(null)
             setDirty(false)
           }
@@ -2617,8 +2620,8 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
                   <Button
                     type="button"
                     variant="outline"
-                    onClick={() => {
-                      if (dirty && !window.confirm('Discard unsaved changes?')) return
+                    onClick={async () => {
+                      if (dirty && !(await confirm({ title: 'Discard unsaved changes?', description: 'Your changes have not been saved and will be lost.', variant: 'warning', confirmLabel: 'Discard' }))) return
                       setRecord(null)
                       setDirty(false)
                     }}
@@ -3688,8 +3691,8 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
                                                   role="menuitem"
                                                   className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-xs text-slate-700 hover:bg-slate-100 transition-colors text-left font-medium"
                                                   disabled={s.status === 'cancelled' || busy}
-                                                  onClick={() => {
-                                                    if (dirty && !window.confirm('Discard unsaved changes?')) return
+                                                  onClick={async () => {
+                                                    if (dirty && !(await confirm({ title: 'Discard unsaved changes?', description: 'Your changes have not been saved and will be lost.', variant: 'warning', confirmLabel: 'Discard' }))) return
                                                     setRecord(r || blankRecord(s.id, id))
                                                     setSession(null)
                                                     setActivity(null)
@@ -3752,8 +3755,8 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
                                           variant="outline"
                                           className="h-6 text-[11px] px-2 bg-white shrink-0"
                                           disabled={s.status === 'cancelled' || busy}
-                                          onClick={() => {
-                                            if (dirty && !window.confirm('Discard unsaved changes?')) return
+                                          onClick={async () => {
+                                            if (dirty && !(await confirm({ title: 'Discard unsaved changes?', description: 'Your changes have not been saved and will be lost.', variant: 'warning', confirmLabel: 'Discard' }))) return
                                             setRecord(r || blankRecord(s.id, id))
                                             setSession(null)
                                             setActivity(null)
@@ -4024,8 +4027,8 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
                 <div className="flex flex-wrap gap-2">
                   <Button
                     variant="outline"
-                    onClick={() => {
-                      if (dirty && !window.confirm('Discard unsaved changes?')) return
+                    onClick={async () => {
+                      if (dirty && !(await confirm({ title: 'Discard unsaved changes?', description: 'Your changes have not been saved and will be lost.', variant: 'warning', confirmLabel: 'Discard' }))) return
                       setRecord(r)
                       setSession(null)
                       setActivity(null)

@@ -52,6 +52,8 @@ import CameraSnapshot from '@/components/student/CameraSnapshot'
 import VideoCameraRecorder from '@/components/student/VideoCameraRecorder'
 import StudentAssignmentSlate from '@/components/student/StudentAssignmentSlate'
 import { MiniBoard } from '@/components/whiteboard/WhiteboardCanvas'
+import { useConfirm } from '@/components/ui/ConfirmProvider'
+import { useToast } from '@/components/ui/ToastProvider'
 import { hasActiveDraftSlate } from '@/lib/whiteboard'
 import { formatGalleryCard } from '@/types/assignments'
 import { AssignmentReview, AssignmentRevisionNotice } from '@/components/students/AssignmentReview'
@@ -232,6 +234,8 @@ export default function AssignmentsClient({
   initialSubmissions,
 }: AssignmentsClientProps) {
   const isStudent = role === 'student'
+  const confirmDialog = useConfirm()
+  const { toast } = useToast()
 
   const [assignments, setAssignments] = useState<AssignmentData[]>(initialAssignments)
   const [submissions, setSubmissions] = useState<SubmissionData[]>(initialSubmissions)
@@ -504,7 +508,7 @@ export default function AssignmentsClient({
       })
     } catch (err) {
       console.error('Error grading in collab grid:', err)
-      alert(err instanceof Error ? err.message : 'Error grading submission')
+      toast({ title: 'Error', description: err instanceof Error ? err.message : 'Error grading submission', type: 'error' })
     } finally {
       setCollabGradeSubmitting(false)
     }
@@ -662,7 +666,7 @@ export default function AssignmentsClient({
   }
 
   const handleArchiveAssignment = async (id: string) => {
-    if (!confirm('Archive this assignment?')) return
+    if (!(await confirmDialog({ title: 'Archive this assignment?', description: 'Students will no longer see this assignment.', variant: 'warning', confirmLabel: 'Archive' }))) return
     try {
       const res = await fetch(`/api/assignments/${id}`, { method: 'DELETE' })
       if (res.ok) {
@@ -807,7 +811,7 @@ export default function AssignmentsClient({
       }
     } catch (err) {
       console.error('Error grading:', err)
-      alert(err instanceof Error ? err.message : 'Error grading submission')
+      toast({ title: 'Error', description: err instanceof Error ? err.message : 'Error grading submission', type: 'error' })
     } finally {
       setGradeSubmitting(false)
     }

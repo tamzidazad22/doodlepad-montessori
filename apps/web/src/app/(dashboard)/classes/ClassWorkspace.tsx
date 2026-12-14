@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import Link from 'next/link'
 import { Button } from '@/components/ui/button'
+import { useConfirm } from '@/components/ui/ConfirmProvider'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import {
@@ -133,6 +134,7 @@ export default function ClassWorkspace({
   onClose,
   onDeleteClass,
 }: ClassWorkspaceProps) {
+  const confirm = useConfirm()
   const [activeTab, setActiveTab] = useState<TabKey>('people')
   const [peopleSearch, setPeopleSearch] = useState('')
   const [roleFilter, setRoleFilter] = useState<'all' | 'teachers' | 'students'>('all')
@@ -693,8 +695,8 @@ export default function ClassWorkspace({
                 <button
                   key={sib.id}
                   type="button"
-                  onClick={() => {
-                    if (dirty && !window.confirm('Discard unsaved class changes?')) return
+                  onClick={async () => {
+                    if (dirty && !(await confirm({ title: 'Discard unsaved class changes?', description: 'Your changes have not been saved and will be lost.', variant: 'warning', confirmLabel: 'Discard' }))) return
                     onSwitchClass?.(sib.id)
                   }}
                   className="rounded border border-[var(--line)] bg-white px-2 py-0.5 text-[11px] font-medium text-slate-600 hover:bg-slate-100 hover:text-[var(--navy)] transition-colors"
@@ -1983,8 +1985,8 @@ export default function ClassWorkspace({
                         <span className="font-semibold text-slate-800">{sibInfo.className}</span>
                         <button
                           type="button"
-                          onClick={() => {
-                            if (dirty && !window.confirm('Discard unsaved class changes?')) return
+                          onClick={async () => {
+                            if (dirty && !(await confirm({ title: 'Discard unsaved class changes?', description: 'Your changes have not been saved and will be lost.', variant: 'warning', confirmLabel: 'Discard' }))) return
                             onSwitchClass?.(sib.id)
                           }}
                           className="text-[11px] font-semibold text-emerald-700 hover:underline"

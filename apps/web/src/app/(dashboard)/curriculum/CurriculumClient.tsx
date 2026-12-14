@@ -17,6 +17,7 @@ import {
   Trash2,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { useConfirm } from '@/components/ui/ConfirmProvider'
 import { FolderTabs } from '@/components/ui/FolderTabs'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
@@ -74,14 +75,15 @@ export default function CurriculumClient({
   initialMontessoriPlan?: MontessoriChildPlan | null
   initialMontessoriRecords?: MontessoriLessonRecord[]
 }) {
+  const confirm = useConfirm()
   const router = useRouter()
   const searchParams = useSearchParams()
   const tabParam = searchParams.get('tab')
   const activeTab: 'units' | 'montessori' =
     hasMontessori && tabParam === 'montessori' ? 'montessori' : 'units'
 
-  const handleTabChange = (nextTab: 'units' | 'montessori') => {
-    if (dirty && !window.confirm('Leave this tab and discard your unsaved curriculum changes?')) {
+  const handleTabChange = async (nextTab: 'units' | 'montessori') => {
+    if (dirty && !(await confirm({ title: 'Discard unsaved curriculum changes?', description: 'Your changes have not been saved and will be lost.', variant: 'warning', confirmLabel: 'Discard' }))) {
       return
     }
     const params = new URLSearchParams(searchParams.toString())
@@ -114,11 +116,13 @@ export default function CurriculumClient({
       event.preventDefault()
       event.returnValue = ''
     }
-    const guard = (event: MouseEvent) => {
-      const link = (event.target as Element).closest('a[href]')
-      if (link && !window.confirm('Leave this page and discard your unsaved curriculum changes?')) {
-        event.preventDefault()
-        event.stopPropagation()
+    const guard = async (event: MouseEvent) => {
+      const link = (event.target as Element).closest('a[href]') as HTMLAnchorElement | null
+      if (!link) return
+      event.preventDefault()
+      event.stopPropagation()
+      if (await confirm({ title: 'Discard unsaved curriculum changes?', description: 'Your changes have not been saved and will be lost.', variant: 'warning', confirmLabel: 'Discard' })) {
+        window.location.href = link.href
       }
     }
     window.addEventListener('beforeunload', warn)
@@ -127,15 +131,15 @@ export default function CurriculumClient({
       window.removeEventListener('beforeunload', warn)
       document.removeEventListener('click', guard, true)
     }
-  }, [dirty])
+  }, [dirty, confirm])
 
   const update = (patch: Partial<CurriculumDraft>) => {
     setEditor((current) => (current ? { ...current, draft: { ...current.draft, ...patch } } : null))
     setDirty(true)
     setNotice('')
   }
-  const closeEditor = () => {
-    if (dirty && !window.confirm('Discard your unsaved curriculum changes?')) return
+  const closeEditor = async () => {
+    if (dirty && !(await confirm({ title: 'Discard unsaved curriculum changes?', description: 'Your changes have not been saved and will be lost.', variant: 'warning', confirmLabel: 'Discard' }))) return
     setEditor(null)
     setDirty(false)
     setError('')
@@ -551,22 +555,20 @@ export default function CurriculumClient({
                                   variant="ghost"
                                   size="icon"
                                   aria-label={`Remove unit ${index + 1}`}
-                                  onClick={() => {
+                                  onClick={async () => {
                                     if (
-                                      (!unit.title &&
-                                        !unit.goals.some(Boolean) &&
-                                        !unit.resources.length) ||
-                                      window.confirm(
-                                        'Remove this unit from the draft? This takes effect when you save.',
-                                      )
+                                      unit.title ||
+                                      unit.goals.some(Boolean) ||
+                                      unit.resources.length
                                     ) {
-                                      setOpenUnitIndex((open) => open === index ? null : open !== null && open > index ? open - 1 : open)
-                                      update({
-                                        units: editor.draft.units.filter(
-                                          (_, position) => position !== index,
-                                        ),
-                                      })
+                                      if (!(await confirm({ title: 'Remove this unit?', description: 'This takes effect when you save.', variant: 'danger', confirmLabel: 'Remove' }))) return
                                     }
+                                    setOpenUnitIndex((open) => open === index ? null : open !== null && open > index ? open - 1 : open)
+                                    update({
+                                      units: editor.draft.units.filter(
+                                        (_, position) => position !== index,
+                                      ),
+                                    })
                                   }}
                                 >
                                   <Trash2 className="h-4 w-4" />

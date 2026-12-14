@@ -8,6 +8,7 @@ import { getUserRole, isOperatorRole } from '@/lib/auth/roles'
 import { getPrimarySchoolContextForUser } from '@/lib/school-context'
 import { getRequestUser } from '@/lib/auth/request-user'
 import { ToastProvider } from '@/components/ui/ToastProvider'
+import { ConfirmProvider } from '@/components/ui/ConfirmProvider'
 import { GlobalCommandPalette } from '@/components/layout/GlobalCommandPalette'
 import { KeyboardShortcutsModal } from '@/components/layout/KeyboardShortcutsModal'
 import { getSupportImpersonation } from '@/lib/support-impersonation'
@@ -30,6 +31,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
 
   return (
     <ToastProvider>
+      <ConfirmProvider>
       <ClientErrorTelemetry />
       <SidebarProvider>
         <div className="flex h-full min-h-screen bg-[var(--bg)]">
@@ -55,6 +57,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
           <KeyboardShortcutsModal />
         </div>
       </SidebarProvider>
+      </ConfirmProvider>
     </ToastProvider>
   )
 }
