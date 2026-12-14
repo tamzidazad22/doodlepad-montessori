@@ -2209,17 +2209,11 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
                               updateSession({ resources: nextResources })
                             }}
                           />
-                          <p className="text-[11px] text-slate-500">
-                            {seriesMode && !session.id ? (
-                              <span>
-                                <strong className="font-semibold text-slate-700">Note:</strong> A link added here applies to all sessions in this series.
-                              </span>
-                            ) : (
-                              <>
-                                When added, students and educators see a 1-click &ldquo;Join Online Meeting&rdquo; button directly on their timetable and whiteboard.
-                              </>
-                            )}
-                          </p>
+                          {seriesMode && !session.id ? (
+                            <p className="text-[11px] text-slate-500">
+                              <strong className="font-semibold text-slate-700">Note:</strong> A link added here applies to all sessions in this series.
+                            </p>
+                          ) : null}
                         </div>
                       )
                     })()}
