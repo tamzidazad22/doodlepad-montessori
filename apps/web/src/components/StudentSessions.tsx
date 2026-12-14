@@ -1,8 +1,9 @@
 'use client'
 import { useState, useEffect } from 'react'
 import Link from 'next/link'
-import { CheckCircle2, FileText, RotateCcw } from 'lucide-react'
+import { CheckCircle2, FileText, RotateCcw, Video, ExternalLink, Palette, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog'
 import { ResourceEditor, ResourceLinks } from '@/components/LearningResources'
 import StudentCanvas from '@/components/student/StudentCanvas'
 import VoiceRecorder from '@/components/student/VoiceRecorder'
@@ -65,6 +66,10 @@ export default function StudentSessions({
   // Reassuring feedback constant: Work submitted · Sent to guide. Your guide will review your work.
   const SUBMISSION_CONFIRMATION = 'Work submitted · Sent to guide. Your guide will review your work.'
 
+  const [hubSession, setHubSession] = useState<Session | null>(null)
+  const [hubMeeting, setHubMeeting] = useState<{ active: boolean; meet_url: string | null; message?: string } | null>(null)
+  const [hubMeetingLoading, setHubMeetingLoading] = useState(false)
+
   useEffect(() => {
     const today = new Date().toDateString()
     const todaySessions = initial.sessions.filter(s => new Date(s.starts_at).toDateString() === today)
@@ -80,6 +85,21 @@ export default function StudentSessions({
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  useEffect(() => {
+    if (!hubSession) {
+      setHubMeeting(null)
+      return
+    }
+    setHubMeetingLoading(true)
+    fetch(`/api/sessions/${hubSession.id}/meeting`, { cache: 'no-store' })
+      .then(r => r.ok ? r.json() : null)
+      .then((d: { active: boolean; meet_url: string | null; message?: string } | null) => {
+        setHubMeeting(d)
+      })
+      .catch(() => setHubMeeting(null))
+      .finally(() => setHubMeetingLoading(false))
+  }, [hubSession])
 
   function openSessionEditor(s: Session) {
     if (photoBusy) {
@@ -407,32 +427,32 @@ export default function StudentSessions({
                         Join Online Session
                       </a>
                     ) : (
-                      <Button asChild className="min-h-11 w-full sm:w-auto">
-                        <Link href={`/whiteboard?session=${s.id}`}>
-                          Start session
-                        </Link>
+                      <Button
+                        className="min-h-11 w-full sm:w-auto"
+                        onClick={() => setHubSession(s)}
+                      >
+                        Start session
                       </Button>
                     )}
 
                     {work?.status === 'revision_requested' && (
                       <Button
-                        asChild
                         variant="default"
                         className="min-h-11 w-full bg-amber-600 hover:bg-amber-700 text-white font-medium sm:w-auto"
+                        onClick={() => setHubSession(s)}
                       >
-                        <Link href="/student-work">
-                          Revise & Resubmit
-                        </Link>
+                        Revise & Resubmit
                       </Button>
                     )}
                   </div>
 
-                  <Link
-                    href="/student-work"
+                  <button
+                    type="button"
+                    onClick={() => setHubSession(s)}
                     className="inline-flex min-h-11 items-center justify-center text-sm text-slate-500 underline hover:text-slate-900 sm:justify-start sm:text-xs"
                   >
-                    Open in studio →
-                  </Link>
+                    Open session hub →
+                  </button>
                 </div>
 
                 {/* Shared submission hooks for assignment integration & test suite verification */}
@@ -448,6 +468,140 @@ export default function StudentSessions({
           })}
         </div>
       ))}
+
+      {/* Student Session Hub Modal */}
+      <Dialog open={!!hubSession} onOpenChange={(open) => { if (!open) setHubSession(null) }}>
+        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
+          {hubSession && (() => {
+            const hubWork = data.work.find(w => w.session_id === hubSession.id)
+            const hubAssignments = data.assignments?.filter(a => a.session_id === hubSession.id) ?? []
+            return (
+              <>
+                <DialogHeader>
+                  <DialogTitle className="text-[var(--navy)]">{hubSession.activity.title}</DialogTitle>
+                  <DialogDescription>
+                    {new Intl.DateTimeFormat('en-CA', {
+                      timeZone: hubSession.timezone,
+                      dateStyle: 'medium',
+                      timeStyle: 'short',
+                    }).format(new Date(hubSession.starts_at))}{' '}
+                    · {hubSession.timezone} · {label(hubSession.status)}
+                  </DialogDescription>
+                </DialogHeader>
+
+                <div className="space-y-4">
+                  {/* Google Meet Section */}
+                  <div className="rounded-xl border border-[var(--line)] bg-slate-50/80 p-4">
+                    <h4 className="mb-2 flex items-center gap-2 text-sm font-semibold text-[var(--navy)]">
+                      <Video className="h-4 w-4 text-emerald-600" />
+                      Online Session
+                    </h4>
+                    {hubMeetingLoading ? (
+                      <div className="flex items-center gap-2 text-sm text-slate-500">
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                        Checking meeting status…
+                      </div>
+                    ) : hubMeeting?.active && hubMeeting.meet_url ? (
+                      <a
+                        href={hubMeeting.meet_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex min-h-11 w-full items-center justify-center gap-2.5 rounded-lg bg-emerald-500 px-5 py-2.5 text-sm font-bold text-white shadow-sm transition-colors hover:bg-emerald-600"
+                      >
+                        <span className="h-2 w-2 animate-pulse rounded-full bg-white" />
+                        Join Google Meet
+                        <ExternalLink className="h-3.5 w-3.5" />
+                      </a>
+                    ) : (
+                      <p className="rounded-lg bg-white px-3 py-2.5 text-sm text-slate-500 border border-slate-200">
+                        Meeting link will be active when class begins.
+                      </p>
+                    )}
+                  </div>
+
+                  {/* Whiteboard Slate */}
+                  <Link
+                    href={`/whiteboard?session=${hubSession.id}`}
+                    onClick={() => setHubSession(null)}
+                    className="flex min-h-11 w-full items-center justify-center gap-2.5 rounded-lg border-2 border-[var(--navy)] bg-[var(--navy)] px-5 py-2.5 text-sm font-bold text-white shadow-sm transition-colors hover:bg-[var(--navy-hover)]"
+                  >
+                    <Palette className="h-4 w-4" />
+                    Open Whiteboard Slate
+                  </Link>
+
+                  {/* Revision notice */}
+                  {hubWork?.status === 'revision_requested' && (
+                    <div className="rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-amber-900">
+                      <div className="flex items-start gap-2.5">
+                        <RotateCcw className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
+                        <div className="space-y-1">
+                          <p className="text-sm font-semibold">
+                            Guide requested revisions{hubWork.revision_note ? `: ${hubWork.revision_note}` : ''}
+                          </p>
+                          <p className="text-xs text-amber-800">
+                            Open the whiteboard slate above to update and resubmit your work.
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Linked Assignments */}
+                  {hubAssignments.length > 0 && (
+                    <div className="space-y-2">
+                      <h4 className="flex items-center gap-2 text-sm font-semibold text-[var(--navy)]">
+                        <FileText className="h-4 w-4 text-indigo-600" />
+                        Linked Assignments
+                      </h4>
+                      <div className="space-y-2">
+                        {hubAssignments.map(a => (
+                          <Link
+                            key={a.id}
+                            href={`/assignments#assignment-${a.id}`}
+                            onClick={() => setHubSession(null)}
+                            className="flex min-h-11 w-full items-center gap-3 rounded-lg border border-indigo-200 bg-indigo-50/60 px-4 py-2.5 text-sm font-medium text-indigo-800 transition-colors hover:bg-indigo-100"
+                          >
+                            <FileText className="h-4 w-4 shrink-0 text-indigo-500" />
+                            <span className="min-w-0 truncate">{a.title}</span>
+                            <ExternalLink className="ml-auto h-3.5 w-3.5 shrink-0 text-indigo-400" />
+                          </Link>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Session Materials & Resources */}
+                  {(hubSession.activity.resources.length > 0 || hubSession.activity.materials) && (
+                    <div className="space-y-2">
+                      <h4 className="text-sm font-semibold text-[var(--navy)]">
+                        Session Materials
+                      </h4>
+                      {hubSession.activity.materials && (
+                        <p className="whitespace-pre-wrap text-sm text-slate-600">
+                          {hubSession.activity.materials}
+                        </p>
+                      )}
+                      <ResourceLinks items={hubSession.activity.resources} />
+                    </div>
+                  )}
+
+                  {/* Instructions preview */}
+                  {hubSession.activity.instructions && (
+                    <details className="rounded-lg border border-[var(--line)] bg-white p-3">
+                      <summary className="cursor-pointer text-sm font-medium text-slate-700">
+                        Session Instructions
+                      </summary>
+                      <p className="mt-2 whitespace-pre-wrap text-sm text-slate-600">
+                        {hubSession.activity.instructions}
+                      </p>
+                    </details>
+                  )}
+                </div>
+              </>
+            )
+          })()}
+        </DialogContent>
+      </Dialog>
     </section>
   )
 }
