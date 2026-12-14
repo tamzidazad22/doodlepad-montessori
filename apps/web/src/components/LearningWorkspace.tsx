@@ -222,6 +222,20 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
     [showArchivedActivities, setShowArchivedActivities] = useState(false)
   // A session opened from the calendar is expanded; clicking a row overrides it until the link changes.
   const openId = picked && picked.from === urlSession ? picked.id : urlSession
+
+  // Auto-scroll to focused session when opened
+  useEffect(() => {
+    if (!openId) return
+    const timer = setTimeout(() => {
+      const el = document.getElementById(`session-card-${openId}`)
+      if (!el) return
+      const rect = el.getBoundingClientRect()
+      if (rect.top < 70 || rect.bottom > window.innerHeight) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      }
+    }, 90)
+    return () => clearTimeout(timer)
+  }, [openId])
   const [data, setData] = useState<Data | null>(null),
     [error, setError] = useState(''),
     [notice, setNotice] = useState(''),
@@ -3159,10 +3173,11 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
               return (
                 <article
                   key={s.id}
+                  id={`session-card-${s.id}`}
                   className={
                     open
-                      ? 'rounded-xl border border-indigo-200/90 border-l-[5px] border-l-indigo-600 bg-white p-5 space-y-4 shadow-md shadow-indigo-950/5 ring-1 ring-indigo-500/20 transition-all'
-                      : 'rounded-xl border border-slate-200/80 bg-white/90 p-5 space-y-4 hover:border-slate-300 hover:bg-white hover:shadow-xs shadow-2xs transition-all cursor-pointer'
+                      ? 'scroll-mt-24 rounded-xl border border-indigo-200/90 border-l-[5px] border-l-indigo-600 bg-white p-5 space-y-4 shadow-md shadow-indigo-950/5 ring-1 ring-indigo-500/20 transition-all'
+                      : 'scroll-mt-24 rounded-xl border border-slate-200/80 bg-white/90 p-5 space-y-4 hover:border-slate-300 hover:bg-white hover:shadow-xs shadow-2xs transition-all cursor-pointer'
                   }
                   onClick={() => {
                     if (compact && !open) {

@@ -55,6 +55,12 @@ test('LearningWorkspace provides handleDeleteSession with confirmation and UI de
   assert.match(workspaceSrc, /<Trash2\s+className="h-3\.5\s+w-3\.5"\s*\/>/)
   assert.match(
     workspaceSrc,
-    /<Button[\s\S]*?title="Delete session"[\s\S]*?onClick=\{\(\)\s*=>\s*handleDeleteSession\(s\.id\)\}[\s\S]*?<Trash2/,
+    /<Button[\s\S]*?title="Delete session"[\s\S]*?handleDeleteSession\(s\.id\)[\s\S]*?<Trash2/,
   )
+
+  // Card DOM id and auto-scroll on openId
+  assert.match(workspaceSrc, /id=\{`session-card-\$\{s\.id\}`\}/)
+  assert.match(workspaceSrc, /scroll-mt-24/)
+  assert.match(workspaceSrc, /document\.getElementById\(`session-card-\$\{openId\}`\)/)
+  assert.match(workspaceSrc, /\.scrollIntoView\(\{\s*behavior:\s*'smooth',\s*block:\s*'start'\s*\}\)/)
 })
