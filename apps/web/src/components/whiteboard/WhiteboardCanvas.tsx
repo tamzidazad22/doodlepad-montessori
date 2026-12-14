@@ -669,6 +669,7 @@ export default function BoardCanvas({
       const active = document.activeElement
       if (active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement) return
       if ((e.key === 'Delete' || e.key === 'Backspace') && selectedId) {
+        if (objects.some((o) => o.id === selectedId && o.locked === true)) return
         onChange(objects.filter((o) => o.id !== selectedId))
         setSelectedId(null)
         onActivity?.()
@@ -804,8 +805,8 @@ export default function BoardCanvas({
         : null
       const currentBounds = currentSelected ? getObjectBounds(currentSelected) : null
 
-      // Check if clicking near any resize corner handle of the selected object
-      if (currentSelected && currentBounds) {
+      // Check if clicking near any resize corner handle of the selected object (locked objects never resize)
+      if (currentSelected && currentBounds && currentSelected.locked !== true) {
         const hitRadius = 14 / (scaledWidth / BOARD_WIDTH)
         const corners: { corner: ResizeCorner; cx: number; cy: number }[] = [
           { corner: 'tl', cx: currentBounds.x, cy: currentBounds.y },
@@ -832,6 +833,7 @@ export default function BoardCanvas({
       if (target) {
         setSelectedId(target.id)
         onSelectId?.(target.id)
+        if (target.locked === true) return
         const ip: Record<string, number> = {}
         if (target.type === 'shape') { ip.x1 = target.x1; ip.y1 = target.y1; ip.x2 = target.x2; ip.y2 = target.y2 }
         else if (target.type === 'image') { ip.x = target.x; ip.y = target.y }
@@ -850,6 +852,7 @@ export default function BoardCanvas({
         onSelectTool?.('select')
         setSelectedId(target.id)
         onSelectId?.(target.id)
+        if (target.locked === true) return
         const ip: Record<string, number> = {}
         if (target.type === 'shape') { ip.x1 = target.x1; ip.y1 = target.y1; ip.x2 = target.x2; ip.y2 = target.y2 }
         else if (target.type === 'image') { ip.x = target.x; ip.y = target.y }
@@ -928,7 +931,7 @@ export default function BoardCanvas({
       resizeRef.current = null
       resizeLiveRef.current = null
       if (finalObj) {
-        onChange(objects.map((o) => (o.id === id ? finalObj : o)))
+        onChange(objects.map((o) => (o.id === id && o.locked !== true ? finalObj : o)))
         onActivity?.()
       } else {
         paint()
@@ -941,7 +944,7 @@ export default function BoardCanvas({
       const { dx, dy } = dragOffsetRef.current
       if (dx !== 0 || dy !== 0) {
         const newObjects = objects.map((o) => {
-          if (o.id !== id) return o
+          if (o.id !== id || o.locked === true) return o
           if (o.type === 'shape') return { ...o, x1: initialPos.x1! + dx, y1: initialPos.y1! + dy, x2: initialPos.x2! + dx, y2: initialPos.y2! + dy }
           if (o.type === 'text' || o.type === 'image') return { ...o, x: initialPos.x! + dx, y: initialPos.y! + dy }
           return o
@@ -1013,7 +1016,7 @@ export default function BoardCanvas({
         resizeRef.current = null
         resizeLiveRef.current = null
         if (finalObj) {
-          onChange(objects.map((o) => (o.id === id ? finalObj : o)))
+          onChange(objects.map((o) => (o.id === id && o.locked !== true ? finalObj : o)))
           onActivity?.()
         } else {
           paint()
@@ -1028,7 +1031,7 @@ export default function BoardCanvas({
         dragOffsetRef.current = { dx: 0, dy: 0 }
         if (dx !== 0 || dy !== 0) {
           const newObjects = objects.map((o) => {
-            if (o.id !== id) return o
+            if (o.id !== id || o.locked === true) return o
             if (o.type === 'shape') return { ...o, x1: initialPos.x1! + dx, y1: initialPos.y1! + dy, x2: initialPos.x2! + dx, y2: initialPos.y2! + dy }
             if (o.type === 'text' || o.type === 'image') return { ...o, x: initialPos.x! + dx, y: initialPos.y! + dy }
             return o
@@ -1061,7 +1064,7 @@ export default function BoardCanvas({
   }
 
   const startResize = (corner: ResizeCorner, e: React.PointerEvent) => {
-    if (readOnly || !selectedObj || !selBounds) return
+    if (readOnly || !selectedObj || !selBounds || selectedObj.locked === true) return
     e.preventDefault()
     e.stopPropagation()
     const { x: bx, y: by } = toBoard(e)
@@ -1123,7 +1126,7 @@ export default function BoardCanvas({
               strokeDasharray="5,3"
               rx="4"
             />
-            {([
+            {selectedObj?.locked !== true && ([
               { corner: 'tl' as const, cx: selBounds.x * scale - 2, cy: selBounds.y * scale - 2, cursor: 'nwse-resize' },
               { corner: 'tr' as const, cx: (selBounds.x + selBounds.w) * scale + 2, cy: selBounds.y * scale - 2, cursor: 'nesw-resize' },
               { corner: 'bl' as const, cx: selBounds.x * scale - 2, cy: (selBounds.y + selBounds.h) * scale + 2, cursor: 'nesw-resize' },

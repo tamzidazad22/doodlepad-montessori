@@ -91,8 +91,12 @@ export type BoardLayer = 'base' | 'feedback'
 /** shared = one collaborative board per class/session that teacher, students and parents all draw on. */
 export type BoardKind = 'teacher' | 'student' | 'feedback' | 'shared'
 
-/** Author stamp on shared-board objects. Always set by the server, never trusted from the client. */
-export type ObjectAuthor = { by?: string; byName?: string }
+/**
+ * Per-object metadata. `by`/`byName` are the author stamp on shared-board objects (always set by the
+ * server, never trusted from the client). `locked` pins teacher prompt templates in place: locked
+ * objects cannot be dragged, resized, erased or cleared.
+ */
+export type ObjectAuthor = { by?: string; byName?: string; locked?: boolean }
 export const MAX_AUTHOR_ID_LENGTH = 64
 export const MAX_AUTHOR_NAME_LENGTH = 40
 
@@ -216,6 +220,7 @@ function cleanAuthor(o: Record<string, unknown>): ObjectAuthor {
     const byName = o.byName.trim().slice(0, MAX_AUTHOR_NAME_LENGTH)
     if (byName) out.byName = byName
   }
+  if (o.locked === true) out.locked = true
   return out
 }
 
@@ -414,8 +419,51 @@ export function objectHit(o: BoardObject, x: number, y: number, radius: number):
 
 /** Remove every object touched by an eraser at (x, y). Returns the same array when nothing is hit. */
 export function eraseAt(objects: BoardObject[], x: number, y: number, radius: number): BoardObject[] {
-  const kept = objects.filter((o) => !objectHit(o, x, y, radius))
+  const kept = objects.filter((o) => o.locked === true || !objectHit(o, x, y, radius))
   return kept.length === objects.length ? objects : kept
+}
+
+/** What Clear leaves behind: only locked objects survive. */
+export function clearUnlocked(objects: BoardObject[]): BoardObject[] {
+  return objects.filter((o) => o.locked === true)
+}
+
+// ---- Prompt templates (teacher-placed prompt objects that can be locked) -----------------------
+
+/** Stable prefix of the Weekly Theme Question starter sticky. Used to recognise prompt objects. */
+export const THEME_PROMPT_PREFIX = '\u{1F4A1} Weekly Theme Question:\n'
+
+export function themePromptText(question: string): string {
+  return `${THEME_PROMPT_PREFIX}${question}\n\nBrainstorm & observe:`
+}
+
+/** Object-based prompt templates. Sentence-frame prompts are board background data, not objects. */
+export function isPromptTemplateObject(o: BoardObject): boolean {
+  return o.type === 'text' && o.variant === 'sticky' && o.text.startsWith(THEME_PROMPT_PREFIX)
+}
+
+export type PromptLockState = 'none' | 'unlocked' | 'mixed' | 'locked'
+
+export function promptTemplateLockState(objects: BoardObject[]): PromptLockState {
+  const prompts = objects.filter(isPromptTemplateObject)
+  if (!prompts.length) return 'none'
+  const locked = prompts.filter((o) => o.locked === true).length
+  if (locked === 0) return 'unlocked'
+  return locked === prompts.length ? 'locked' : 'mixed'
+}
+
+/** Lock or unlock every prompt template object. Other objects are returned untouched. */
+export function setPromptTemplatesLocked(objects: BoardObject[], locked: boolean): BoardObject[] {
+  let changed = false
+  const next = objects.map((o) => {
+    if (!isPromptTemplateObject(o) || (o.locked === true) === locked) return o
+    changed = true
+    if (locked) return { ...o, locked: true }
+    const { locked: _drop, ...rest } = o
+    void _drop
+    return rest as BoardObject
+  })
+  return changed ? next : objects
 }
 
 // ---- Snapshot export -------------------------------------------------------------------------
