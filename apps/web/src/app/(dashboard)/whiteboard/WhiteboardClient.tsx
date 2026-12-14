@@ -307,6 +307,29 @@ function Studio({
     return () => document.removeEventListener('mousedown', handleClickOutside)
   }, [viewDropdownOpen])
 
+  // Export ▾ dropdown ref & click-outside / Escape listener
+  const exportDropdownRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!exportOpen) return
+    const handleClickOutside = (e: MouseEvent) => {
+      if (exportDropdownRef.current && !exportDropdownRef.current.contains(e.target as Node)) {
+        setExportOpen(false)
+      }
+    }
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setExportOpen(false)
+      }
+    }
+    document.addEventListener('mousedown', handleClickOutside)
+    document.addEventListener('keydown', handleKeyDown)
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside)
+      document.removeEventListener('keydown', handleKeyDown)
+    }
+  }, [exportOpen])
+
   // Background image state & ref
   const [backgroundUrl, setBackgroundUrl] = useState<string | null>(null)
   const backgroundUrlRef = useRef<string | null>(null)
@@ -2108,7 +2131,7 @@ function Studio({
 
               <div className="flex items-center gap-3">
                 <span className="text-xs text-slate-500">{saveLabel}</span>
-                <div className="relative">
+                <div ref={exportDropdownRef} className="relative z-30">
                   <button
                     type="button"
                     className={secondary}
@@ -2119,7 +2142,7 @@ function Studio({
                     Export ▾
                   </button>
                   {exportOpen && (
-                    <div className="absolute right-0 top-full z-10 mt-1 w-36 rounded-lg border border-[var(--line)] bg-white py-1 shadow-md">
+                    <div className="absolute right-0 top-full z-50 mt-1 w-36 rounded-lg border border-[var(--line)] bg-white py-1 shadow-xl">
                       <button
                         type="button"
                         className="flex w-full items-center gap-2 px-3 py-2 text-xs font-medium text-[var(--navy)] hover:bg-[var(--bg-soft)]"
