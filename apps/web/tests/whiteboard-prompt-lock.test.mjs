@@ -109,15 +109,15 @@ test('canvas blocks drag, resize and delete for locked objects', () => {
   assert.equal((src.match(/o\.id === id && o\.locked !== true \? finalObj/g) || []).length, 2, 'resize commits skip locked')
 })
 
-test('client clear keeps locked objects and exposes a teacher-only Lock Prompt Template control', () => {
-  const src = readSource('src/app/(dashboard)/whiteboard/WhiteboardClient.tsx')
-  assert.doesNotMatch(src, /onClear: \(\) => (apply|changeFeedback)\(\(x\) => commit\(x, \[\]\)\)/)
-  assert.equal((src.match(/commit\(x, clearUnlocked\(x\.present\)\)/g) || []).length, 2)
-  assert.equal(src.split('\n').filter((line) => line.trim() === 'Lock Prompt Template').length, 1, 'exact visible label')
-  const control = src.slice(src.lastIndexOf('{isTeacher && (', src.indexOf('Lock Prompt Template')), src.indexOf('Lock Prompt Template'))
-  assert.match(control, /setPromptTemplatesLocked\(hist\.present, promptLockState !== 'locked'\)/)
-  assert.match(control, /disabled=\{promptLockState === 'none'\}/)
-  assert.match(control, /'mixed'/)
-  assert.doesNotMatch(src, /`💡 Weekly Theme Question:/, 'both creation paths use themePromptText')
-  assert.equal((src.match(/themePromptText\(/g) || []).length, 2)
+test('client clear keeps locked objects and canvas exposes contextual floating lock control', () => {
+  const clientSrc = readSource('src/app/(dashboard)/whiteboard/WhiteboardClient.tsx')
+  assert.doesNotMatch(clientSrc, /onClear: \(\) => (apply|changeFeedback)\(\(x\) => commit\(x, \[\]\)\)/)
+  assert.equal((clientSrc.match(/commit\(x, clearUnlocked\(x\.present\)\)/g) || []).length, 2)
+  assert.doesNotMatch(clientSrc, /`💡 Weekly Theme Question:/, 'both creation paths use themePromptText')
+  assert.equal((clientSrc.match(/themePromptText\(/g) || []).length, 2)
+
+  const canvasSrc = readSource('src/components/whiteboard/WhiteboardCanvas.tsx')
+  assert.match(canvasSrc, /Unlock element/)
+  assert.match(canvasSrc, /Lock element in place/)
+  assert.match(canvasSrc, /nextLocked \? \{ \.\.\.o, locked: true \}/)
 })

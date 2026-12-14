@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import { ArrowLeft, Calendar, Check, CheckCircle2, ChevronDown, ChevronUp, Columns2, Copy, Download, ExternalLink, Focus, Folder, ImageIcon, LayoutGrid, Link2, Lock, LockOpen, MessageSquarePlus, Minimize2, Paperclip, Pencil, Plus, Presentation, Radio, Save, Search, Send, Trash2, Users, Video, X } from 'lucide-react'
+import { ArrowLeft, Calendar, Check, CheckCircle2, ChevronDown, ChevronUp, Columns2, Copy, Download, ExternalLink, Focus, Folder, ImageIcon, LayoutGrid, Link2, MessageSquarePlus, Minimize2, Paperclip, Pencil, Plus, Presentation, Radio, Save, Search, Send, Trash2, Users, Video, X } from 'lucide-react'
 import BoardCanvas, { MiniBoard, exportBoardPng, processImageFile, uid, type ToolId } from '@/components/whiteboard/WhiteboardCanvas'
 import SharedBoardPanel from '@/components/whiteboard/SharedBoardPanel'
 import WhiteboardToolbar from '@/components/whiteboard/WhiteboardToolbar'
@@ -27,11 +27,9 @@ import {
   createHistory,
   deriveStudentStatus,
   deserializeBoard,
-  promptTemplateLockState,
   redo,
   serializeBoard,
   sessionHeading,
-  setPromptTemplatesLocked,
   studentInitials,
   themePromptText,
   undo,
@@ -1306,7 +1304,6 @@ function Studio({
     ready: 'bg-blue-50 text-blue-700',
   }
   const focusStudent = klass.students.find((s) => s.id === focusId)
-  const promptLockState = promptTemplateLockState(hist.present)
   const saveLabel = saveState === 'saving' ? 'Saving...' : saveState === 'saved' ? 'Shared' : 'On this device'
 
   // ---- student surface --------------------------------------------------------------------------
@@ -2354,33 +2351,6 @@ function Studio({
                 >
                   + Theme Prompt
                 </button>
-                {isTeacher && (
-                  <button
-                    type="button"
-                    className={cn(
-                      secondary,
-                      promptLockState === 'locked' && 'border-[var(--emerald)] bg-[var(--emerald-tint)] text-[var(--emerald-dark)] hover:bg-[var(--emerald-tint)]',
-                    )}
-                    disabled={promptLockState === 'none'}
-                    aria-pressed={promptLockState === 'locked' ? true : promptLockState === 'mixed' ? 'mixed' : false}
-                    title={
-                      promptLockState === 'none'
-                        ? 'Add a theme prompt to lock it in place'
-                        : promptLockState === 'locked'
-                        ? 'Prompts are locked. Click to let them move again.'
-                        : promptLockState === 'mixed'
-                        ? 'Some prompts are locked. Click to lock all prompts.'
-                        : 'Lock prompts so they can’t be moved, resized, erased or cleared'
-                    }
-                    onClick={() => onChange(setPromptTemplatesLocked(hist.present, promptLockState !== 'locked'))}
-                  >
-                    {promptLockState === 'locked' ? <Lock className="h-3.5 w-3.5" /> : <LockOpen className="h-3.5 w-3.5" />}
-                    Lock Prompt Template
-                    {promptLockState === 'mixed' && (
-                      <span className="rounded-full bg-[var(--bg-soft)] px-1.5 py-0.5 text-[10px] font-semibold text-slate-500">Partly</span>
-                    )}
-                  </button>
-                )}
 
                 {/* Level 4: Background Image Upload / Remove */}
                 <input

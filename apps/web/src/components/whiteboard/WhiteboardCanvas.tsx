@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Lock, LockOpen, Trash2 } from 'lucide-react'
 import {
   BOARD_HEIGHT,
   BOARD_WIDTH,
@@ -1144,6 +1145,68 @@ export default function BoardCanvas({
               </g>
             ))}
           </svg>
+        )}
+        {tool === 'select' && selBounds && selectedObj && !textEdit && !readOnly && (
+          <div
+            className="absolute z-30 flex items-center gap-1 rounded-lg border border-slate-200 bg-white/95 px-1.5 py-1 shadow-md backdrop-blur-xs select-none transition-all"
+            style={{
+              left: `${Math.max(48, Math.min(scaledWidth - 60, (selBounds.x + selBounds.w / 2) * scale))}px`,
+              top: `${Math.max(8, selBounds.y * scale - 42)}px`,
+              transform: 'translateX(-50%)',
+            }}
+            onPointerDown={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              onClick={() => {
+                const nextLocked = selectedObj.locked !== true
+                onChange(
+                  objects.map((o) =>
+                    o.id === selectedObj.id
+                      ? (nextLocked ? { ...o, locked: true } : (() => { const { locked, ...rest } = o as any; return rest })())
+                      : o
+                  )
+                )
+                onActivity?.()
+              }}
+              title={selectedObj.locked === true ? 'Unlock element (allow moving and editing)' : 'Lock element in place'}
+              aria-label={selectedObj.locked === true ? 'Unlock element' : 'Lock element'}
+              className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-semibold transition-colors ${
+                selectedObj.locked === true
+                  ? 'bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100'
+                  : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+              }`}
+            >
+              {selectedObj.locked === true ? (
+                <>
+                  <Lock className="h-3.5 w-3.5 text-amber-600" />
+                  <span>Unlock</span>
+                </>
+              ) : (
+                <>
+                  <LockOpen className="h-3.5 w-3.5 text-slate-500" />
+                  <span>Lock</span>
+                </>
+              )}
+            </button>
+
+            <div className="h-4 w-px bg-slate-200" />
+
+            <button
+              type="button"
+              onClick={() => {
+                onChange(objects.filter((o) => o.id !== selectedObj.id))
+                setSelectedId(null)
+                onActivity?.()
+              }}
+              disabled={selectedObj.locked === true}
+              title={selectedObj.locked === true ? 'Unlock element before deleting' : 'Delete element'}
+              aria-label="Delete element"
+              className="inline-flex items-center justify-center rounded-md p-1 text-slate-400 hover:bg-red-50 hover:text-red-600 transition-colors disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-slate-400"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+            </button>
+          </div>
         )}
         {cursors && cursors.length > 0 && (() => {
           const now = Date.now()
