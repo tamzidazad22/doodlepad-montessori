@@ -1020,14 +1020,13 @@ export default function BoardCanvas({
 
     if (tool === 'text' || tool === 'sticky') {
       const target = findObjectAt(objects, bx, by)
-      if (target) {
+      if (target && target.type !== 'image') {
         onSelectTool?.('select')
         setSelectedId(target.id)
         onSelectId?.(target.id)
         if (target.locked === true) return
         const ip: Record<string, number> = {}
         if (target.type === 'shape') { ip.x1 = target.x1; ip.y1 = target.y1; ip.x2 = target.x2; ip.y2 = target.y2 }
-        else if (target.type === 'image') { ip.x = target.x; ip.y = target.y }
         else if (target.type === 'text') { ip.x = target.x; ip.y = target.y }
         dragRef.current = { id: target.id, startBx: bx, startBy: by, initialPos: ip }
         dragOffsetRef.current = { dx: 0, dy: 0 }

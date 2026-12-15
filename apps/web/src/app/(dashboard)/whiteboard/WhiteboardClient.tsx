@@ -868,6 +868,14 @@ function Studio({
               setBackgroundUrl(mine.backgroundUrl)
               backgroundUrlRef.current = mine.backgroundUrl
             }
+            const pushed = mine.objects || []
+            if (pushed.length > 0) {
+              const existingIds = new Set(hist.present.map((o: { id: string }) => o.id))
+              const newObjects = pushed.filter((o: { id: string }) => !existingIds.has(o.id))
+              if (newObjects.length > 0) {
+                setHist((h) => ({ ...h, present: [...h.present, ...newObjects], future: [] }))
+              }
+            }
             setPushedNotification('Teacher pushed updated activity material to your slate.')
           }
         }
@@ -1588,6 +1596,7 @@ function Studio({
               overlay={mineFeedback}
               template={template}
               templatePrompts={templatePrompts}
+              backgroundUrl={backgroundUrl ?? undefined}
               tool={tool}
               onSelectTool={setTool}
               color={color}
@@ -1606,6 +1615,7 @@ function Studio({
             objects={teacherDoc?.objects ?? []}
             template={teacherDoc?.template ?? 'blank'}
             templatePrompts={teacherDoc?.templatePrompts}
+            backgroundUrl={teacherDoc?.backgroundUrl}
             tool="pen"
             color={color}
             width={width}
