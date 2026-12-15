@@ -298,21 +298,32 @@ test('StudentAssignmentDrawer: Added Submissions section displays added items an
   assert.match(drawerSource, /setVideoUrl\(''\)/)
 })
 
-test('StudentAssignmentSlate: attachment and background selector exists in slate modal header', () => {
-  // SlateTemplateMaterial / templateMaterials prop supported
+test('StudentAssignmentSlate: multi-slide assignments show navigation and single slides keep their background selector', () => {
   assert.match(slateSource, /export type SlateTemplateMaterial/)
   assert.match(slateSource, /templateMaterials\?: SlateTemplateMaterial\[\]/)
-
-  // Background selector in header
+  assert.match(slateSource, /aria-label="Previous slide"/)
+  assert.match(slateSource, /Slide \{activeSlideIndex \+ 1\} of \{slides\.length\}/)
+  assert.match(slateSource, /aria-label="Next slide"/)
   assert.match(slateSource, /data-testid="slate-background-selector"/)
   assert.match(slateSource, /aria-label="Select background attachment"/)
-  assert.match(slateSource, /Blank Canvas/)
+  assert.match(slateSource, /Blank canvas/)
+})
 
-  // Changing background dynamically updates currentBackgroundUrl and auto-saves
-  assert.match(slateSource, /handleSelectBackground/)
-  assert.match(slateSource, /setCurrentBackgroundUrl\(nextUrl\)/)
-  assert.match(slateSource, /triggerAutoSave\(buildDoc\(objects, nextUrl\)\)/)
+test('StudentAssignmentSlate: autosaves all slides and gives each slide its own canvas and drawing history', () => {
+  assert.match(slateSource, /const slide = current\.slides\[current\.activeSlideIndex\]/)
+  assert.match(slateSource, /const history = change\(slide\.history\)/)
+  assert.match(slateSource, /key=\{activeSlide\.id\}/)
+  assert.match(slateSource, /objects: active\.objects,\s+slides,\s+activeSlideIndex: slate\.activeSlideIndex/)
+  assert.match(slateSource, /body: JSON\.stringify\(\{ boardDoc: buildDoc\(slateRef\.current, renderedPagesRef\.current\) \}\)/)
+  assert.match(slateSource, /'slides' in value && Array\.isArray\(value\.slides\)/)
+  assert.match(slateSource, /const legacy = deserializeBoard\(value\)/)
+})
 
-  // Canvas uses currentBackgroundUrl
+test('StudentAssignmentSlate: PDF pages use durable references and are rendered on demand', () => {
+  assert.match(slateSource, /await withPdfDeadline\(import\('pdfjs-dist'\), signal\)/)
+  assert.match(slateSource, /expandPdfSlides\(slateRef\.current, sourceUrl, pdf\.numPages\)/)
+  assert.match(slateSource, /await activePdf\.getPage\(pdfPageNumber\)/)
+  assert.match(slateSource, /await renderTask\.promise/)
+  assert.match(slateSource, /open the original PDF/)
   assert.match(slateSource, /backgroundUrl=\{currentBackgroundUrl\}/)
 })

@@ -1,9 +1,11 @@
 'use client'
 
-import React, { useState, useRef, useCallback, useEffect } from 'react'
+import { useState, useRef, useCallback, useEffect, useMemo } from 'react'
 import {
   X,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   ChevronUp,
   CheckCircle2,
   Undo2,
@@ -14,11 +16,15 @@ import {
   Type,
   Eraser,
 } from 'lucide-react'
+import type { PDFDocumentLoadingTask, PDFDocumentProxy, RenderTask } from 'pdfjs-dist'
 import BoardCanvas, { exportBoardPng } from '@/components/whiteboard/WhiteboardCanvas'
 import type { ToolId } from '@/components/whiteboard/WhiteboardCanvas'
+import { detectTemplateType } from '@/lib/template-doctor'
 import {
+  BOARD_WIDTH,
   type BoardObject,
   type BoardDoc,
+  type History,
   createEmptyBoard,
   createHistory,
   commit,
@@ -52,6 +58,7 @@ export type StudentAssignmentSlateProps = {
   existingDoc?: unknown
   existingSubmission?: unknown
   onClose: () => void
+  onDraftSaved?: (submission: unknown) => void
   onSubmitted?: (submission: unknown) => void
 }
 
@@ -72,11 +79,130 @@ const STROKE_WIDTHS: Array<{ value: number; label: string }> = [
   { value: 16, label: 'Marker' },
 ]
 
-function buildDoc(objects: BoardObject[], backgroundUrl?: string): BoardDoc {
+type SlateSlide = {
+  id: string
+  backgroundUrl?: string
+  history: History
+}
+
+type SlateState = {
+  slides: SlateSlide[]
+  activeSlideIndex: number
+}
+
+type SlateBoardDoc = BoardDoc & {
+  slides: Array<{ backgroundUrl?: string; objects: BoardObject[] }>
+  activeSlideIndex: number
+}
+
+function getPdfPage(backgroundUrl?: string) {
+  const match = backgroundUrl?.match(/^(.*)#doodlepad-pdf-page=([1-9]\d*)$/)
+  return match ? { sourceUrl: match[1], pageNumber: Number(match[2]) } : null
+}
+
+function pdfSourceUrl(url: string) {
+  return url.split('#', 1)[0]
+}
+
+function withPdfDeadline<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let interrupt: (() => void) | undefined
+  const deadline = new Promise<never>((_, reject) => {
+    interrupt = () => reject(new Error('Worksheet could not be loaded.'))
+    if (signal.aborted) {
+      interrupt()
+      return
+    }
+    timer = setTimeout(interrupt, 15000)
+    signal.addEventListener('abort', interrupt, { once: true })
+  })
+  return Promise.race([work, deadline]).finally(() => {
+    clearTimeout(timer)
+    if (interrupt) signal.removeEventListener('abort', interrupt)
+  })
+}
+
+function createSlide(id: string, backgroundUrl?: string, objects?: BoardObject[]): SlateSlide {
+  return { id, backgroundUrl, history: createHistory(objects) }
+}
+
+function restoreSlate(input: unknown, materials: SlateTemplateMaterial[], selected?: SlateTemplateMaterial): SlateState {
+  let value = input
+  if (typeof value === 'string') {
+    try {
+      value = JSON.parse(value)
+    } catch {
+      value = undefined
+    }
+  }
+
+  if (value && typeof value === 'object' && 'slides' in value && Array.isArray(value.slides) && value.slides.length) {
+    const slides = value.slides.map((rawSlide, index) => {
+      const slide = deserializeBoard(rawSlide)
+      return createSlide(`saved-${index}`, slide.backgroundUrl, slide.objects)
+    })
+    const savedIndex = 'activeSlideIndex' in value ? value.activeSlideIndex : 0
+    const activeSlideIndex = typeof savedIndex === 'number' && Number.isInteger(savedIndex)
+      ? Math.max(0, Math.min(slides.length - 1, savedIndex))
+      : 0
+    return { slides, activeSlideIndex }
+  }
+
+  const legacy = deserializeBoard(value)
+  if (materials.length <= 1) {
+    return {
+      slides: [createSlide('single', legacy.backgroundUrl || selected?.url || undefined, legacy.objects)],
+      activeSlideIndex: 0,
+    }
+  }
+
+  const slides = materials.map((material, index) => createSlide(`material-${index}`, material.url))
+  const selectedIndex = materials.findIndex((material) => material.id === selected?.id)
+  const legacyIndex = legacy.backgroundUrl
+    ? materials.findIndex(({ url }) => url === legacy.backgroundUrl)
+    : selectedIndex !== -1 || legacy.objects.length ? selectedIndex : 0
+
+  if (legacyIndex === -1) {
+    slides.push(createSlide('legacy', legacy.backgroundUrl, legacy.objects))
+    return { slides, activeSlideIndex: slides.length - 1 }
+  }
+  slides[legacyIndex] = { ...slides[legacyIndex], history: createHistory(legacy.objects) }
+  return { slides, activeSlideIndex: legacyIndex }
+}
+
+function expandPdfSlides(slate: SlateState, sourceUrl: string, pageCount: number): SlateState {
+  const slides: SlateSlide[] = []
+  let activeSlideIndex = 0
+  let expanded = false
+  for (const [index, slide] of slate.slides.entries()) {
+    if (index === slate.activeSlideIndex) activeSlideIndex = slides.length
+    if (!slide.backgroundUrl || getPdfPage(slide.backgroundUrl) || pdfSourceUrl(slide.backgroundUrl) !== sourceUrl) {
+      slides.push(slide)
+      continue
+    }
+    expanded = true
+    for (let pageNumber = 1; pageNumber <= pageCount; pageNumber++) {
+      const backgroundUrl = `${sourceUrl}#doodlepad-pdf-page=${pageNumber}`
+      slides.push(pageNumber === 1
+        ? { ...slide, backgroundUrl }
+        : createSlide(`${slide.id}-page-${pageNumber}`, backgroundUrl))
+    }
+  }
+  return expanded ? { slides, activeSlideIndex } : slate
+}
+
+function buildDoc(slate: SlateState, renderedPages: ReadonlyMap<string, string | null>): SlateBoardDoc {
+  const slides = slate.slides.map(({ backgroundUrl, history }) => ({
+    backgroundUrl: backgroundUrl?.startsWith('blob:') ? undefined : backgroundUrl,
+    objects: history.present,
+  }))
+  const active = slides[slate.activeSlideIndex]
+  const backgroundUrl = (active.backgroundUrl && renderedPages.get(active.backgroundUrl)) || active.backgroundUrl
   return {
     ...createEmptyBoard('blank', undefined, undefined, backgroundUrl),
-    objects,
-    backgroundUrl,
+    objects: active.objects,
+    slides,
+    activeSlideIndex: slate.activeSlideIndex,
   }
 }
 
@@ -86,74 +212,89 @@ export default function StudentAssignmentSlate({
   templateMaterials,
   existingDoc,
   onClose,
+  onDraftSaved,
   onSubmitted,
 }: StudentAssignmentSlateProps) {
-  const initialData = (() => {
-    if (existingDoc) {
-      try {
-        const deserialized = deserializeBoard(existingDoc)
-        return {
-          objects: deserialized.objects || [],
-          backgroundUrl: deserialized.backgroundUrl,
-        }
-      } catch {
-        return { objects: [], backgroundUrl: undefined }
-      }
+  const materials = useMemo(() => {
+    const available = (templateMaterials || assignment.template_materials || []).filter((material) => material?.url)
+    if (templateMaterial?.url && !available.some(({ url }) => url === templateMaterial.url)) {
+      available.push(templateMaterial)
     }
-    return { objects: [], backgroundUrl: undefined }
-  })()
-
-  const [objects, setObjects] = useState<BoardObject[]>(initialData.objects)
-  const [currentBackgroundUrl, setCurrentBackgroundUrl] = useState<string | undefined>(
-    initialData.backgroundUrl || templateMaterial?.url || undefined,
+    return available
+  }, [assignment.template_materials, templateMaterial, templateMaterials])
+  const initialSlate = useMemo(
+    () => restoreSlate(existingDoc, materials, templateMaterial),
+    [existingDoc, materials, templateMaterial],
   )
-  const [history, setHistory] = useState(() => createHistory(initialData.objects))
+  const [slate, setSlate] = useState(initialSlate)
+  const slateRef = useRef(initialSlate)
+  const restoredSlate = useRef(initialSlate)
+  const [pdfDocuments, setPdfDocuments] = useState(() => new Map<string, PDFDocumentProxy | null>())
+  const [renderedPages, setRenderedPages] = useState(() => new Map<string, string | null>())
+  const renderedPagesRef = useRef(renderedPages)
   const [tool, setTool] = useState<ToolId>('pen')
   const [color, setColor] = useState('#0f172a')
   const [strokeWidth, setStrokeWidth] = useState(4)
   const [saveStatus, setSaveStatus] = useState<'saved' | 'saving' | 'unsaved'>('saved')
   const [instructionsOpen, setInstructionsOpen] = useState(false)
+  const [closing, setClosing] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [submitted, setSubmitted] = useState(false)
+  const [actionError, setActionError] = useState('')
+  const [lastTimeCheck, setLastTimeCheck] = useState(Date.now)
 
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const pendingSave = useRef(Promise.resolve())
+  const draftRevision = useRef(0)
+  const savedRevision = useRef(0)
+  const closeLock = useRef(false)
+  const submitLock = useRef(false)
+  const onDraftSavedRef = useRef(onDraftSaved)
 
-  // Consolidate available background options
-  const materialsList: Array<{ id: string; title: string; url: string }> = [
-    { id: 'blank', title: 'Blank Canvas', url: '' },
-    ...((templateMaterials || assignment.template_materials || [])
-      .filter((m) => m && m.url)
-      .map((m) => ({ id: m.id, title: m.title, url: m.url }))),
-  ]
+  useEffect(() => {
+    onDraftSavedRef.current = onDraftSaved
+  }, [onDraftSaved])
 
-  if (templateMaterial?.url && !materialsList.some((m) => m.url === templateMaterial.url)) {
-    materialsList.push({
-      id: templateMaterial.id || 'selected-template',
-      title: templateMaterial.title || 'Worksheet',
-      url: templateMaterial.url,
+  const flushAutoSave = useCallback(() => {
+    if (saveTimer.current) clearTimeout(saveTimer.current)
+    saveTimer.current = null
+    if (draftRevision.current === savedRevision.current) return pendingSave.current
+
+    pendingSave.current = pendingSave.current.then(async () => {
+      const revision = draftRevision.current
+      if (revision === savedRevision.current) return
+      setSaveStatus('saving')
+      try {
+        const response = await fetch(`/api/assignments/${assignment.id}/submissions/draft`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ boardDoc: buildDoc(slateRef.current, renderedPagesRef.current) }),
+        })
+        if (!response.ok) throw new Error('Draft could not be saved.')
+        const data = await response.json().catch(() => null) as { submission?: unknown } | null
+        savedRevision.current = revision
+        if (revision === draftRevision.current) setSaveStatus('saved')
+        if (data?.submission) onDraftSavedRef.current?.(data.submission)
+      } catch {
+        setSaveStatus('unsaved')
+      }
     })
-  }
+    return pendingSave.current
+  }, [assignment.id])
 
-  const triggerAutoSave = useCallback(
-    (doc: BoardDoc) => {
-      setSaveStatus('unsaved')
-      if (saveTimer.current) clearTimeout(saveTimer.current)
-      saveTimer.current = setTimeout(async () => {
-        setSaveStatus('saving')
-        try {
-          await fetch(`/api/assignments/${assignment.id}/submissions/draft`, {
-            method: 'PATCH',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ boardDoc: doc }),
-          })
-          setSaveStatus('saved')
-        } catch {
-          setSaveStatus('unsaved')
-        }
-      }, 1200)
-    },
-    [assignment.id],
-  )
+  const scheduleAutoSave = useCallback(() => {
+    draftRevision.current++
+    setSaveStatus('unsaved')
+    if (saveTimer.current) clearTimeout(saveTimer.current)
+    if (!closeLock.current && !submitLock.current) saveTimer.current = setTimeout(flushAutoSave, 1200)
+  }, [flushAutoSave])
+
+  const updateSlate = useCallback((next: SlateState, save = false) => {
+    if (next === slateRef.current) return
+    slateRef.current = next
+    setSlate(next)
+    if (save) scheduleAutoSave()
+  }, [scheduleAutoSave])
 
   useEffect(() => {
     return () => {
@@ -161,54 +302,202 @@ export default function StudentAssignmentSlate({
     }
   }, [])
 
-  const handleChange = useCallback(
-    (next: BoardObject[]) => {
-      setHistory((h) => commit(h, next))
-      setObjects(next)
-      triggerAutoSave(buildDoc(next, currentBackgroundUrl))
-    },
-    [triggerAutoSave, currentBackgroundUrl],
-  )
+  useEffect(() => {
+    if (initialSlate === restoredSlate.current || draftRevision.current) return
+    restoredSlate.current = initialSlate
+    let next = initialSlate
+    for (const [sourceUrl, pdf] of pdfDocuments) {
+      if (pdf) next = expandPdfSlides(next, sourceUrl, pdf.numPages)
+    }
+    updateSlate(next)
+  }, [initialSlate, pdfDocuments, updateSlate])
 
-  const handleUndo = useCallback(() => {
-    setHistory((h) => {
-      const next = undo(h)
-      setObjects(next.present)
-      triggerAutoSave(buildDoc(next.present, currentBackgroundUrl))
-      return next
+  const pdfSources = Array.from(new Set([
+    ...materials
+      .filter(({ title, type, url }) => type === 'pdf' || detectTemplateType(url, title) === 'pdf')
+      .map(({ url }) => pdfSourceUrl(url)),
+    ...initialSlate.slides.flatMap(({ backgroundUrl }) => {
+      if (!backgroundUrl) return []
+      const page = getPdfPage(backgroundUrl)
+      if (page) return [page.sourceUrl]
+      return detectTemplateType(backgroundUrl) === 'pdf' ? [pdfSourceUrl(backgroundUrl)] : []
+    }),
+  ]))
+  const pdfSourceKey = JSON.stringify(pdfSources)
+
+  useEffect(() => {
+    const sources = JSON.parse(pdfSourceKey) as string[]
+    if (!sources.length) return
+    const controller = new AbortController()
+    const { signal } = controller
+    const tasks = new Set<PDFDocumentLoadingTask>()
+
+    const load = async () => {
+      try {
+        const pdfjs = await withPdfDeadline(import('pdfjs-dist'), signal)
+        if (signal.aborted) return
+        pdfjs.GlobalWorkerOptions.workerSrc = new URL('pdfjs-dist/build/pdf.worker.min.mjs', import.meta.url).toString()
+        await Promise.all(sources.map(async (sourceUrl) => {
+          let pdf: PDFDocumentProxy | null = null
+          let task: PDFDocumentLoadingTask | undefined
+          try {
+            task = pdfjs.getDocument({ url: sourceUrl })
+            tasks.add(task)
+            pdf = await withPdfDeadline(task.promise, signal)
+          } catch {
+            if (task && tasks.delete(task)) void task.destroy().catch(() => {})
+          }
+          if (signal.aborted) return
+          if (pdf) updateSlate(expandPdfSlides(slateRef.current, sourceUrl, pdf.numPages), draftRevision.current > 0)
+          setPdfDocuments((previous) => new Map(previous).set(sourceUrl, pdf))
+        }))
+      } catch {
+        if (!signal.aborted) setPdfDocuments(new Map(sources.map((sourceUrl) => [sourceUrl, null])))
+      }
+    }
+    void load()
+
+    return () => {
+      controller.abort()
+      for (const task of tasks) void task.destroy().catch(() => {})
+      tasks.clear()
+    }
+  }, [pdfSourceKey, updateSlate])
+
+  const { activeSlideIndex, slides } = slate
+  const activeSlide = slides[activeSlideIndex]
+  const { backgroundUrl, history } = activeSlide
+  const objects = history.present
+  const pdfPage = getPdfPage(backgroundUrl)
+  const activePdfSource = pdfPage?.sourceUrl || (backgroundUrl && pdfSources.includes(pdfSourceUrl(backgroundUrl))
+    ? pdfSourceUrl(backgroundUrl)
+    : undefined)
+  const activePdf = activePdfSource ? pdfDocuments.get(activePdfSource) : undefined
+  const pdfPageNumber = pdfPage?.pageNumber
+  const renderedPage = backgroundUrl ? renderedPages.get(backgroundUrl) : undefined
+
+  useEffect(() => {
+    if (!backgroundUrl || !pdfPageNumber || !activePdf || renderedPage !== undefined) return
+    const controller = new AbortController()
+    let stopped = false
+    let renderTask: RenderTask | undefined
+    const rasterizePage = async () => {
+      const page = await activePdf.getPage(pdfPageNumber)
+      if (controller.signal.aborted) return null
+      const size = page.getViewport({ scale: 1 })
+      const viewport = page.getViewport({ scale: BOARD_WIDTH / Math.max(size.width, size.height) })
+      const canvas = document.createElement('canvas')
+      canvas.width = Math.max(1, Math.ceil(viewport.width))
+      canvas.height = Math.max(1, Math.ceil(viewport.height))
+      renderTask = page.render({ canvas, viewport })
+      await renderTask.promise
+      return canvas.toDataURL('image/jpeg', 0.82)
+    }
+    const saveRenderedPage = (renderedUrl: string | null) => {
+      if (stopped) return
+      const images = new Map(renderedPagesRef.current).set(backgroundUrl, renderedUrl)
+      renderedPagesRef.current = images
+      setRenderedPages(images)
+      const current = slateRef.current
+      if (renderedUrl && draftRevision.current && current.slides[current.activeSlideIndex].backgroundUrl === backgroundUrl) {
+        scheduleAutoSave()
+      }
+    }
+    void withPdfDeadline(rasterizePage(), controller.signal).then(saveRenderedPage, () => {
+      controller.abort()
+      renderTask?.cancel()
+      saveRenderedPage(null)
     })
-  }, [triggerAutoSave, currentBackgroundUrl])
 
-  const handleRedo = useCallback(() => {
-    setHistory((h) => {
-      const next = redo(h)
-      setObjects(next.present)
-      triggerAutoSave(buildDoc(next.present, currentBackgroundUrl))
-      return next
-    })
-  }, [triggerAutoSave, currentBackgroundUrl])
+    return () => {
+      stopped = true
+      controller.abort()
+      renderTask?.cancel()
+    }
+  }, [activePdf, backgroundUrl, pdfPageNumber, renderedPage, scheduleAutoSave])
 
-  const handleClear = useCallback(() => {
-    handleChange([])
-  }, [handleChange])
+  const currentBackgroundUrl = activePdfSource ? renderedPage || undefined : backgroundUrl
+  const isPdfLoading = !!activePdfSource && (activePdf === undefined || (!!pdfPage && !!activePdf && renderedPage === undefined))
+  const pdfUnavailable = !!activePdfSource && (activePdf === null || renderedPage === null)
+  const isCollab = assignment.type === 'real_time_collab' || assignment.submission_types?.includes('real_time_collab')
+  const dueTime = isCollab && assignment.due_date ? Date.parse(assignment.due_date) : NaN
+  const isPastTimeLimit = dueTime <= lastTimeCheck
+  const isReadOnly = isPastTimeLimit || isPdfLoading || submitting || closing
+
+  useEffect(() => {
+    if (!Number.isFinite(dueTime) || isPastTimeLimit) return
+    const delay = Math.max(0, Math.min(dueTime - Date.now(), 2_147_483_647))
+    const timer = setTimeout(() => setLastTimeCheck(Date.now()), delay)
+    return () => clearTimeout(timer)
+  }, [dueTime, isPastTimeLimit, lastTimeCheck])
+
+  const updateHistory = useCallback((change: (history: History) => History) => {
+    if (isReadOnly || closeLock.current || submitLock.current) return
+    const current = slateRef.current
+    const slide = current.slides[current.activeSlideIndex]
+    if (slide.id !== activeSlide.id) return
+    const history = change(slide.history)
+    if (history === slide.history) return
+    const slides = [...current.slides]
+    slides[current.activeSlideIndex] = { ...slide, history }
+    updateSlate({ ...current, slides }, true)
+  }, [activeSlide.id, isReadOnly, updateSlate])
+
+  const handleChange = useCallback((next: BoardObject[]) => updateHistory((history) => commit(history, next)), [updateHistory])
+
+  const handleSlideChange = (direction: number) => {
+    if (closeLock.current || submitLock.current) return
+    const current = slateRef.current
+    const nextIndex = current.activeSlideIndex + direction
+    if (nextIndex < 0 || nextIndex >= current.slides.length) return
+    updateSlate({ ...current, activeSlideIndex: nextIndex }, !isPastTimeLimit)
+  }
 
   const handleSelectBackground = (url: string) => {
-    const nextUrl = url || undefined
-    setCurrentBackgroundUrl(nextUrl)
-    triggerAutoSave(buildDoc(objects, nextUrl))
+    if (isReadOnly || closeLock.current || submitLock.current) return
+    const current = slateRef.current
+    const slide = current.slides[current.activeSlideIndex]
+    let next: SlateState = { ...current, slides: [{ ...slide, backgroundUrl: url || undefined }] }
+    const sourceUrl = pdfSourceUrl(url)
+    const pdf = pdfDocuments.get(sourceUrl)
+    if (pdf) next = expandPdfSlides(next, sourceUrl, pdf.numPages)
+    updateSlate(next, true)
+  }
+
+  const handleClose = async () => {
+    if (closeLock.current || submitLock.current) return
+    closeLock.current = true
+    setClosing(true)
+    setActionError('')
+    while (savedRevision.current !== draftRevision.current) {
+      const revision = draftRevision.current
+      await flushAutoSave()
+      if (savedRevision.current < revision) {
+        closeLock.current = false
+        setClosing(false)
+        setActionError('Your work couldn’t be saved. Try closing again.')
+        return
+      }
+    }
+    onClose()
   }
 
   const handleSubmit = async () => {
-    if (submitting) return
+    if (closeLock.current || submitLock.current || isReadOnly) return
+    submitLock.current = true
     setSubmitting(true)
+    setActionError('')
     try {
+      if (saveTimer.current) clearTimeout(saveTimer.current)
+      saveTimer.current = null
+      await pendingSave.current
       let pngDataUrl = ''
       try {
         pngDataUrl = exportBoardPng('blank', [objects], undefined, currentBackgroundUrl)
       } catch (err) {
         console.warn('Canvas export to PNG failed (likely cross-origin tainted canvas):', err)
       }
-      const currentDoc = buildDoc(objects, currentBackgroundUrl)
+      const currentDoc = buildDoc(slateRef.current, renderedPagesRef.current)
       const attachments = []
       if (pngDataUrl && pngDataUrl.startsWith('data:image/')) {
         attachments.push({
@@ -234,8 +523,11 @@ export default function StudentAssignmentSlate({
         onSubmitted?.(data.submission)
         onClose()
       }, 2000)
-    } catch {
+    } catch (error) {
+      submitLock.current = false
       setSubmitting(false)
+      setActionError(error instanceof Error ? error.message : 'Your work could not be submitted. Try again.')
+      if (draftRevision.current !== savedRevision.current) saveTimer.current = setTimeout(flushAutoSave, 1200)
     }
   }
 
@@ -246,13 +538,12 @@ export default function StudentAssignmentSlate({
         ? 'Saved to cloud'
         : 'Unsaved changes'
 
-  const isCollab = assignment.type === 'real_time_collab' || assignment.submission_types?.includes('real_time_collab')
-  const isPastTimeLimit = isCollab && !!assignment.due_date && new Date(assignment.due_date).getTime() < Date.now()
-
   const saveLabelClass =
     saveStatus === 'saved'
       ? 'text-emerald-700 bg-emerald-50 border-emerald-200'
       : 'text-amber-700 bg-amber-50 border-amber-200'
+
+  const activeMaterial = materials.find(({ url }) => url === backgroundUrl || (activePdfSource && pdfSourceUrl(url) === activePdfSource))
 
   return (
     <div className="fixed inset-0 z-50 flex flex-col bg-slate-900/80 backdrop-blur-sm">
@@ -260,19 +551,47 @@ export default function StudentAssignmentSlate({
       <header className="flex shrink-0 flex-wrap items-center gap-3 border-b border-slate-200 bg-white px-4 py-3">
         <h2 className="flex-1 truncate text-sm font-bold text-slate-900">{assignment.title}</h2>
 
-        {/* Attachment / Background Selector */}
-        {materialsList.length > 1 && (
+        {slides.length > 1 ? (
+          <nav aria-label="Assignment slides" onKeyDown={(event) => event.stopPropagation()} className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => handleSlideChange(-1)}
+              disabled={activeSlideIndex === 0 || submitting || closing}
+              aria-label="Previous slide"
+              className="inline-flex min-h-9 items-center gap-1 rounded-[9px] border border-slate-200 px-2 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+            >
+              <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+              Prev
+            </button>
+            <span aria-live="polite" className="whitespace-nowrap text-xs font-semibold tabular-nums text-slate-700" title={activeMaterial?.title}>
+              Slide {activeSlideIndex + 1} of {slides.length}
+            </span>
+            <button
+              type="button"
+              onClick={() => handleSlideChange(1)}
+              disabled={activeSlideIndex === slides.length - 1 || submitting || closing}
+              aria-label="Next slide"
+              className="inline-flex min-h-9 items-center gap-1 rounded-[9px] border border-slate-200 px-2 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+            >
+              Next
+              <ChevronRight className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </nav>
+        ) : materials.length > 0 && (
           <div className="flex items-center gap-1.5" data-testid="slate-background-selector">
-            <span className="text-[11px] font-semibold text-slate-500 whitespace-nowrap">
-              Background:
+            <span className="whitespace-nowrap text-[11px] font-semibold text-slate-500">
+              Background
             </span>
             <select
               aria-label="Select background attachment"
-              value={currentBackgroundUrl || ''}
+              value={activeMaterial?.url || backgroundUrl || ''}
               onChange={(e) => handleSelectBackground(e.target.value)}
+              disabled={isReadOnly}
               className="rounded-[9px] border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-800 shadow-2xs hover:bg-white focus:border-slate-400 focus:outline-hidden"
             >
-              {materialsList.map((mat) => (
+              <option value="">Blank canvas</option>
+              {backgroundUrl && !activeMaterial && <option value={backgroundUrl}>Saved background</option>}
+              {materials.map((mat) => (
                 <option key={mat.id} value={mat.url}>
                   {mat.title}
                 </option>
@@ -309,8 +628,9 @@ export default function StudentAssignmentSlate({
 
         <button
           type="button"
-          onClick={onClose}
-          className="rounded-full p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+          onClick={handleClose}
+          disabled={submitting || closing}
+          className="rounded-full p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 disabled:opacity-40"
           title="Close"
         >
           <X className="h-4 w-4" />
@@ -319,10 +639,10 @@ export default function StudentAssignmentSlate({
         <button
           type="button"
           onClick={handleSubmit}
-          disabled={submitting || isPastTimeLimit}
-          className="rounded-[9px] bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
+          disabled={isReadOnly}
+          className="rounded-[9px] bg-[var(--navy)] px-4 py-2 text-xs font-bold text-white hover:bg-[var(--navy-hover)] disabled:opacity-50"
         >
-          {submitting ? 'Submitting…' : 'Turn In Assignment'}
+          {submitting ? 'Submitting…' : 'Turn in assignment'}
         </button>
       </header>
 
@@ -330,6 +650,25 @@ export default function StudentAssignmentSlate({
       {isPastTimeLimit && (
         <div className="bg-rose-100 border-b border-rose-200 p-2 text-center text-xs font-semibold text-rose-800">
           Collab session has ended. Canvas is locked.
+        </div>
+      )}
+
+      {isPdfLoading && (
+        <div role="status" className="border-b border-slate-200 bg-slate-50 p-2 text-center text-xs font-semibold text-slate-600">
+          Loading worksheet…
+        </div>
+      )}
+      {pdfUnavailable && (
+        <div role="status" className="border-b border-amber-200 bg-amber-50 p-2 text-center text-xs font-semibold text-amber-800">
+          This worksheet couldn&apos;t load. You can still draw or{' '}
+          <a href={`${activePdfSource}${pdfPageNumber ? `#page=${pdfPageNumber}` : ''}`} target="_blank" rel="noreferrer" className="underline">
+            open the original PDF
+          </a>.
+        </div>
+      )}
+      {actionError && (
+        <div role="alert" className="border-b border-rose-200 bg-rose-50 p-2 text-center text-xs font-semibold text-rose-800">
+          {actionError}
         </div>
       )}
 
@@ -364,7 +703,7 @@ export default function StudentAssignmentSlate({
               <button
                 key={id}
                 type="button"
-                disabled={isPastTimeLimit}
+                disabled={isReadOnly}
                 onClick={() => setTool(id)}
                 className={`inline-flex items-center gap-1 rounded-[9px] px-2.5 py-1.5 text-[11px] font-semibold ${
                   tool === id
@@ -386,7 +725,7 @@ export default function StudentAssignmentSlate({
               <button
                 key={c.value}
                 type="button"
-                disabled={isPastTimeLimit}
+                disabled={isReadOnly}
                 onClick={() => setColor(c.value)}
                 title={c.label}
                 className={`h-6 w-6 rounded-full border-2 transition-transform hover:scale-110 ${
@@ -405,7 +744,7 @@ export default function StudentAssignmentSlate({
               <button
                 key={s.value}
                 type="button"
-                disabled={isPastTimeLimit}
+                disabled={isReadOnly}
                 onClick={() => setStrokeWidth(s.value)}
                 className={`rounded-[7px] px-2 py-1 text-[10px] font-semibold ${
                   strokeWidth === s.value
@@ -424,8 +763,8 @@ export default function StudentAssignmentSlate({
           <div className="flex items-center gap-1">
             <button
               type="button"
-              onClick={handleUndo}
-              disabled={!canUndo(history) || isPastTimeLimit}
+              onClick={() => updateHistory(undo)}
+              disabled={!canUndo(history) || isReadOnly}
               title="Undo"
               className="rounded-[9px] border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-50 disabled:opacity-40"
             >
@@ -433,8 +772,8 @@ export default function StudentAssignmentSlate({
             </button>
             <button
               type="button"
-              onClick={handleRedo}
-              disabled={!canRedo(history) || isPastTimeLimit}
+              onClick={() => updateHistory(redo)}
+              disabled={!canRedo(history) || isReadOnly}
               title="Redo"
               className="rounded-[9px] border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-50 disabled:opacity-40"
             >
@@ -442,8 +781,8 @@ export default function StudentAssignmentSlate({
             </button>
             <button
               type="button"
-              onClick={handleClear}
-              disabled={isPastTimeLimit}
+              onClick={() => handleChange([])}
+              disabled={isReadOnly}
               title="Clear board"
               className="inline-flex items-center gap-1 rounded-[9px] border border-rose-200 px-2 py-1.5 text-[11px] font-medium text-rose-600 hover:bg-rose-50"
             >
@@ -456,6 +795,7 @@ export default function StudentAssignmentSlate({
         {/* Canvas */}
         <div className="flex flex-1 items-start justify-center overflow-auto p-4">
           <BoardCanvas
+            key={activeSlide.id}
             objects={objects}
             template="blank"
             backgroundUrl={currentBackgroundUrl}
@@ -463,7 +803,7 @@ export default function StudentAssignmentSlate({
             color={color}
             width={strokeWidth}
             zoom={1}
-            readOnly={isPastTimeLimit}
+            readOnly={isReadOnly}
             onChange={handleChange}
             className="max-h-full h-full shadow-lg border-slate-300"
           />

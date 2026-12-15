@@ -860,6 +860,7 @@ export default function AssignmentsClient({
 
   const handleSaveAssignment = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (builderSubmitting || builderFileUploading) return
     if (!builderTitle.trim()) {
       setBuilderError('Please provide an assignment title.')
       setBuilderStep(1)
@@ -1622,34 +1623,44 @@ export default function AssignmentsClient({
     setBuilderTplAllowAnnotate(false)
   }
 
-  const handleBuilderFileUpload = async (file: File) => {
-    if (!file) return
+  const handleBuilderFileUpload = async (files: FileList | File[]) => {
+    if (builderSubmitting || builderFileUploading || !files.length) return
+    const sortedFiles = Array.from(files).sort((a, b) =>
+      a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }),
+    )
+    const materials: TemplateMaterial[] = []
+    const errors: string[] = []
     setBuilderFileUploading(true)
     setBuilderError(null)
     try {
-      const form = new FormData()
-      form.append('file', file)
-      const res = await fetch('/api/learning-files', { method: 'POST', body: form })
-      const data = await res.json()
-      if (!res.ok) throw new Error(data.error || 'The file could not be uploaded.')
-      const fileId = data.file?.id || data.resource?.file_id
-      if (!fileId) throw new Error('File upload succeeded but no file ID was returned.')
+      for (const file of sortedFiles) {
+        try {
+          const form = new FormData()
+          form.append('file', file)
+          const res = await fetch('/api/learning-files', { method: 'POST', body: form })
+          const data = await res.json()
+          if (!res.ok) throw new Error(data.error || 'The file could not be uploaded.')
+          const fileId = data.file?.id || data.resource?.file_id
+          if (!fileId) throw new Error('File upload succeeded but no file ID was returned.')
 
-      const fileName = file.name || data.file?.name || data.resource?.title || 'Uploaded Material'
-      const fileUrl = `/api/learning-files/${fileId}?preview=1`
-      const detectedType = detectTemplateType(fileUrl, fileName)
+          const fileName = file.name || data.file?.name || data.resource?.title || 'Uploaded Material'
+          const fileUrl = `/api/learning-files/${fileId}?preview=1`
+          materials.push(createTemplateMaterial({
+            title: fileName,
+            url: fileUrl,
+            type: detectTemplateType(fileUrl, fileName),
+            allowCopy: true,
+            allowWhiteboardAnnotation: true,
+          }))
+        } catch (err) {
+          console.error('Error uploading template file:', err)
+          const message = err instanceof Error ? err.message : 'The file could not be uploaded.'
+          errors.push(sortedFiles.length > 1 ? `${file.name}: ${message}` : message)
+        }
+      }
 
-      const mat = createTemplateMaterial({
-        title: fileName,
-        url: fileUrl,
-        type: detectedType,
-        allowCopy: true,
-        allowWhiteboardAnnotation: true,
-      })
-      setBuilderTemplateMaterials((prev) => [...prev, mat])
-    } catch (err) {
-      console.error('Error uploading template file:', err)
-      setBuilderError(err instanceof Error ? err.message : 'Error uploading file')
+      if (materials.length) setBuilderTemplateMaterials((prev) => [...prev, ...materials])
+      if (errors.length) setBuilderError(errors.join(' '))
     } finally {
       setBuilderFileUploading(false)
       if (builderFileInputRef.current) {
@@ -2162,7 +2173,8 @@ export default function AssignmentsClient({
               <button
                 type="button"
                 onClick={() => setIsBuilderOpen(false)}
-                className="rounded-full p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+                disabled={builderFileUploading}
+                className="rounded-full p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 disabled:opacity-50"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -2218,9 +2230,10 @@ export default function AssignmentsClient({
 
             {/* Form Body */}
             <form onSubmit={handleSaveAssignment} className="flex flex-1 flex-col overflow-hidden">
+              <div role="status" className="sr-only">{builderFileUploading ? 'Uploading files…' : ''}</div>
               <div className="flex-1 space-y-5 overflow-y-auto p-6">
                 {builderError && (
-                  <div className="rounded-[11px] border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800">
+                  <div role="alert" className="rounded-[11px] border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800">
                     {builderError}
                   </div>
                 )}
@@ -2451,28 +2464,30 @@ export default function AssignmentsClient({
                         <input
                           type="file"
                           ref={builderFileInputRef}
+                          multiple
+                          disabled={builderSubmitting || builderFileUploading}
                           accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.png,.jpg,.jpeg,.webp"
                           className="hidden"
                           onChange={(e) => {
-                            const file = e.target.files?.[0]
-                            if (file) void handleBuilderFileUpload(file)
+                            const files = e.currentTarget.files
+                            if (files?.length) void handleBuilderFileUpload(files)
                           }}
                         />
                         <button
                           type="button"
                           onClick={() => builderFileInputRef.current?.click()}
-                          disabled={builderFileUploading}
+                          disabled={builderSubmitting || builderFileUploading}
                           className="inline-flex min-h-10 items-center justify-center gap-2 rounded-[11px] bg-[var(--navy)] px-4 py-2 text-xs font-semibold text-white shadow-2xs hover:bg-[var(--navy-hover)] disabled:opacity-50 cursor-pointer"
                         >
                           {builderFileUploading ? (
                             <>
                               <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white border-t-transparent" />
-                              <span>Uploading file…</span>
+                              <span>Uploading files…</span>
                             </>
                           ) : (
                             <>
                               <Paperclip className="h-3.5 w-3.5" />
-                              <span>Upload File / PDF / Worksheet</span>
+                              <span>Upload files</span>
                             </>
                           )}
                         </button>
@@ -2695,7 +2710,8 @@ export default function AssignmentsClient({
                     <button
                       type="button"
                       onClick={() => setIsBuilderOpen(false)}
-                      className="rounded-[11px] border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                      disabled={builderFileUploading}
+                      className="rounded-[11px] border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
                     >
                       Cancel
                     </button>
@@ -2727,13 +2743,14 @@ export default function AssignmentsClient({
                       <button
                         type="button"
                         onClick={() => setIsBuilderOpen(false)}
-                        className="rounded-[11px] border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                        disabled={builderFileUploading}
+                        className="rounded-[11px] border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
                       >
                         Cancel
                       </button>
                       <button
                         type="submit"
-                        disabled={builderSubmitting}
+                        disabled={builderSubmitting || builderFileUploading}
                         className="rounded-[11px] bg-[var(--navy)] px-5 py-2 text-xs font-semibold text-white shadow-xs hover:bg-[var(--navy-hover)] disabled:opacity-50"
                       >
                         {builderSubmitting
@@ -3573,13 +3590,12 @@ export default function AssignmentsClient({
 
                 return materials.map((mat: TemplateMaterial) => {
                   const badge = getTemplateBadgeInfo(mat.type)
-                  const canOpen =
-                    mat.allow_copy ||
-                    mat.type === 'pdf' ||
-                    mat.type === 'image' ||
-                    mat.type === 'generic' ||
-                    (mat.type as string) === 'link'
+                  const isFile = mat.type === 'pdf' || mat.type === 'image' || mat.type === 'generic' || (mat.type as string) === 'link'
                   const href = mat.doctored_url || mat.url
+                  const isUploadedFile = href.startsWith('/api/learning-files/')
+                  const fileHref = isUploadedFile ? href.replace(/\?preview=1$/, '') : href
+                  const fileAction = isUploadedFile ? 'Download file' : 'Open file'
+                  const FileActionIcon = isUploadedFile ? Download : ExternalLink
 
                   return (
                     <div key={mat.id} className="rounded-[13px] border border-blue-100 bg-gradient-to-br from-blue-50 to-slate-50 p-4">
@@ -3590,26 +3606,12 @@ export default function AssignmentsClient({
                         <span className="text-sm font-bold text-slate-900">{mat.title}</span>
                         <span className="ml-auto rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-600">{badge.label}</span>
                       </div>
-                      <div className="flex flex-wrap gap-2">
-                        {canOpen && (
-                          <a
-                            href={href}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-[11px] bg-[var(--navy)] px-4 py-2.5 text-sm font-semibold text-white shadow-xs hover:bg-[var(--navy-hover)]"
-                          >
-                            <CopyIcon className="h-4 w-4 shrink-0" />
-                            <div className="text-left">
-                              <div>{mat.type === 'pdf' || mat.type === 'image' || mat.type === 'generic' || (mat.type as string) === 'link' ? 'Open / Download File' : 'Open My Copy'}</div>
-                              <div className="text-[10px] font-normal opacity-80">{mat.type === 'pdf' || mat.type === 'image' || mat.type === 'generic' || (mat.type as string) === 'link' ? 'View or download worksheet' : 'Creates your personal copy'}</div>
-                            </div>
-                          </a>
-                        )}
+                      <div className="flex flex-wrap items-center gap-2">
                         {(mat.allow_whiteboard_annotation || mat.type === 'pdf' || mat.type === 'image') && (
                           <button
                             type="button"
                             onClick={() => { setSlateMaterial(mat); setSlateOpen(true) }}
-                            className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-[11px] border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm font-semibold text-emerald-900 hover:bg-emerald-100"
+                            className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-[11px] bg-[var(--navy)] px-4 py-2.5 text-sm font-semibold text-white shadow-xs hover:bg-[var(--navy-hover)]"
                           >
                             <PenLine className="h-4 w-4 shrink-0" />
                             <div className="text-left">
@@ -3617,6 +3619,29 @@ export default function AssignmentsClient({
                               <div className="text-[10px] font-normal opacity-70">Draw &amp; annotate directly in-app</div>
                             </div>
                           </button>
+                        )}
+                        {isFile ? (
+                          <a
+                            href={fileHref}
+                            target="_blank"
+                            rel="noreferrer"
+                            download={isUploadedFile || undefined}
+                            aria-label={`${fileAction} ${mat.title}`}
+                            title={fileAction}
+                            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-[11px] text-slate-600 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-600"
+                          >
+                            <FileActionIcon aria-hidden="true" className="h-4 w-4" />
+                          </a>
+                        ) : mat.allow_copy && (
+                          <a
+                            href={href}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex min-h-11 items-center gap-2 rounded-[11px] px-3 text-sm font-semibold text-slate-700 hover:bg-slate-100"
+                          >
+                            <CopyIcon aria-hidden="true" className="h-4 w-4 shrink-0" />
+                            Open my copy
+                          </a>
                         )}
                       </div>
                     </div>
@@ -4440,6 +4465,13 @@ export default function AssignmentsClient({
           onClose={() => {
             setSlateOpen(false)
             setSlateMaterial(null)
+          }}
+          onDraftSaved={(draft) => {
+            const saved = draft as SubmissionData
+            setSubmissions((previous) => [
+              ...previous.filter((submission) => submission.assignment_id !== saved.assignment_id),
+              saved.submission_type === 'draft' ? { ...saved, status: 'draft' } : saved,
+            ])
           }}
           onSubmitted={(newSub) => {
             setSlateOpen(false)

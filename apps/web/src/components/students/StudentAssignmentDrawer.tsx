@@ -109,6 +109,9 @@ export default function StudentAssignmentDrawer({
   const [slateOpen, setSlateOpen] = useState(false)
   const [slateMaterial, setSlateMaterial] = useState<TemplateMaterial | null>(null)
   const [currentSubmission, setCurrentSubmission] = useState<any>(existingSubmission || null)
+  const [submissionLookup, setSubmissionLookup] = useState<{ key: string; failed: boolean } | null>(null)
+  const [lookupAttempt, setLookupAttempt] = useState(0)
+  const submissionKey = `${assignment.id}:${studentId ?? ''}`
 
   React.useEffect(() => {
     if (existingSubmission) {
@@ -129,11 +132,17 @@ export default function StudentAssignmentDrawer({
       return
     }
     if (isOpen && assignment.id) {
-      fetch(`/api/assignments/${assignment.id}/submit${studentId ? `?studentId=${studentId}` : ''}`)
-        .then((res) => (res.ok ? res.json() : null))
+      const controller = new AbortController()
+      fetch(`/api/assignments/${assignment.id}/submit${studentId ? `?studentId=${studentId}` : ''}`, { signal: controller.signal })
+        .then((res) => {
+          if (!res.ok) throw new Error('Submission could not be loaded.')
+          return res.json()
+        })
         .then((data) => {
+          if (controller.signal.aborted) return
+          setCurrentSubmission(data?.submission ?? null)
+          setSubmissionLookup({ key: submissionKey, failed: false })
           if (data?.submission) {
-            setCurrentSubmission(data.submission)
             if (data.submission.quiz_answers?._work_link) {
               setDraftLink(data.submission.quiz_answers._work_link)
             }
@@ -149,15 +158,56 @@ export default function StudentAssignmentDrawer({
             }
           }
         })
-        .catch(() => {})
+        .catch(() => {
+          if (!controller.signal.aborted) setSubmissionLookup({ key: submissionKey, failed: true })
+        })
+      return () => controller.abort()
     }
-  }, [isOpen, assignment.id, studentId, existingSubmission])
+  }, [isOpen, assignment.id, studentId, existingSubmission, submissionKey, lookupAttempt])
 
   if (!isOpen) return null
 
   const isRealTimeCollab =
     assignment.submission_types?.includes('real_time_collab') ||
     (assignment as any).type === 'real_time_collab'
+
+  const lookupFailed = submissionLookup?.key === submissionKey && submissionLookup.failed
+  const submissionReady = existingSubmission || (submissionLookup?.key === submissionKey && !lookupFailed)
+  if ((isRealTimeCollab || slateOpen) && !submissionReady) {
+    return (
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/80 p-4">
+        <div className="max-w-sm space-y-3 rounded-[13px] border border-slate-200 bg-white p-5 shadow-lg">
+          <p role="status" className="text-sm text-slate-700">
+            {lookupFailed ? 'Your saved work couldn’t be loaded.' : 'Loading your saved work…'}
+          </p>
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                if (isRealTimeCollab) onClose()
+                else setSlateOpen(false)
+              }}
+              className="rounded-[9px] border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              Close
+            </button>
+            {lookupFailed && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSubmissionLookup(null)
+                  setLookupAttempt((attempt) => attempt + 1)
+                }}
+                className="rounded-[9px] bg-[var(--navy)] px-3 py-2 text-xs font-semibold text-white hover:bg-[var(--navy-hover)]"
+              >
+                Try again
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+    )
+  }
 
   if (isRealTimeCollab) {
     const effectiveMaterial =
@@ -181,6 +231,7 @@ export default function StudentAssignmentDrawer({
         existingDoc={currentSubmission?.quiz_answers?._board_doc || currentSubmission?.response}
         existingSubmission={currentSubmission}
         onClose={onClose}
+        onDraftSaved={setCurrentSubmission}
         onSubmitted={(newSub) => {
           setCurrentSubmission(newSub)
           onSubmitSuccess?.(newSub)
@@ -1334,6 +1385,7 @@ export default function StudentAssignmentDrawer({
             setSlateOpen(false)
             setSlateMaterial(null)
           }}
+          onDraftSaved={setCurrentSubmission}
           onSubmitted={(newSub) => {
             setSlateOpen(false)
             setSlateMaterial(null)
