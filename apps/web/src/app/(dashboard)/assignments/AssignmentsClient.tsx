@@ -468,6 +468,7 @@ export default function AssignmentsClient({
   const [collabSearch, setCollabSearch] = useState('')
   const [collabFilter, setCollabFilter] = useState<'all' | 'active' | 'working' | 'submitted' | 'not_started'>('all')
   const [collabViewMode, setCollabViewMode] = useState<'grid' | 'slide'>('grid')
+  const [collabGridColumns, setCollabGridColumns] = useState<2 | 3>(3)
   const [collabSlideIndex, setCollabSlideIndex] = useState(0)
   const [collabInspectStudent, setCollabInspectStudent] = useState<StudentRosterItem | null>(null)
   const [collabGradeMastery, setCollabGradeMastery] = useState<number | null>(null)
@@ -4686,6 +4687,35 @@ export default function AssignmentsClient({
                       <span>Slide View</span>
                     </button>
                   </div>
+
+                  {collabViewMode === 'grid' && (
+                    <div className="flex items-center rounded-lg border border-slate-200 bg-slate-100 p-0.5 shadow-2xs">
+                      <button
+                        type="button"
+                        onClick={() => setCollabGridColumns(2)}
+                        className={`px-2.5 py-1 text-xs font-semibold rounded-md transition ${
+                          collabGridColumns === 2
+                            ? 'bg-white text-slate-900 shadow-2xs'
+                            : 'text-slate-600 hover:text-slate-900'
+                        }`}
+                        title="2 per row (2×2)"
+                      >
+                        2 per row
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setCollabGridColumns(3)}
+                        className={`px-2.5 py-1 text-xs font-semibold rounded-md transition ${
+                          collabGridColumns === 3
+                            ? 'bg-white text-slate-900 shadow-2xs'
+                            : 'text-slate-600 hover:text-slate-900'
+                        }`}
+                        title="3 per row (3×3)"
+                      >
+                        3 per row
+                      </button>
+                    </div>
+                  )}
                 </div>
 
                 {/* Search box */}
@@ -4727,7 +4757,7 @@ export default function AssignmentsClient({
                 </div>
               ) : collabViewMode === 'grid' ? (
                 <div className="flex-1 overflow-y-auto p-6 bg-slate-50">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-4.5 max-w-7xl mx-auto">
+                  <div className={`grid gap-4.5 max-w-7xl mx-auto ${collabGridColumns === 2 ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3'}`}>
                     {filteredStudents.map((item) => {
                       const { student, sub, boardDoc, snapshotUrl, strokeCount, statusKey, statusLabel } = item
                       return (
