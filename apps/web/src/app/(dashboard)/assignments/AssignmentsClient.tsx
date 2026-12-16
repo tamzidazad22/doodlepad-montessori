@@ -3777,26 +3777,68 @@ export default function AssignmentsClient({
                   <div className="space-y-4">
                     <div className="flex flex-wrap items-center justify-between gap-3 rounded-[11px] border border-indigo-100 bg-indigo-50/50 p-3.5">
                       <div>
-                        <h4 className="text-xs font-bold text-indigo-900">Student Whiteboard Studio</h4>
+                        <h4 className="text-xs font-bold text-indigo-900">Interactive Assignment Slate</h4>
                         <p className="mt-0.5 text-[11px] text-indigo-700">
-                          Create, sketch, or annotate diagrams on the interactive whiteboard, then export or take a screenshot to attach.
+                          Draw, sketch, or annotate directly on your assignment slate. Your drawing autosaves automatically and attaches to this submission.
                         </p>
                       </div>
-                      <a
-                        href={`/whiteboard?assignment=${studentActiveAssignment.id}`}
-                        target="_blank"
-                        rel="noreferrer"
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const template = studentActiveAssignment.template_materials?.[0] || {
+                            id: 'blank',
+                            title: 'Blank Canvas',
+                            url: '',
+                            type: 'generic',
+                            allow_copy: false,
+                            allow_whiteboard_annotation: true,
+                          }
+                          setSlateMaterial(template)
+                          setSlateOpen(true)
+                        }}
                         className="inline-flex min-h-11 items-center gap-1.5 rounded-[9px] bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white shadow-xs hover:bg-indigo-700"
                       >
                         <PenTool className="h-3.5 w-3.5" />
-                        <span>Open Student Whiteboard</span>
-                        <ExternalLink className="h-3 w-3" />
-                      </a>
+                        <span>{existingSubmission?.quiz_answers?._board_doc ? '✏️ Resume Interactive Slate' : '🎨 Open Interactive Slate'}</span>
+                      </button>
                     </div>
+
+                    {!!existingSubmission?.quiz_answers?._board_doc && (
+                      <div className="flex items-center justify-between gap-3 rounded-[11px] border border-emerald-200 bg-emerald-50/60 p-3">
+                        <div className="flex items-center gap-2.5">
+                          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-emerald-100 text-emerald-700">
+                            <CheckCircle2 className="h-4 w-4" />
+                          </div>
+                          <div>
+                            <p className="text-xs font-semibold text-slate-800">Interactive Slate Progress Saved</p>
+                            <p className="text-[11px] text-emerald-700">Your canvas drawing is saved and attached to this submission.</p>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const template = studentActiveAssignment.template_materials?.[0] || {
+                              id: 'blank',
+                              title: 'Blank Canvas',
+                              url: '',
+                              type: 'generic',
+                              allow_copy: false,
+                              allow_whiteboard_annotation: true,
+                            }
+                            setSlateMaterial(template)
+                            setSlateOpen(true)
+                          }}
+                          className="inline-flex items-center gap-1.5 rounded-[8px] border border-emerald-300 bg-white px-2.5 py-1.5 text-xs font-medium text-emerald-800 hover:bg-emerald-50"
+                        >
+                          <PenTool className="h-3 w-3" />
+                          <span>Edit Slate</span>
+                        </button>
+                      </div>
+                    )}
 
                     <div className="space-y-2">
                       <label className="block text-xs font-semibold text-slate-700">
-                        Attach Exported Whiteboard Image or Drawing
+                        Or attach a photo of physical paper drawing / image file (optional)
                       </label>
                       {(studentDrawAttachment || (studentAttachmentUrl && (studentAttachmentName?.includes('Drawing') || studentAttachmentName?.includes('Whiteboard')))) ? (
                         <div className="flex items-center justify-between gap-3 rounded-[11px] border border-emerald-200 bg-emerald-50/60 p-3">

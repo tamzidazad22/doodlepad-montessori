@@ -195,9 +195,9 @@ test('AssignmentsClient renders file upload capabilities and input hooks for sub
   assert.match(clientSource, /accept="image\/png,image\/jpeg,image\/webp,image\/heic,image\/\*"/)
   assert.match(clientSource, /Or upload image from computer/)
 
-  // Whiteboard studio link and exported drawing upload
-  assert.match(clientSource, /Open Student Whiteboard/)
-  assert.match(clientSource, /\/whiteboard\?assignment=/)
+  // Interactive Assignment Slate launcher and manual drawing upload
+  assert.match(clientSource, /Interactive Assignment Slate/)
+  assert.match(clientSource, /Open Interactive Slate/)
   assert.match(clientSource, /accept="image\/\*,\.pdf"/)
 
   // Project link test button and auto prefixing
