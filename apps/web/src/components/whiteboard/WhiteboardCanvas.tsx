@@ -1514,20 +1514,20 @@ export default function BoardCanvas({
             )
           }
 
-          const fixedW = textEdit.width ? textEdit.width * scale : undefined
-          const approxCharW = editSize * 0.58
-          const contentW = Math.max(...lines.map((l) => l.length * approxCharW), 60) + Math.max(36, Math.round(editSize * 1.1))
-          const contentH = Math.max(lines.length, 1) * editSize * 1.3 * scale + (6 * scale)
-          const minW = Math.max(160, Math.round(editSize * 4.8))
-          const w = fixedW ?? Math.max(minW, contentW)
+          const placeholder = 'Type text...'
+          const rawMaxLen = lines.length === 1 && lines[0].length === 0 ? placeholder.length * 0.55 : Math.max(...lines.map((l) => l.length * 0.6))
+          const boardW = textEdit.width ?? (Math.max(rawMaxLen * editSize, 40) + 16)
+          const boardH = Math.max(1, lines.length) * editSize * 1.3 + 6
+          const w = Math.round(boardW * scale)
+          const h = Math.round(boardH * scale)
 
           const cornerR = 4.5
           const handleStroke = '#3b82f6'
           const corners = [
             { key: 'tl', cx: textEdit.x * scale - 2, cy: textEdit.y * scale - 2 },
-            { key: 'tr', cx: textEdit.x * scale + (typeof w === 'number' ? w : 0) + 2, cy: textEdit.y * scale - 2 },
-            { key: 'bl', cx: textEdit.x * scale - 2, cy: textEdit.y * scale + contentH + 2 },
-            { key: 'br', cx: textEdit.x * scale + (typeof w === 'number' ? w : 0) + 2, cy: textEdit.y * scale + contentH + 2 },
+            { key: 'tr', cx: textEdit.x * scale + w + 2, cy: textEdit.y * scale - 2 },
+            { key: 'bl', cx: textEdit.x * scale - 2, cy: textEdit.y * scale + h + 2 },
+            { key: 'br', cx: textEdit.x * scale + w + 2, cy: textEdit.y * scale + h + 2 },
           ]
 
           return (
@@ -1572,8 +1572,7 @@ export default function BoardCanvas({
                   left: textEdit.x * scale,
                   top: textEdit.y * scale,
                   width: w,
-                  height: contentH,
-                  minWidth: 220 * scale,
+                  height: h,
                   maxWidth: (BOARD_WIDTH - textEdit.x) * scale,
                   fontSize: `${editSize * scale}px`,
                   lineHeight: 1.3,
