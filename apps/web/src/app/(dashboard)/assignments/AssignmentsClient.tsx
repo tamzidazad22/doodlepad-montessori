@@ -5013,11 +5013,12 @@ export default function AssignmentsClient({
                                         ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                                         : 'bg-slate-100 text-slate-600 border border-slate-200'
                                     }`}
-                                    title={statusKey === 'active' ? `Active on Page ${slideInfo.currentPage}` : `Page ${slideInfo.currentPage} of ${slideInfo.pageCount}`}
+                                    title={formatSlidePageBadge(slideInfo, statusKey)}
                                   >
-                                    <span>📄</span>
                                     <span>
-                                      {statusKey === 'active'
+                                      {slideInfo.activeAttachmentTitle
+                                        ? `${slideInfo.activeAttachmentTitle} (${slideInfo.activeAttachmentPage}/${slideInfo.activeAttachmentPageCount})`
+                                        : statusKey === 'active'
                                         ? `Active on Page ${slideInfo.currentPage}`
                                         : slideInfo.hasMultiplePages
                                         ? `Page ${slideInfo.currentPage} of ${slideInfo.pageCount}`
@@ -5085,7 +5086,9 @@ export default function AssignmentsClient({
 
                                 <div className="flex items-center gap-1.5">
                                   <span className="text-[10px] font-bold">
-                                    Slide {safeCardSlideIndex + 1}/{slideInfo.pageCount}
+                                    {slideInfo.activeAttachmentTitle
+                                      ? `${slideInfo.activeAttachmentPage}/${slideInfo.activeAttachmentPageCount}`
+                                      : `Slide ${safeCardSlideIndex + 1}/${slideInfo.pageCount}`}
                                   </span>
                                   <div className="flex items-center gap-1">
                                     {slideInfo.slides.map((_, dotIdx) => {
@@ -5221,9 +5224,10 @@ export default function AssignmentsClient({
                                       : 'bg-slate-100 text-slate-600 border border-slate-200'
                                   }`}
                                 >
-                                  <span>📄</span>
                                   <span>
-                                    {statusKey === 'active'
+                                    {slideInfo.activeAttachmentTitle
+                                      ? `${slideInfo.activeAttachmentTitle} (${slideInfo.activeAttachmentPage}/${slideInfo.activeAttachmentPageCount})`
+                                      : statusKey === 'active'
                                       ? `Active on Page ${slideInfo.currentPage}`
                                       : slideInfo.hasMultiplePages
                                       ? `Page ${slideInfo.currentPage} of ${slideInfo.pageCount}`
@@ -5428,6 +5432,11 @@ export default function AssignmentsClient({
                                   </span>
                                 )}
                               </span>
+                              {inspectSlideInfo.activeAttachmentTitle && (
+                                <span className="shrink-0 inline-flex items-center gap-1 rounded-md bg-slate-100 text-slate-600 border border-slate-200 px-1.5 py-0.5 text-[10px] font-semibold">
+                                  {inspectSlideInfo.activeAttachmentTitle} ({inspectSlideInfo.activeAttachmentPage}/{inspectSlideInfo.activeAttachmentPageCount})
+                                </span>
+                              )}
                               {inspectSlideInfo.hasMultiplePages && (
                                 <span
                                   className={`shrink-0 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${

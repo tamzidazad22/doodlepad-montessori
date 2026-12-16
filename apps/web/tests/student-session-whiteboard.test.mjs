@@ -26,4 +26,5 @@ test('StudentSessions links to /student-work/whiteboard', () => {
 test('AssignmentsClient has no emoji slate buttons in template materials', () => {
   assert.doesNotMatch(assignmentsSrc, /🎨 Start Working on My Slate/)
   assert.doesNotMatch(assignmentsSrc, /✏️ Resume My Slate/)
+  assert.doesNotMatch(assignmentsSrc, /📄/)
 })

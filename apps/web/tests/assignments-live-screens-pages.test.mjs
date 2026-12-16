@@ -109,11 +109,11 @@ test('extractSlateSlideInfo fallback: handles empty, null, or undefined slides g
   assert.equal(emptySlidesInfo.totalStrokes, 1)
 })
 
-test('extractSlateSlideInfo: falls back to templateMaterials when slides array is missing', () => {
+test('extractSlateSlideInfo: with multiple templateMaterials but no slides array, falls back to single-page', () => {
   const templateMaterials = [
-    { id: 'mat-1', url: 'https://example.com/worksheet-p1.pdf' },
-    { id: 'mat-2', url: 'https://example.com/worksheet-p2.pdf' },
-    { id: 'mat-3', url: 'https://example.com/worksheet-p3.pdf' },
+    { id: 'mat-1', title: 'Worksheet P1', url: 'https://example.com/worksheet-p1.pdf' },
+    { id: 'mat-2', title: 'Worksheet P2', url: 'https://example.com/worksheet-p2.pdf' },
+    { id: 'mat-3', title: 'Worksheet P3', url: 'https://example.com/worksheet-p3.pdf' },
   ]
 
   const boardDoc = {
@@ -122,13 +122,79 @@ test('extractSlateSlideInfo: falls back to templateMaterials when slides array i
   }
 
   const info = extractSlateSlideInfo(boardDoc, templateMaterials)
-  assert.equal(info.pageCount, 3)
-  assert.equal(info.activeSlideIndex, 1)
-  assert.equal(info.currentPage, 2)
-  assert.equal(info.hasMultiplePages, true)
+  // Should be single-page (no slides array in boardDoc)
+  assert.equal(info.pageCount, 1)
+  assert.equal(info.activeSlideIndex, 0)
+  assert.equal(info.currentPage, 1)
+  assert.equal(info.hasMultiplePages, false)
   assert.equal(info.workedSlideCount, 1)
-  assert.equal(info.slides[1].objects.length, 1)
-  assert.equal(info.slides[0].objects.length, 0)
+  assert.equal(info.totalStrokes, 1)
+  // Should resolve attachment from backgroundUrl
+  assert.equal(info.activeAttachmentId, 'mat-2')
+  assert.equal(info.activeAttachmentTitle, 'Worksheet P2')
+  assert.equal(info.activeAttachmentPage, 1)
+  assert.equal(info.activeAttachmentPageCount, 1)
+})
+
+test('extractSlateSlideInfo: extracts attachment title from boardDoc explicit fields', () => {
+  const boardDoc = {
+    activeSlideIndex: 1,
+    activeAttachmentId: 'att-pdf',
+    activeAttachmentTitle: 'December Traditions Research.pdf',
+    activeAttachmentPage: 2,
+    activeAttachmentPageCount: 6,
+    slides: [
+      { id: 'slide-0', backgroundUrl: 'https://example.com/doc.pdf#doodlepad-pdf-page=1', objects: [] },
+      { id: 'slide-1', backgroundUrl: 'https://example.com/doc.pdf#doodlepad-pdf-page=2', objects: [{ type: 'path' }] },
+    ],
+  }
+
+  const info = extractSlateSlideInfo(boardDoc)
+  assert.equal(info.activeAttachmentId, 'att-pdf')
+  assert.equal(info.activeAttachmentTitle, 'December Traditions Research.pdf')
+  assert.equal(info.activeAttachmentPage, 2)
+  assert.equal(info.activeAttachmentPageCount, 6)
+})
+
+test('extractSlateSlideInfo: resolves attachment title from templateMaterials matching', () => {
+  const templateMaterials = [
+    { id: 'mat-1', title: 'Research Doc', url: 'https://example.com/doc.pdf' },
+    { id: 'mat-2', title: 'Worksheet Image', url: 'https://example.com/img.png' },
+  ]
+
+  const boardDoc = {
+    slides: [
+      { id: 'p1', backgroundUrl: 'https://example.com/doc.pdf#doodlepad-pdf-page=1', objects: [] },
+      { id: 'p2', backgroundUrl: 'https://example.com/doc.pdf#doodlepad-pdf-page=2', objects: [{ type: 'path' }] },
+      { id: 'p3', backgroundUrl: 'https://example.com/doc.pdf#doodlepad-pdf-page=3', objects: [] },
+      { id: 'img', backgroundUrl: 'https://example.com/img.png', objects: [] },
+    ],
+    activeSlideIndex: 1,
+  }
+
+  const info = extractSlateSlideInfo(boardDoc, templateMaterials)
+  assert.equal(info.activeAttachmentId, 'mat-1')
+  assert.equal(info.activeAttachmentTitle, 'Research Doc')
+  assert.equal(info.activeAttachmentPage, 2)
+  assert.equal(info.activeAttachmentPageCount, 3)
+})
+
+test('formatSlidePageBadge: returns title with (X/Y) notation', () => {
+  const info = {
+    slides: [],
+    activeSlideIndex: 1,
+    currentPage: 2,
+    pageCount: 4,
+    hasMultiplePages: true,
+    workedSlideCount: 1,
+    totalStrokes: 2,
+    activeAttachmentTitle: 'December Traditions Research.pdf',
+    activeAttachmentPage: 2,
+    activeAttachmentPageCount: 6,
+  }
+
+  assert.equal(formatSlidePageBadge(info), 'December Traditions Research.pdf (2/6)')
+  assert.equal(formatSlidePageBadge(info, 'active'), 'December Traditions Research.pdf (2/6)')
 })
 
 test('getSlideBoardDoc: creates single slide doc preserving slide-specific background and objects', () => {
@@ -163,6 +229,8 @@ test('formatSlidePageBadge: formats badges correctly for active and inactive stu
     hasMultiplePages: true,
     workedSlideCount: 1,
     totalStrokes: 2,
+    activeAttachmentPage: 1,
+    activeAttachmentPageCount: 5,
   }
 
   assert.equal(formatSlidePageBadge(multiPageInfo, 'active'), 'Active on Page 2')
@@ -176,6 +244,8 @@ test('formatSlidePageBadge: formats badges correctly for active and inactive stu
     hasMultiplePages: false,
     workedSlideCount: 1,
     totalStrokes: 1,
+    activeAttachmentPage: 1,
+    activeAttachmentPageCount: 1,
   }
 
   assert.equal(formatSlidePageBadge(singlePageInfo, 'active'), 'Active on Page 1')
@@ -202,4 +272,8 @@ test('AssignmentsClient source verification: integrates multi-slide controls in 
   assert.match(clientSource, /selectedSlideIndex/)
   assert.match(clientSource, /isStudentActiveSlide/)
   assert.match(clientSource, /Slide \{safeSlideIndex \+ 1\} of \{slideInfo\.pageCount\}/)
+
+  // 4. Attachment-aware page tracking
+  assert.match(clientSource, /activeAttachmentTitle/)
+  assert.match(clientSource, /activeAttachmentPage/)
 })

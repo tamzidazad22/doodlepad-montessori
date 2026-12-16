@@ -193,19 +193,50 @@ function expandPdfSlides(slate: SlateState, sourceUrl: string, pageCount: number
   return expanded ? { slides, activeSlideIndex } : slate
 }
 
-function buildDoc(slate: SlateState, renderedPages: ReadonlyMap<string, string | null>): SlateBoardDoc {
+function buildDoc(slate: SlateState, renderedPages: ReadonlyMap<string, string | null>, materials: SlateTemplateMaterial[]): SlateBoardDoc {
   const slides = slate.slides.map(({ backgroundUrl, history }) => ({
     backgroundUrl: backgroundUrl?.startsWith('blob:') ? undefined : backgroundUrl,
     objects: history.present,
   }))
   const active = slides[slate.activeSlideIndex]
   const backgroundUrl = (active.backgroundUrl && renderedPages.get(active.backgroundUrl)) || active.backgroundUrl
+
+  const activeBgUrl = active.backgroundUrl
+  const baseBgUrl = activeBgUrl?.split('#doodlepad-pdf-page=')[0]
+  const matchedMat = activeBgUrl
+    ? materials.find((m) => {
+        const matBase = m.url.split('#')[0]
+        return m.url === activeBgUrl || matBase === baseBgUrl
+      })
+    : undefined
+
+  let activeAttachmentPage = 1
+  let activeAttachmentPageCount = 1
+  if (matchedMat) {
+    const matchBase = matchedMat.url.split('#')[0]
+    activeAttachmentPageCount = 0
+    for (let i = 0; i < slides.length; i++) {
+      const sBg = slides[i].backgroundUrl
+      if (!sBg) continue
+      const sBase = sBg.split('#doodlepad-pdf-page=')[0]
+      if (sBase === matchBase) {
+        activeAttachmentPageCount++
+        if (i === slate.activeSlideIndex) activeAttachmentPage = activeAttachmentPageCount
+      }
+    }
+    if (activeAttachmentPageCount === 0) activeAttachmentPageCount = 1
+  }
+
   return {
     ...createEmptyBoard('blank', undefined, undefined, backgroundUrl),
     objects: active.objects,
     slides,
     activeSlideIndex: slate.activeSlideIndex,
-  }
+    activeAttachmentId: matchedMat?.id,
+    activeAttachmentTitle: matchedMat?.title || (activeBgUrl ? undefined : 'Blank canvas'),
+    activeAttachmentPage,
+    activeAttachmentPageCount,
+  } as any
 }
 
 export default function StudentAssignmentSlate({
@@ -272,7 +303,7 @@ export default function StudentAssignmentSlate({
         const response = await fetch(`/api/assignments/${assignment.id}/submissions/draft`, {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ boardDoc: buildDoc(slateRef.current, renderedPagesRef.current) }),
+          body: JSON.stringify({ boardDoc: buildDoc(slateRef.current, renderedPagesRef.current, materials) }),
         })
         if (!response.ok) throw new Error('Draft could not be saved.')
         const data = await response.json().catch(() => null) as { submission?: unknown } | null
@@ -539,6 +570,36 @@ export default function StudentAssignmentSlate({
     updateSlate(next, true)
   }
 
+  const handleAttachmentSwitch = (materialIndex: number) => {
+    if (isReadOnly || closeLock.current || submitLock.current) return
+    const current = slateRef.current
+
+    if (materialIndex < 0 || materialIndex >= materials.length) {
+      const blankSlideIdx = current.slides.findIndex((s) => !s.backgroundUrl)
+      if (blankSlideIdx !== -1) {
+        updateSlate({ ...current, activeSlideIndex: blankSlideIdx }, !isPastTimeLimit)
+      } else {
+        const newSlides = [...current.slides, createSlide(`blank-${Date.now()}`)]
+        updateSlate({ ...current, slides: newSlides, activeSlideIndex: newSlides.length - 1 }, true)
+      }
+      return
+    }
+
+    const targetMaterial = materials[materialIndex]
+    const targetUrl = targetMaterial.url
+    const targetBaseUrl = targetUrl.split('#')[0]
+
+    const matchIdx = current.slides.findIndex((s) => {
+      if (!s.backgroundUrl) return false
+      const slideBaseUrl = s.backgroundUrl.split('#doodlepad-pdf-page=')[0]
+      return s.backgroundUrl === targetUrl || slideBaseUrl === targetBaseUrl
+    })
+
+    if (matchIdx !== -1) {
+      updateSlate({ ...current, activeSlideIndex: matchIdx }, !isPastTimeLimit)
+    }
+  }
+
   const handleClose = async () => {
     if (closeLock.current || submitLock.current) return
     closeLock.current = true
@@ -572,7 +633,7 @@ export default function StudentAssignmentSlate({
       } catch (err) {
         console.warn('Canvas export to PNG failed (likely cross-origin tainted canvas):', err)
       }
-      const currentDoc = buildDoc(slateRef.current, renderedPagesRef.current)
+      const currentDoc = buildDoc(slateRef.current, renderedPagesRef.current, materials)
       const attachments = []
       if (pngDataUrl && pngDataUrl.startsWith('data:image/')) {
         attachments.push({
@@ -619,12 +680,32 @@ export default function StudentAssignmentSlate({
       : 'text-amber-700 bg-amber-50 border-amber-200'
 
   const activeMaterial = materials.find(({ url }) => url === backgroundUrl || (activePdfSource && pdfSourceUrl(url) === activePdfSource))
+  const activeMaterialIndex = activeMaterial ? materials.indexOf(activeMaterial) : -1
 
   return (
     <div className="fixed inset-0 z-50 flex flex-col bg-slate-900/80 backdrop-blur-sm">
       {/* Header */}
       <header className="flex shrink-0 flex-wrap items-center gap-3 border-b border-slate-200 bg-white px-4 py-3">
         <h2 className="flex-1 truncate text-sm font-bold text-slate-900">{assignment.title}</h2>
+
+        {materials.length > 1 && (
+          <div className="flex items-center gap-1.5" data-testid="slate-attachment-switcher">
+            <select
+              aria-label="Select attachment"
+              value={activeMaterialIndex}
+              onChange={(e) => handleAttachmentSwitch(Number(e.target.value))}
+              disabled={submitting || closing}
+              className="rounded-[9px] border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-800 shadow-2xs hover:bg-white focus:border-slate-400 focus:outline-hidden max-w-[220px] truncate"
+            >
+              <option value={-1}>Blank canvas</option>
+              {materials.map((mat, idx) => (
+                <option key={mat.id} value={idx}>
+                  {mat.title}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
 
         {slides.length > 1 ? (
           <>
@@ -681,7 +762,7 @@ export default function StudentAssignmentSlate({
                   Prev
                 </button>
                 <span aria-live="polite" className="whitespace-nowrap text-xs font-semibold tabular-nums text-slate-700" title={activeMaterial?.title}>
-                  Slide {activeSlideIndex + 1} of {slides.length}
+                  {activeMaterial?.title ? `${activeMaterial.title} - ` : ''}Page {activeSlideIndex + 1} of {slides.length}
                 </span>
                 <button
                   type="button"

@@ -21,6 +21,10 @@ export interface SlateSlideInfo {
   hasMultiplePages: boolean
   workedSlideCount: number
   totalStrokes: number
+  activeAttachmentId?: string
+  activeAttachmentTitle?: string
+  activeAttachmentPage: number
+  activeAttachmentPageCount: number
 }
 
 function safeParseJson(input: unknown): any {
@@ -34,12 +38,74 @@ function safeParseJson(input: unknown): any {
   return input
 }
 
+function resolveAttachmentInfo(
+  boardDoc: any,
+  slides: SlateSlideItem[],
+  activeSlideIndex: number,
+  templateMaterials?: Array<{ id?: string; title?: string; url?: string; preview_url?: string }>
+): { activeAttachmentId?: string; activeAttachmentTitle?: string; activeAttachmentPage: number; activeAttachmentPageCount: number } {
+  if (boardDoc?.activeAttachmentId || boardDoc?.activeAttachmentTitle) {
+    return {
+      activeAttachmentId: boardDoc.activeAttachmentId,
+      activeAttachmentTitle: boardDoc.activeAttachmentTitle,
+      activeAttachmentPage: typeof boardDoc.activeAttachmentPage === 'number' ? boardDoc.activeAttachmentPage : 1,
+      activeAttachmentPageCount: typeof boardDoc.activeAttachmentPageCount === 'number' ? boardDoc.activeAttachmentPageCount : 1,
+    }
+  }
+
+  if (!templateMaterials?.length || !slides.length) {
+    return { activeAttachmentPage: 1, activeAttachmentPageCount: slides.length || 1 }
+  }
+
+  const activeSlide = slides[activeSlideIndex]
+  const bgUrl = activeSlide?.backgroundUrl
+  if (!bgUrl) {
+    return { activeAttachmentTitle: 'Blank canvas', activeAttachmentPage: 1, activeAttachmentPageCount: 1 }
+  }
+
+  const baseBgUrl = bgUrl.split('#doodlepad-pdf-page=')[0]
+
+  const matchedMaterial = templateMaterials.find((m) => {
+    const materialUrl = m.url || m.preview_url || ''
+    const baseMaterialUrl = materialUrl.split('#')[0]
+    return materialUrl === bgUrl || baseMaterialUrl === baseBgUrl
+  })
+
+  if (!matchedMaterial) {
+    return { activeAttachmentPage: 1, activeAttachmentPageCount: slides.length || 1 }
+  }
+
+  const matchedBaseUrl = (matchedMaterial.url || matchedMaterial.preview_url || '').split('#')[0]
+  let attachmentPageCount = 0
+  let attachmentPage = 1
+  for (let i = 0; i < slides.length; i++) {
+    const slideBg = slides[i].backgroundUrl
+    if (!slideBg) continue
+    const slideBaseUrl = slideBg.split('#doodlepad-pdf-page=')[0]
+    if (slideBaseUrl === matchedBaseUrl) {
+      attachmentPageCount++
+      if (i === activeSlideIndex) {
+        attachmentPage = attachmentPageCount
+      }
+    }
+  }
+
+  if (attachmentPageCount === 0) attachmentPageCount = 1
+
+  return {
+    activeAttachmentId: matchedMaterial.id,
+    activeAttachmentTitle: matchedMaterial.title,
+    activeAttachmentPage: attachmentPage,
+    activeAttachmentPageCount: attachmentPageCount,
+  }
+}
+
 /**
  * Extracts normalized multi-slide metadata from student board docs or assignment templates.
  */
 export function extractSlateSlideInfo(
   rawBoardDoc: unknown,
-  templateMaterials?: Array<{ id?: string; url?: string; preview_url?: string }>
+  templateMaterials?: Array<{ id?: string; title?: string; url?: string; preview_url?: string }>
 ): SlateSlideInfo {
   const boardDoc = safeParseJson(rawBoardDoc)
 
@@ -86,6 +152,7 @@ export function extractSlateSlideInfo(
 
     const workedSlideCount = slides.filter((s) => s.objects.length > 0).length
     const totalStrokes = slides.reduce((acc, s) => acc + s.objects.length, 0)
+    const attachmentInfo = resolveAttachmentInfo(boardDoc, slides, activeSlideIndex, templateMaterials)
 
     return {
       slides,
@@ -95,41 +162,11 @@ export function extractSlateSlideInfo(
       hasMultiplePages: slides.length > 1,
       workedSlideCount,
       totalStrokes,
+      ...attachmentInfo,
     }
   }
 
-  // 3. If no slides array in boardDoc, check if assignment has multiple template_materials
-  if (Array.isArray(templateMaterials) && templateMaterials.length > 1) {
-    const rootObjects = Array.isArray(boardDoc?.objects) ? boardDoc.objects : []
-    const rootBackground = typeof boardDoc?.backgroundUrl === 'string' ? boardDoc.backgroundUrl : undefined
-
-    let matchedIndex = 0
-    if (rootBackground) {
-      const foundIdx = templateMaterials.findIndex((m) => (m.url || m.preview_url) === rootBackground)
-      if (foundIdx !== -1) matchedIndex = foundIdx
-    }
-
-    const slides: SlateSlideItem[] = templateMaterials.map((material, idx) => ({
-      id: material.id || `material-${idx}`,
-      backgroundUrl: material.url || material.preview_url || undefined,
-      objects: idx === matchedIndex ? rootObjects : [],
-    }))
-
-    const workedSlideCount = rootObjects.length > 0 ? 1 : 0
-    const totalStrokes = rootObjects.length
-
-    return {
-      slides,
-      activeSlideIndex: matchedIndex,
-      currentPage: matchedIndex + 1,
-      pageCount: slides.length,
-      hasMultiplePages: true,
-      workedSlideCount,
-      totalStrokes,
-    }
-  }
-
-  // 4. Fallback: single-page slate
+  // 3. Fallback: single-page slate
   const rootObjects = Array.isArray(boardDoc?.objects) ? boardDoc.objects : []
   const singleSlide: SlateSlideItem = {
     id: 'single-page',
@@ -139,6 +176,8 @@ export function extractSlateSlideInfo(
     templatePrompts: boardDoc?.templatePrompts,
   }
 
+  const attachmentInfo = resolveAttachmentInfo(boardDoc, [singleSlide], 0, templateMaterials)
+
   return {
     slides: [singleSlide],
     activeSlideIndex: 0,
@@ -147,6 +186,7 @@ export function extractSlateSlideInfo(
     hasMultiplePages: false,
     workedSlideCount: rootObjects.length > 0 ? 1 : 0,
     totalStrokes: rootObjects.length,
+    ...attachmentInfo,
   }
 }
 
@@ -189,6 +229,14 @@ export function getSlideBoardDoc(
  * Generates badge label according to student activity status and page count.
  */
 export function formatSlidePageBadge(slideInfo: SlateSlideInfo, statusKey?: string): string {
+  const title = slideInfo.activeAttachmentTitle
+  const page = slideInfo.activeAttachmentPage
+  const count = slideInfo.activeAttachmentPageCount
+  const pageNotation = `(${page}/${count})`
+
+  if (title) {
+    return `${title} ${pageNotation}`
+  }
   if (statusKey === 'active') {
     return `Active on Page ${slideInfo.currentPage}`
   }

@@ -41,7 +41,7 @@ test('Assignment Builder Step 1 includes Core Details and strips unneeded clutte
   assert.match(assignmentsClientSrc, /<DatePicker[\s\S]*?builderDueDate/)
   assert.doesNotMatch(assignmentsClientSrc, /type="time"/)
   // Due time defaults to 17:00 / 5:00 PM
-  assert.match(assignmentsClientSrc, /T17:00:00/)
+  assert.match(assignmentsClientSrc, /'17:00'/)
 
   // Objectives tag chips input stripped from builder
   assert.doesNotMatch(assignmentsClientSrc, /placeholder="Add an objective and press Enter"/)
