@@ -15,6 +15,8 @@ import {
   Highlighter,
   Type,
   Eraser,
+  FileText,
+  LayoutList,
 } from 'lucide-react'
 import type { PDFDocumentLoadingTask, PDFDocumentProxy, RenderTask } from 'pdfjs-dist'
 import BoardCanvas, { exportBoardPng } from '@/components/whiteboard/WhiteboardCanvas'
@@ -242,6 +244,8 @@ export default function StudentAssignmentSlate({
   const [submitted, setSubmitted] = useState(false)
   const [actionError, setActionError] = useState('')
   const [lastTimeCheck, setLastTimeCheck] = useState(Date.now)
+  const [viewMode, setViewMode] = useState<'single' | 'scroll'>('single')
+  const scrollContainerRef = useRef<HTMLDivElement>(null)
 
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const pendingSave = useRef(Promise.resolve())
@@ -416,6 +420,53 @@ export default function StudentAssignmentSlate({
     }
   }, [activePdf, backgroundUrl, pdfPageNumber, renderedPage, scheduleAutoSave])
 
+  useEffect(() => {
+    if (viewMode !== 'scroll') return
+    const controller = new AbortController()
+    const rasterizeRemaining = async () => {
+      const current = slateRef.current
+      const indices = current.slides
+        .map((_, i) => i)
+        .filter((i) => i !== current.activeSlideIndex)
+        .sort((a, b) => Math.abs(a - current.activeSlideIndex) - Math.abs(b - current.activeSlideIndex))
+      for (const idx of indices) {
+        if (controller.signal.aborted) return
+        const slide = current.slides[idx]
+        if (!slide.backgroundUrl) continue
+        if (renderedPagesRef.current.has(slide.backgroundUrl)) continue
+        const page = getPdfPage(slide.backgroundUrl)
+        if (!page) continue
+        const pdf = pdfDocuments.get(page.sourceUrl)
+        if (!pdf) continue
+        let renderTask: RenderTask | undefined
+        try {
+          const pdfPage = await pdf.getPage(page.pageNumber)
+          if (controller.signal.aborted) return
+          const size = pdfPage.getViewport({ scale: 1 })
+          const viewport = pdfPage.getViewport({ scale: BOARD_WIDTH / Math.max(size.width, size.height) })
+          const canvas = document.createElement('canvas')
+          canvas.width = Math.max(1, Math.ceil(viewport.width))
+          canvas.height = Math.max(1, Math.ceil(viewport.height))
+          renderTask = pdfPage.render({ canvas, viewport })
+          await renderTask.promise
+          if (controller.signal.aborted) return
+          const renderedUrl = canvas.toDataURL('image/jpeg', 0.82)
+          const images = new Map(renderedPagesRef.current).set(slide.backgroundUrl, renderedUrl)
+          renderedPagesRef.current = images
+          setRenderedPages(new Map(images))
+        } catch {
+          if (controller.signal.aborted) return
+          renderTask?.cancel()
+          const images = new Map(renderedPagesRef.current).set(slide.backgroundUrl!, null)
+          renderedPagesRef.current = images
+          setRenderedPages(new Map(images))
+        }
+      }
+    }
+    void rasterizeRemaining()
+    return () => controller.abort()
+  }, [viewMode, pdfDocuments])
+
   const currentBackgroundUrl = activePdfSource ? renderedPage || undefined : backgroundUrl
   const isPdfLoading = !!activePdfSource && (activePdf === undefined || (!!pdfPage && !!activePdf && renderedPage === undefined))
   const pdfUnavailable = !!activePdfSource && (activePdf === null || renderedPage === null)
@@ -451,6 +502,30 @@ export default function StudentAssignmentSlate({
     const nextIndex = current.activeSlideIndex + direction
     if (nextIndex < 0 || nextIndex >= current.slides.length) return
     updateSlate({ ...current, activeSlideIndex: nextIndex }, !isPastTimeLimit)
+  }
+
+  const handleScrollChange = useCallback((slideIndex: number, next: BoardObject[]) => {
+    if (isReadOnly || closeLock.current || submitLock.current) return
+    const current = slateRef.current
+    const slide = current.slides[slideIndex]
+    if (!slide) return
+    const newHistory = commit(slide.history, next)
+    if (newHistory === slide.history) return
+    const newSlides = [...current.slides]
+    newSlides[slideIndex] = { ...slide, history: newHistory }
+    updateSlate({ ...current, slides: newSlides, activeSlideIndex: slideIndex }, true)
+  }, [isReadOnly, updateSlate])
+
+  const handlePageJump = (index: number) => {
+    if (closeLock.current || submitLock.current) return
+    const current = slateRef.current
+    if (index < 0 || index >= current.slides.length) return
+    updateSlate({ ...current, activeSlideIndex: index }, !isPastTimeLimit)
+    if (viewMode === 'scroll') {
+      setTimeout(() => {
+        scrollContainerRef.current?.querySelector(`[data-slide-index="${index}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      }, 0)
+    }
   }
 
   const handleSelectBackground = (url: string) => {
@@ -552,31 +627,75 @@ export default function StudentAssignmentSlate({
         <h2 className="flex-1 truncate text-sm font-bold text-slate-900">{assignment.title}</h2>
 
         {slides.length > 1 ? (
-          <nav aria-label="Assignment slides" onKeyDown={(event) => event.stopPropagation()} className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => handleSlideChange(-1)}
-              disabled={activeSlideIndex === 0 || submitting || closing}
-              aria-label="Previous slide"
-              className="inline-flex min-h-9 items-center gap-1 rounded-[9px] border border-slate-200 px-2 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+          <>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => setViewMode('single')}
+                className={`inline-flex items-center gap-1 rounded-[9px] px-2 py-1.5 text-[11px] font-semibold ${
+                  viewMode === 'single'
+                    ? 'bg-[var(--navy)] text-white'
+                    : 'border border-slate-200 text-slate-600 hover:bg-slate-50'
+                }`}
+              >
+                <FileText className="h-3.5 w-3.5" />
+                Single Page
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode('scroll')}
+                className={`inline-flex items-center gap-1 rounded-[9px] px-2 py-1.5 text-[11px] font-semibold ${
+                  viewMode === 'scroll'
+                    ? 'bg-[var(--navy)] text-white'
+                    : 'border border-slate-200 text-slate-600 hover:bg-slate-50'
+                }`}
+              >
+                <LayoutList className="h-3.5 w-3.5" />
+                Vertical Scroll
+              </button>
+            </div>
+
+            <select
+              value={activeSlideIndex}
+              onChange={(e) => handlePageJump(Number(e.target.value))}
+              disabled={submitting || closing}
+              className="rounded-[9px] border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-800 shadow-2xs hover:bg-white focus:border-slate-400 focus:outline-hidden"
             >
-              <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-              Prev
-            </button>
-            <span aria-live="polite" className="whitespace-nowrap text-xs font-semibold tabular-nums text-slate-700" title={activeMaterial?.title}>
-              Slide {activeSlideIndex + 1} of {slides.length}
-            </span>
-            <button
-              type="button"
-              onClick={() => handleSlideChange(1)}
-              disabled={activeSlideIndex === slides.length - 1 || submitting || closing}
-              aria-label="Next slide"
-              className="inline-flex min-h-9 items-center gap-1 rounded-[9px] border border-slate-200 px-2 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40"
-            >
-              Next
-              <ChevronRight className="h-4 w-4" aria-hidden="true" />
-            </button>
-          </nav>
+              {slides.map((_, i) => (
+                <option key={i} value={i}>
+                  Page {i + 1} of {slides.length}
+                </option>
+              ))}
+            </select>
+
+            {viewMode === 'single' && (
+              <nav aria-label="Assignment slides" onKeyDown={(event) => event.stopPropagation()} className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleSlideChange(-1)}
+                  disabled={activeSlideIndex === 0 || submitting || closing}
+                  aria-label="Previous slide"
+                  className="inline-flex min-h-9 items-center gap-1 rounded-[9px] border border-slate-200 px-2 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+                >
+                  <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+                  Prev
+                </button>
+                <span aria-live="polite" className="whitespace-nowrap text-xs font-semibold tabular-nums text-slate-700" title={activeMaterial?.title}>
+                  Slide {activeSlideIndex + 1} of {slides.length}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => handleSlideChange(1)}
+                  disabled={activeSlideIndex === slides.length - 1 || submitting || closing}
+                  aria-label="Next slide"
+                  className="inline-flex min-h-9 items-center gap-1 rounded-[9px] border border-slate-200 px-2 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+                >
+                  Next
+                  <ChevronRight className="h-4 w-4" aria-hidden="true" />
+                </button>
+              </nav>
+            )}
+          </>
         ) : materials.length > 0 && (
           <div className="flex items-center gap-1.5" data-testid="slate-background-selector">
             <span className="whitespace-nowrap text-[11px] font-semibold text-slate-500">
@@ -793,20 +912,61 @@ export default function StudentAssignmentSlate({
         </div>
 
         {/* Canvas */}
-        <div className="flex flex-1 items-start justify-center overflow-auto p-4">
-          <BoardCanvas
-            key={activeSlide.id}
-            objects={objects}
-            template="blank"
-            backgroundUrl={currentBackgroundUrl}
-            tool={tool}
-            color={color}
-            width={strokeWidth}
-            zoom={1}
-            readOnly={isReadOnly}
-            onChange={handleChange}
-            className="max-h-full h-full shadow-lg border-slate-300"
-          />
+        <div ref={scrollContainerRef} className="flex flex-1 items-start justify-center overflow-auto p-4">
+          {viewMode === 'single' || slides.length <= 1 ? (
+            <BoardCanvas
+              key={activeSlide.id}
+              objects={objects}
+              template="blank"
+              backgroundUrl={currentBackgroundUrl}
+              tool={tool}
+              color={color}
+              width={strokeWidth}
+              zoom={1}
+              readOnly={isReadOnly}
+              onChange={handleChange}
+              className="max-h-full h-full shadow-lg border-slate-300"
+            />
+          ) : (
+            <div className="flex w-full max-w-4xl flex-col gap-6">
+              {slides.map((slide, index) => {
+                const slidePdfPage = getPdfPage(slide.backgroundUrl)
+                const slidePdfSource = slidePdfPage?.sourceUrl || (slide.backgroundUrl && pdfSources.includes(pdfSourceUrl(slide.backgroundUrl)) ? pdfSourceUrl(slide.backgroundUrl) : undefined)
+                const slideRendered = slide.backgroundUrl ? renderedPages.get(slide.backgroundUrl) : undefined
+                const slideBgUrl = slidePdfSource ? slideRendered || undefined : slide.backgroundUrl
+
+                return (
+                  <div
+                    key={slide.id}
+                    data-slide-index={index}
+                    className={`relative rounded-lg ${index === activeSlideIndex ? 'ring-2 ring-blue-500 ring-offset-2' : ''}`}
+                    onPointerDown={() => {
+                      if (index !== slateRef.current.activeSlideIndex) {
+                        updateSlate({ ...slateRef.current, activeSlideIndex: index }, !isPastTimeLimit)
+                      }
+                    }}
+                  >
+                    <div className="absolute left-2 top-2 z-10 rounded-md bg-slate-900/70 px-2 py-0.5 text-xs font-semibold text-white">
+                      Page {index + 1} of {slides.length}
+                    </div>
+                    <BoardCanvas
+                      key={slide.id}
+                      objects={slide.history.present}
+                      template="blank"
+                      backgroundUrl={slideBgUrl}
+                      tool={tool}
+                      color={color}
+                      width={strokeWidth}
+                      zoom={1}
+                      readOnly={isReadOnly}
+                      onChange={(next: BoardObject[]) => handleScrollChange(index, next)}
+                      className="w-full shadow-lg border-slate-300"
+                    />
+                  </div>
+                )
+              })}
+            </div>
+          )}
         </div>
       </div>
 
