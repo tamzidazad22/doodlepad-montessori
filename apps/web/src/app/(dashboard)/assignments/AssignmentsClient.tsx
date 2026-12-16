@@ -3728,13 +3728,10 @@ export default function AssignmentsClient({
                           })
                           setSlateOpen(true)
                         }}
-                        className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-[11px] border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm font-semibold text-emerald-900 hover:bg-emerald-100 transition shadow-2xs"
+                        className="h-9 px-3.5 text-xs font-semibold rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-900 hover:bg-emerald-100 inline-flex items-center gap-1.5 shadow-2xs transition"
                       >
-                        <PenLine className="h-4 w-4 shrink-0 text-emerald-700" />
-                        <div className="text-left">
-                          <div>{submissions.find(s => s.assignment_id === studentActiveAssignment?.id) ? '✏️ Resume My Slate' : '🎨 Start Working on My Slate'}</div>
-                          <div className="text-[10px] font-normal opacity-70">Draw &amp; annotate directly on your live canvas</div>
-                        </div>
+                        <PenLine className="h-3.5 w-3.5 shrink-0 text-emerald-700" />
+                        {submissions.find(s => s.assignment_id === studentActiveAssignment?.id) ? 'Resume Slate' : 'Start Working on Slate'}
                       </button>
                     </div>
                   )
@@ -3763,13 +3760,10 @@ export default function AssignmentsClient({
                           <button
                             type="button"
                             onClick={() => { setSlateMaterial(mat); setSlateOpen(true) }}
-                            className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-[11px] bg-[var(--navy)] px-4 py-2.5 text-sm font-semibold text-white shadow-xs hover:bg-[var(--navy-hover)]"
+                            className="h-9 px-3.5 text-xs font-semibold rounded-lg bg-[var(--navy)] text-white hover:bg-[var(--navy-hover)] inline-flex items-center gap-1.5 shadow-2xs transition"
                           >
-                            <PenLine className="h-4 w-4 shrink-0" />
-                            <div className="text-left">
-                              <div>{submissions.find(s => s.assignment_id === studentActiveAssignment?.id) ? '✏️ Resume My Slate' : '🎨 Start Working on My Slate'}</div>
-                              <div className="text-[10px] font-normal opacity-70">Draw &amp; annotate directly in-app</div>
-                            </div>
+                            <PenLine className="h-3.5 w-3.5 shrink-0" />
+                            {submissions.find(s => s.assignment_id === studentActiveAssignment?.id) ? 'Resume Slate' : 'Start Working on Slate'}
                           </button>
                         )}
                         {isFile ? (

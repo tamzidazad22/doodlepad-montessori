@@ -113,7 +113,7 @@ test('Teacher Live Collab Grid polls submissions every 2.5s and renders live stu
 test('Teacher Live Collab Grid includes inspection drawer with 1-click grading', () => {
   // Inspection modal state & triggers
   assert.match(assignmentsClientSrc, /collabInspectStudent/)
-  assert.match(assignmentsClientSrc, /handleSelectCollabStudent\(student\)/)
+  assert.match(assignmentsClientSrc, /handleSelectCollabStudent\(student[,\)]/)
 
   // 1-Click grading action buttons
   assert.match(assignmentsClientSrc, /1-Click Approve & Mark Reviewed/)
@@ -138,7 +138,7 @@ test('Student view opens directly into StudentAssignmentSlate for real_time_coll
   assert.match(assignmentsClientSrc, /id:\s*'blank'/)
   assert.match(assignmentsClientSrc, /title:\s*'Blank Canvas'/)
   assert.match(assignmentsClientSrc, /isRealTimeCollab && materials\.length === 0/)
-  assert.match(assignmentsClientSrc, /🎨 Start Working on My Slate/)
+  assert.match(assignmentsClientSrc, /Start Working on Slate/)
   assert.match(studentDrawerSrc, /id:\s*'blank'/)
   assert.match(studentDrawerSrc, /title:\s*'Blank Canvas'/)
 })

@@ -801,13 +801,13 @@ export default function StudentAssignmentDrawer({
                         setSlateMaterial(chosen)
                         setSlateOpen(true)
                       }}
-                      className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-[11px] bg-[var(--navy)] px-4 py-2.5 text-sm font-semibold text-white shadow-xs hover:bg-[var(--navy-hover)] transition"
+                      className="inline-flex h-9 w-full items-center justify-center gap-2 rounded-lg bg-[var(--navy)] px-3.5 text-xs font-semibold text-white shadow-2xs hover:bg-[var(--navy-hover)] transition"
                     >
                       <PenTool className="h-4 w-4 shrink-0" />
                       <span>
                         {currentSubmission?.quiz_answers?._board_doc || currentSubmission?.response
-                          ? '✏️ Resume My Slate'
-                          : '🎨 Open My Slate'}
+                          ? 'Resume My Slate'
+                          : 'Open My Slate'}
                       </span>
                     </button>
                   </div>

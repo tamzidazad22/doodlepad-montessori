@@ -518,7 +518,7 @@ export default function StudentSessions({
 
                   {/* Whiteboard Slate */}
                   <Link
-                    href={`/whiteboard?session=${hubSession.id}`}
+                    href={`/student-work/whiteboard?session=${hubSession.id}`}
                     onClick={() => setHubSession(null)}
                     className="flex min-h-11 w-full items-center justify-center gap-2.5 rounded-lg border-2 border-[var(--navy)] bg-[var(--navy)] px-5 py-2.5 text-sm font-bold text-white shadow-sm transition-colors hover:bg-[var(--navy-hover)]"
                   >

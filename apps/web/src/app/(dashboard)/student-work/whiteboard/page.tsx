@@ -47,7 +47,23 @@ export default async function StudentWhiteboardPage({
     starts_at: s.starts_at as string,
     title: (s.activity_snapshot as { title?: string } | null)?.title?.trim() || 'Class session',
   }))
-  const requested = isUuid(params.session) ? sessions.find((s) => s.id === params.session) : undefined
+  let requested = isUuid(params.session) ? sessions.find((s) => s.id === params.session) : undefined
+  if (!requested && isUuid(params.session)) {
+    const { data: row } = await db
+      .from('learning_sessions')
+      .select('id,class_id,starts_at,activity_snapshot')
+      .eq('id', params.session!)
+      .eq('school_id', student.school_id)
+      .maybeSingle()
+    if (row) {
+      requested = {
+        id: row.id as string,
+        class_id: row.class_id as string,
+        starts_at: row.starts_at as string,
+        title: (row.activity_snapshot as { title?: string } | null)?.title?.trim() || 'Class session',
+      }
+    }
+  }
   const initialClassId = classes.find((c) => c.id === (requested?.class_id ?? params.class))?.id ?? classes[0]?.id ?? ''
 
   const assignmentTitle = params.title ? decodeURIComponent(params.title) : null
