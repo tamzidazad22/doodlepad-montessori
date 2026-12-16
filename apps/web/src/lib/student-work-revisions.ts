@@ -114,12 +114,56 @@ export function determineInterfaceMode(
 }
 
 /**
+ * Partitions and prioritizes unsubmitted (todo) sessions:
+ * - Today's unsubmitted sessions (starts_at matches today) come FIRST, sorted chronologically by start time.
+ * - Future unsubmitted sessions (starts_at > today) come next.
+ * - Past overdue unsubmitted sessions (starts_at < today) come after today's sessions.
+ */
+export function sortTodoSessionsWithTodayPriority<S extends SessionLike>(
+  sessions: S[],
+  now = new Date(),
+): S[] {
+  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
+  const tomorrowStart = todayStart + 24 * 60 * 60 * 1000
+
+  const todaySessions: S[] = []
+  const futureSessions: S[] = []
+  const pastSessions: S[] = []
+
+  for (const s of sessions) {
+    const sDate = new Date(s.starts_at)
+    const time = sDate.getTime()
+    if (isNaN(time)) {
+      todaySessions.push(s)
+      continue
+    }
+
+    if (time >= todayStart && time < tomorrowStart) {
+      todaySessions.push(s)
+    } else if (time >= tomorrowStart) {
+      futureSessions.push(s)
+    } else {
+      pastSessions.push(s)
+    }
+  }
+
+  const byStart = (a: S, b: S) => Date.parse(a.starts_at) - Date.parse(b.starts_at)
+
+  todaySessions.sort(byStart)
+  futureSessions.sort(byStart)
+  pastSessions.sort(byStart)
+
+  return [...todaySessions, ...futureSessions, ...pastSessions]
+}
+
+/**
  * Categorizes learning sessions into todo, needs_revision, submitted, and reviewed.
  */
 export function groupStudentWorkWithRevisions<S extends SessionLike>(
   sessions: S[],
   records: { session_id: string }[],
   work: WorkWithRevisionLike[],
+  options?: { now?: Date; prioritizeToday?: boolean },
 ): WorkGroupsWithRevisions<S> {
   const recorded = new Set(records.map((r) => r.session_id))
   const workMap = new Map<string, WorkWithRevisionLike>()
@@ -150,8 +194,12 @@ export function groupStudentWorkWithRevisions<S extends SessionLike>(
     }
   }
 
+  const sortedTodo = options?.prioritizeToday !== false
+    ? sortTodoSessionsWithTodayPriority(todo, options?.now)
+    : todo.sort(byStart)
+
   return {
-    todo: todo.sort(byStart),
+    todo: sortedTodo,
     needs_revision: needs_revision.sort((a, b) => byStart(b, a)),
     submitted: submitted.sort((a, b) => byStart(b, a)),
     reviewed: reviewed.sort((a, b) => byStart(b, a)),

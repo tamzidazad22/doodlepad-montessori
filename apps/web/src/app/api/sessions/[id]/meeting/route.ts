@@ -9,8 +9,32 @@ type SessionRow = {
   class_id: string
   student_ids: string[] | null
   guide_ids: string[] | null
+  starts_at: string | null
+  ends_at: string | null
   activity_snapshot: Record<string, unknown> | null
   private_notes: string | null
+}
+
+function isWithinSessionMeetingWindow(startsAt?: string | null, endsAt?: string | null): boolean {
+  if (!startsAt) return false
+  const now = Date.now()
+  const start = new Date(startsAt).getTime()
+  if (isNaN(start)) return false
+  const windowStart = start - 15 * 60 * 1000 // 15 mins before starts_at
+
+  let windowEnd: number
+  if (endsAt) {
+    const end = new Date(endsAt).getTime()
+    if (!isNaN(end)) {
+      windowEnd = end + 30 * 60 * 1000 // 30 mins after ends_at
+    } else {
+      windowEnd = start + (60 + 30) * 60 * 1000
+    }
+  } else {
+    windowEnd = start + (60 + 30) * 60 * 1000
+  }
+
+  return now >= windowStart && now <= windowEnd
 }
 
 function resolveSessionMeetingUrl(session: SessionRow): string | null {
@@ -44,7 +68,7 @@ async function fetchSession(sessionId: string): Promise<SessionRow | null> {
   const admin = createAdminClient()
   const { data, error } = await admin
     .from('learning_sessions')
-    .select('id,school_id,class_id,student_ids,guide_ids,activity_snapshot,private_notes')
+    .select('id,school_id,class_id,student_ids,guide_ids,starts_at,ends_at,activity_snapshot,private_notes')
     .eq('id', sessionId)
     .maybeSingle()
   if (error) throw error
@@ -68,13 +92,40 @@ export async function GET(
     const effectiveUrl = (snap.meeting_url as string) || configuredUrl || null
 
     if (a.role === 'student') {
-      if (
-        session.school_id !== a.student!.school_id ||
-        !(session.student_ids ?? []).includes(a.student!.id)
-      ) {
+      let studentInClass = false
+      if (session.class_id) {
+        if ((a.student as any)?.class_id === session.class_id) {
+          studentInClass = true
+        } else {
+          const admin = createAdminClient()
+          const { data: cls } = await admin
+            .from('school_classes')
+            .select('student_ids')
+            .eq('id', session.class_id)
+            .maybeSingle()
+          if (cls && Array.isArray(cls.student_ids) && cls.student_ids.includes(a.student!.id)) {
+            studentInClass = true
+          }
+        }
+      }
+
+      const hasAccess =
+        session.school_id === a.student!.school_id &&
+        (
+          (session.student_ids ?? []).includes(a.student!.id) ||
+          studentInClass ||
+          !session.student_ids ||
+          session.student_ids.length === 0
+        )
+
+      if (!hasAccess) {
         return NextResponse.json({ error: 'Access denied.' }, { status: 403 })
       }
-      if (snap.meeting_active !== true) {
+
+      const isWithinMeetingWindow = isWithinSessionMeetingWindow(session.starts_at, session.ends_at)
+      const isJoinable = Boolean(snap.meeting_active) || (Boolean(effectiveUrl) && isWithinMeetingWindow)
+
+      if (!isJoinable) {
         return NextResponse.json({ active: false, meet_url: null, message: 'Online Session has not started yet.' })
       }
       return NextResponse.json({ active: true, meet_url: effectiveUrl, label: 'Online Session' })
@@ -82,9 +133,11 @@ export async function GET(
 
     if (a.role === 'parent') {
       const studentIds = session.student_ids ?? []
-      const hasChild = a.studentIds.some((id) => studentIds.includes(id))
+      const hasChild = a.studentIds.some((id) => studentIds.includes(id)) || studentIds.length === 0
       if (!hasChild) return NextResponse.json({ error: 'Access denied.' }, { status: 403 })
-      if (snap.meeting_active !== true) {
+      const isWithinMeetingWindow = isWithinSessionMeetingWindow(session.starts_at, session.ends_at)
+      const isJoinable = Boolean(snap.meeting_active) || (Boolean(effectiveUrl) && isWithinMeetingWindow)
+      if (!isJoinable) {
         return NextResponse.json({ active: false, meet_url: null, message: 'Online Session has not started yet.' })
       }
       return NextResponse.json({ active: true, meet_url: effectiveUrl, label: 'Online Session' })
@@ -94,8 +147,11 @@ export async function GET(
       return NextResponse.json({ error: 'Access denied.' }, { status: 403 })
     }
 
+    const isWithinMeetingWindow = isWithinSessionMeetingWindow(session.starts_at, session.ends_at)
+    const isJoinable = Boolean(snap.meeting_active) || (Boolean(effectiveUrl) && isWithinMeetingWindow)
+
     return NextResponse.json({
-      active: Boolean(snap.meeting_active),
+      active: isJoinable,
       meet_url: effectiveUrl,
       configured_url: configuredUrl,
     })

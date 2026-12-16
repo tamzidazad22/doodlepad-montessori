@@ -246,7 +246,12 @@ export default function StudentSessions({
           {g.items.map((s) => {
             const record = data.records.find((r) => r.session_id === s.id)
             const work = data.work.find((w) => w.session_id === s.id)
-            const isLive = Boolean(liveMeetings[s.id]?.meet_url)
+            const resourceMeet = s.activity.resources?.find(
+              (r) => r.url && /(meet\.google\.com|zoom\.us|teams\.microsoft\.com)/i.test(r.url)
+            )?.url
+            const isToday = new Date(s.starts_at).toDateString() === new Date().toDateString()
+            const activeMeetUrl = liveMeetings[s.id]?.meet_url || (isToday && resourceMeet ? resourceMeet : null)
+            const isLive = Boolean(activeMeetUrl)
 
             return (
               <article
@@ -270,11 +275,25 @@ export default function StudentSessions({
                         timeStyle: 'short',
                       }).format(new Date(s.starts_at))}{' '}
                       · {s.timezone} · {label(s.status)}
-                      {dueBadge(classifyWork(s, work, now)) && (
-                        <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 font-semibold text-amber-900">
-                          {dueBadge(classifyWork(s, work, now))}
-                        </span>
-                      )}
+                      {(() => {
+                        const badge = dueBadge(classifyWork(s, work, now))
+                        const isOverdue = !record && !work && new Date(s.ends_at || s.starts_at).getTime() < now
+                        if (badge) {
+                          return (
+                            <span className="ml-2 rounded-md bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-900">
+                              {badge}
+                            </span>
+                          )
+                        }
+                        if (isOverdue) {
+                          return (
+                            <span className="ml-2 rounded-md bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-900">
+                              Past due
+                            </span>
+                          )
+                        }
+                        return null
+                      })()}
                     </p>
                     {s.activity.description && (
                       <p className="mt-1.5 text-xs text-slate-600 line-clamp-2">
@@ -285,7 +304,7 @@ export default function StudentSessions({
 
                   {isLive && (
                     <a
-                      href={liveMeetings[s.id].meet_url}
+                      href={activeMeetUrl!}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="inline-flex min-h-11 w-full shrink-0 items-center justify-center gap-2 rounded-lg bg-emerald-500 px-4 py-2 text-sm font-bold text-white shadow hover:bg-emerald-600 transition-colors sm:w-auto"
@@ -417,7 +436,7 @@ export default function StudentSessions({
                   <div className="flex flex-wrap items-center gap-2">
                     {isLive ? (
                       <a
-                        href={liveMeetings[s.id].meet_url}
+                        href={activeMeetUrl!}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white shadow-xs hover:bg-emerald-700 sm:w-auto"
@@ -466,6 +485,14 @@ export default function StudentSessions({
           {hubSession && (() => {
             const hubWork = data.work.find(w => w.session_id === hubSession.id)
             const hubAssignments = data.assignments?.filter(a => a.session_id === hubSession.id) ?? []
+            const isHubToday = new Date(hubSession.starts_at).toDateString() === new Date().toDateString()
+            const hubResourceMeetUrl = hubSession.activity.resources?.find(
+              (r) => r.url && /(meet\.google\.com|zoom\.us|teams\.microsoft\.com)/i.test(r.url)
+            )?.url
+            const hubEffectiveMeetUrl = (hubMeeting?.active && hubMeeting.meet_url)
+              ? hubMeeting.meet_url
+              : (liveMeetings[hubSession.id]?.meet_url || (isHubToday && hubResourceMeetUrl ? hubResourceMeetUrl : hubMeeting?.meet_url) || null)
+            const canJoinMeeting = Boolean((hubMeeting?.active && hubMeeting.meet_url) || (isHubToday && hubEffectiveMeetUrl))
             return (
               <>
                 <DialogHeader>
@@ -498,9 +525,9 @@ export default function StudentSessions({
                         <Loader2 className="h-4 w-4 animate-spin" />
                         Checking meeting status…
                       </div>
-                    ) : hubMeeting?.active && hubMeeting.meet_url ? (
+                    ) : canJoinMeeting && hubEffectiveMeetUrl ? (
                       <a
-                        href={hubMeeting.meet_url}
+                        href={hubEffectiveMeetUrl}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="inline-flex min-h-11 w-full items-center justify-center gap-2.5 rounded-lg bg-emerald-500 px-5 py-2.5 text-sm font-bold text-white shadow-sm transition-colors hover:bg-emerald-600"

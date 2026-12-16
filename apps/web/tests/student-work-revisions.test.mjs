@@ -257,6 +257,32 @@ test('StudentSessions UI implements native HTML select for view mode and no pill
   assert.ok(content.includes('next_goal'), 'Must capture next_goal')
 })
 
+test('sortTodoSessionsWithTodayPriority partitions today sessions first, future next, and past overdue last', () => {
+  const mockNow = new Date('2026-12-16T12:00:00Z')
+  const sessions = [
+    { id: 'past_yesterday', status: 'planned', starts_at: '2026-12-15T09:00:00Z', ends_at: '2026-12-15T10:00:00Z' },
+    { id: 'future_tomorrow', status: 'planned', starts_at: '2026-12-17T09:00:00Z', ends_at: '2026-12-17T10:00:00Z' },
+    { id: 'today_afternoon', status: 'planned', starts_at: '2026-12-16T14:00:00Z', ends_at: '2026-12-16T15:00:00Z' },
+    { id: 'today_morning', status: 'planned', starts_at: '2026-12-16T09:00:00Z', ends_at: '2026-12-16T10:00:00Z' },
+  ]
+
+  const sorted = swr.sortTodoSessionsWithTodayPriority(sessions, mockNow)
+  assert.deepEqual(sorted.map(s => s.id), [
+    'today_morning',
+    'today_afternoon',
+    'future_tomorrow',
+    'past_yesterday',
+  ])
+
+  const grouped = swr.groupStudentWorkWithRevisions(sessions, [], [], { now: mockNow })
+  assert.deepEqual(grouped.todo.map(s => s.id), [
+    'today_morning',
+    'today_afternoon',
+    'future_tomorrow',
+    'past_yesterday',
+  ])
+})
+
 test('zero sparkles, wands, or magic emojis across new files', () => {
   const checkFiles = [
     'src/lib/student-work-revisions.ts',

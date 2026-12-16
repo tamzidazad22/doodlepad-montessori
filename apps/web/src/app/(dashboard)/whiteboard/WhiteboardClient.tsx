@@ -2332,7 +2332,7 @@ function Studio({
           )}
 
           {/* Filter toolbar */}
-          <div className="flex flex-col gap-2.5 rounded-xl border border-[var(--line)] bg-white p-3 shadow-2xs">
+          <div className="flex flex-col gap-2.5 rounded-lg border border-[var(--line)] bg-white p-3 shadow-2xs">
             <div className="flex flex-wrap items-center gap-2.5">
               {/* Search input with search icon */}
               <div className="relative min-w-[200px] flex-1">
@@ -2342,7 +2342,7 @@ function Studio({
                   placeholder="Search boards or sessions..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  className="w-full rounded-lg border border-[var(--line)] bg-[var(--bg-soft)] pl-8 pr-3 py-1.5 text-xs text-slate-800 placeholder-slate-400 focus:bg-white focus:outline-none focus:ring-1 focus:ring-[var(--emerald)] transition-colors"
+                  className="w-full rounded-lg border border-[var(--line)] bg-white pl-8 pr-3 py-1.5 text-xs text-[var(--navy)] placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-[var(--emerald)] transition-colors"
                   aria-label="Search boards"
                 />
               </div>
@@ -2352,7 +2352,7 @@ function Studio({
                 <select
                   value={sessionFilter}
                   onChange={(e) => setSessionFilter(e.target.value)}
-                  className="w-full rounded-lg border border-[var(--line)] bg-white px-2.5 py-1.5 text-xs text-slate-700 focus:outline-none focus:ring-1 focus:ring-[var(--emerald)]"
+                  className="w-full rounded-lg border border-[var(--line)] bg-white px-2.5 py-1.5 text-xs text-[var(--navy)] focus:outline-none focus:ring-1 focus:ring-[var(--emerald)]"
                   aria-label="Filter by session"
                 >
                   <option value="all">All Sessions</option>
@@ -2381,7 +2381,7 @@ function Studio({
                 <select
                   value={dateFilter}
                   onChange={(e) => setDateFilter(e.target.value as 'all' | 'today' | 'week' | 'month')}
-                  className="w-full rounded-lg border border-[var(--line)] bg-white px-2.5 py-1.5 text-xs text-slate-700 focus:outline-none focus:ring-1 focus:ring-[var(--emerald)]"
+                  className="w-full rounded-lg border border-[var(--line)] bg-white px-2.5 py-1.5 text-xs text-[var(--navy)] focus:outline-none focus:ring-1 focus:ring-[var(--emerald)]"
                   aria-label="Filter by date"
                 >
                   <option value="all">All Dates</option>
@@ -2446,14 +2446,14 @@ function Studio({
                 const boardSession = classSessions.find((s) => s.id === b.sessionId)
                 const isFuture = boardSession ? new Date(boardSession.starts_at).getTime() > Date.now() : false
                 return (
-                  <div key={b.id} className="group rounded-2xl border border-[var(--line)] bg-white p-3.5 space-y-3 shadow-2xs hover:shadow-xs transition-all">
+                  <div key={b.id} className="group rounded-xl border border-[var(--line)] bg-white p-4 space-y-3 shadow-2xs hover:shadow-xs transition-all">
                     <div
-                      className="group/preview relative aspect-video w-full rounded-xl border border-[var(--line)] bg-[var(--bg-soft)] overflow-hidden cursor-pointer hover:border-[var(--navy)]/50 transition-colors"
+                      className="group/preview relative aspect-video w-full rounded-lg border border-[var(--line)] bg-[var(--bg-soft)] overflow-hidden cursor-pointer hover:border-[var(--navy)]/50 transition-colors"
                       onClick={() => handleOpenBoard(b)}
                     >
                       <MiniBoard template={b.template} templatePrompts={b.templatePrompts} backgroundUrl={b.backgroundUrl ?? undefined} layers={[b.objects]} label={b.title} />
                       <div className="absolute inset-0 bg-slate-900/10 opacity-0 group-hover/preview:opacity-100 transition-opacity flex items-center justify-center pointer-events-none">
-                        <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-slate-900/85 text-white text-xs font-medium shadow-sm backdrop-blur-xs">
+                        <span className="inline-flex items-center gap-1 px-3 py-1 rounded-md bg-slate-900/85 text-white text-xs font-medium shadow-sm backdrop-blur-xs">
                           Open in Canvas
                         </span>
                       </div>
@@ -2464,12 +2464,12 @@ function Studio({
                       <div className="flex items-center gap-1.5 flex-wrap">
                         {boardSession ? (
                           isFuture ? (
-                            <span className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-700">
-                              🔮 Upcoming: {dateLabel(boardSession.starts_at)} · {boardSession.title}
+                            <span className="inline-flex items-center gap-1 rounded-md border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-700">
+                              Upcoming: {dateLabel(boardSession.starts_at)} · {boardSession.title}
                             </span>
                           ) : (
-                            <span className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-[11px] font-medium text-slate-600">
-                              📅 Past: {dateLabel(boardSession.starts_at)} · {boardSession.title}
+                            <span className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-600">
+                              Past: {dateLabel(boardSession.starts_at)} · {boardSession.title}
                             </span>
                           )
                         ) : (
@@ -2485,7 +2485,7 @@ function Studio({
                           <p className="text-[11px] text-slate-400">
                             {new Date(b.updatedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}
                           </p>
-                          <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">
+                          <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">
                             <User className="h-3 w-3 text-slate-400" />
                             {b.authorName || 'Teacher'}
                           </span>
@@ -2496,7 +2496,7 @@ function Studio({
                       <div className="pt-0.5">
                         <select
                           aria-label="Change session"
-                          className="w-full text-xs rounded-lg border border-[var(--line)] bg-[var(--bg-soft)] px-2 py-1 text-slate-700 focus:bg-white focus:outline-none focus:ring-1 focus:ring-[var(--emerald)] truncate"
+                          className="w-full rounded-lg border border-[var(--line)] bg-white px-2.5 py-1.5 text-xs text-[var(--navy)] focus:outline-none focus:ring-1 focus:ring-[var(--emerald)] truncate"
                           value={b.sessionId ?? ''}
                           onChange={(e) => {
                             const val = e.target.value || null
@@ -2529,7 +2529,7 @@ function Studio({
                       <div className="flex items-center justify-between gap-1.5 pt-0.5">
                         <button
                           type="button"
-                          className="inline-flex h-8 px-2.5 items-center gap-1 rounded-lg border border-[var(--line)] bg-white text-xs font-medium text-slate-700 hover:bg-[var(--bg-soft)] transition-colors shadow-2xs"
+                          className="inline-flex h-8 px-2.5 items-center gap-1 rounded-lg border border-[var(--line)] bg-white text-xs font-semibold text-[var(--navy)] hover:bg-[var(--bg-soft)] transition-colors shadow-2xs"
                           onClick={() => handleOpenBoard(b)}
                         >
                           Open in Canvas
@@ -2541,7 +2541,7 @@ function Studio({
                               type="button"
                               title="Duplicate to My Boards"
                               aria-label="Duplicate to My Boards"
-                              className="inline-flex h-8 items-center gap-1 rounded-lg border border-[var(--line)] bg-white px-2 text-xs font-medium text-slate-600 hover:bg-[var(--bg-soft)] hover:text-slate-900 transition-colors shadow-2xs"
+                              className="inline-flex h-8 items-center gap-1 rounded-lg border border-[var(--line)] bg-white px-2 text-xs font-semibold text-[var(--navy)] hover:bg-[var(--bg-soft)] transition-colors shadow-2xs"
                               onClick={() => {
                                 const clone: typeof b = { ...b, id: uid(), title: `${b.title} (My Copy)`, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), authorId: self.id, authorName: self.name }
                                 saveMyBoards([...myBoards, clone], clone)
@@ -2555,7 +2555,7 @@ function Studio({
                               type="button"
                               title="Duplicate"
                               aria-label="Duplicate"
-                              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--line)] bg-white text-slate-600 hover:bg-[var(--bg-soft)] hover:text-slate-900 transition-colors shadow-2xs"
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--line)] bg-white text-xs font-semibold text-[var(--navy)] hover:bg-[var(--bg-soft)] transition-colors shadow-2xs"
                               onClick={() => {
                                 const clone: typeof b = { ...b, id: uid(), title: `${b.title} (Copy)`, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), authorId: self?.id, authorName: self?.name }
                                 saveMyBoards([...myBoards, clone], clone)
@@ -2569,7 +2569,7 @@ function Studio({
                             type="button"
                             title="Export PNG"
                             aria-label="Export PNG"
-                            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--line)] bg-white text-slate-600 hover:bg-[var(--bg-soft)] hover:text-slate-900 transition-colors shadow-2xs"
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--line)] bg-white text-xs font-semibold text-[var(--navy)] hover:bg-[var(--bg-soft)] transition-colors shadow-2xs"
                             onClick={() => {
                               const snap = buildSnapshotExport({
                                 title: b.title,
@@ -2589,7 +2589,7 @@ function Studio({
                             type="button"
                             title="Delete"
                             aria-label="Delete"
-                            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--line)] bg-white text-red-600 hover:bg-red-50 hover:border-red-200 transition-colors shadow-2xs"
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--line)] bg-white text-xs font-semibold text-red-600 hover:bg-red-50 hover:border-red-200 transition-colors shadow-2xs"
                             onClick={() => setBoardToDelete({ id: b.id, title: b.title })}
                           >
                             <Trash2 className="h-3.5 w-3.5" />
