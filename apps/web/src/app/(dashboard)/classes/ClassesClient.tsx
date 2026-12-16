@@ -31,6 +31,7 @@ import {
   type SchoolClass,
   type ClassPerson,
   type ClassUnitActivity,
+  type Program,
 } from '@/lib/classes'
 import { getArchetypeVocabulary } from '@/lib/archetype-taxonomy'
 import type { SchoolArchetype } from '@/lib/modules'
@@ -70,6 +71,8 @@ export default function ClassesClient({
   loadError,
   isOperator = true,
   currentStaffId = null,
+  multiProgramEnabled = false,
+  programs = [],
 }: {
   initialClasses: SchoolClass[]
   targetCount: number
@@ -86,6 +89,8 @@ export default function ClassesClient({
   loadError?: string
   isOperator?: boolean
   currentStaffId?: string | null
+  multiProgramEnabled?: boolean
+  programs?: Program[]
 }) {
   const confirm = useConfirm()
   const vocabulary = getArchetypeVocabulary(schoolModel)
@@ -107,6 +112,7 @@ export default function ClassesClient({
   const [teacherFilter, setTeacherFilter] = useState<string>(
     isOperator ? 'all' : (currentStaffId ?? 'all')
   )
+  const [selectedProgramId, setSelectedProgramId] = useState<string>('all')
 
   // Dialog States
   const [createGradeOpen, setCreateGradeOpen] = useState(false)
@@ -313,6 +319,9 @@ export default function ClassesClient({
       const matchesArchive = status === 'all' || c.archived === (status === 'archived')
       if (!matchesArchive) return false
       if (teacherFilter !== 'all' && !c.guide_ids.includes(teacherFilter)) return false
+      if (multiProgramEnabled && selectedProgramId !== 'all') {
+        if (c.program_id !== selectedProgramId) return false
+      }
       const term = search.toLowerCase()
       if (!term) return true
       const { grade, className } = parseGradeAndSection(c)
@@ -340,7 +349,7 @@ export default function ClassesClient({
         matchesSubject
       )
     })
-  }, [classes, status, search, teachers, plans, subjects, teacherFilter])
+  }, [classes, status, search, teachers, plans, subjects, teacherFilter, multiProgramEnabled, selectedProgramId])
 
   // Grade grouped list
   const gradeGroups = useMemo(() => {
@@ -371,6 +380,8 @@ export default function ClassesClient({
         activities={activities}
         availableGrades={availableGrades}
         allClasses={classes}
+        programs={programs}
+        multiProgramEnabled={multiProgramEnabled}
         onSwitchClass={(classId) => {
           const target = classes.find((c) => c.id === classId)
           if (target) openEdit(target)
@@ -436,6 +447,16 @@ export default function ClassesClient({
                   <Layers className="h-3 w-3" />
                   Multi-Age Studio
                 </span>
+              )}
+              {multiProgramEnabled && c.program_id && (
+                (() => {
+                  const prog = programs.find((p) => p.id === c.program_id)
+                  return prog ? (
+                    <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-blue-50 px-2 py-0.5 text-xs font-medium text-blue-700 border border-blue-200">
+                      {prog.name}
+                    </span>
+                  ) : null
+                })()
               )}
               {hasGrade && grade.length <= 40 && grade !== c.name && (
                 <p className="mt-0.5 text-xs text-slate-400 font-medium">{grade}</p>
@@ -752,6 +773,24 @@ export default function ClassesClient({
               />
             </label>
 
+            {multiProgramEnabled && programs.length > 0 && (
+              <label className="block space-y-1.5">
+                <span className="text-xs font-semibold text-[var(--navy)]">Program (optional)</span>
+                <select
+                  value={editor.draft.program_id || ''}
+                  onChange={(e) => update({ program_id: e.target.value || null })}
+                  className="h-10 w-full rounded-md border border-[var(--line)] bg-white px-3 text-sm text-[var(--navy)] font-medium shadow-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                >
+                  <option value="">None (General school program)</option>
+                  {programs.map((prog) => (
+                    <option key={prog.id} value={prog.id}>
+                      {prog.name}{prog.age_band ? ` (${prog.age_band})` : ''}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+
             <div className="grid gap-4 md:grid-cols-2 pt-2">
               <div className="space-y-1.5">
                 <span className="text-xs font-semibold text-[var(--navy)]">
@@ -833,6 +872,37 @@ export default function ClassesClient({
       {/* Full Dashboard Classes & Grades Directory */}
       {!editor && (
         <div className="space-y-6">
+          {multiProgramEnabled && programs.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5 border-b border-[var(--line)] pb-3">
+              <span className="text-xs font-semibold text-[var(--navy)] mr-2">Program:</span>
+              <button
+                type="button"
+                onClick={() => setSelectedProgramId('all')}
+                className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                  selectedProgramId === 'all'
+                    ? 'bg-[var(--navy)] text-white shadow-xs'
+                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                }`}
+              >
+                All Programs
+              </button>
+              {programs.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => setSelectedProgramId(p.id)}
+                  className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                    selectedProgramId === p.id
+                      ? 'bg-[var(--navy)] text-white shadow-xs'
+                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                  }`}
+                >
+                  {p.name}
+                </button>
+              ))}
+            </div>
+          )}
+
           <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
             <label className="space-y-1">
               <span className="block text-xs font-semibold text-[var(--navy)]">Search</span>
@@ -1016,6 +1086,8 @@ export default function ClassesClient({
         onOpenChange={setCreateGradeOpen}
         availableGrades={availableGrades}
         teachers={teachers}
+        programs={programs}
+        multiProgramEnabled={multiProgramEnabled}
         onCreated={handleGradeCreated}
       />
 
@@ -1027,6 +1099,8 @@ export default function ClassesClient({
           (c) => parseGradeAndSection(c).grade.toLowerCase() === selectedGradeForClass.toLowerCase(),
         )}
         teachers={teachers}
+        programs={programs}
+        multiProgramEnabled={multiProgramEnabled}
         onCreated={handleClassCreated}
       />
     </div>

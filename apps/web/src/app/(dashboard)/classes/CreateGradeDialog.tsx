@@ -20,6 +20,7 @@ import {
   formatClassSectionName,
   type SchoolClass,
   type ClassPerson,
+  type Program,
   STANDARD_COHORT_GROUPS,
   ALL_COHORT_PRESETS,
 } from '@/lib/classes'
@@ -35,6 +36,8 @@ interface CreateGradeDialogProps {
   onOpenChange: (open: boolean) => void
   availableGrades: string[]
   teachers: ClassPerson[]
+  programs?: Program[]
+  multiProgramEnabled?: boolean
   onCreated: (newClasses: SchoolClass[]) => void
 }
 
@@ -43,11 +46,14 @@ export default function CreateGradeDialog({
   onOpenChange,
   availableGrades,
   teachers,
+  programs = [],
+  multiProgramEnabled = false,
   onCreated,
 }: CreateGradeDialogProps) {
   const [gradeName, setGradeName] = useState('')
   const [isCustom, setIsCustom] = useState(false)
   const [grouping, setGrouping] = useState<'same_age' | 'mixed_age'>('same_age')
+  const [programId, setProgramId] = useState<string>('')
   const defaultTeacherId = teachers.length === 1 ? teachers[0].id : ''
   const [classes, setClasses] = useState<ClassEntry[]>([
     { id: '1', name: 'Class A', guideIds: defaultTeacherId ? [defaultTeacherId] : [] },
@@ -145,6 +151,7 @@ export default function CreateGradeDialog({
           student_ids: [],
           guide_ids: s.guideIds,
           assignments: [],
+          ...(multiProgramEnabled && programId ? { program_id: programId } : {}),
         }
 
         const res = await fetch('/api/classes', {
@@ -271,6 +278,27 @@ export default function CreateGradeDialog({
               </div>
             )}
           </div>
+
+          {/* Program Selection */}
+          {multiProgramEnabled && programs.length > 0 && (
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-[var(--navy)]">
+                Program (optional)
+              </label>
+              <select
+                value={programId}
+                onChange={(e) => setProgramId(e.target.value)}
+                className="w-full rounded-md border border-[var(--line)] bg-white px-3 py-2 text-sm text-[var(--navy)] font-medium shadow-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+              >
+                <option value="">None (General school program)</option>
+                {programs.map((prog) => (
+                  <option key={prog.id} value={prog.id}>
+                    {prog.name}{prog.age_band ? ` (${prog.age_band})` : ''}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
 
           {/* Cohort Composition */}
           <div className="space-y-1.5">

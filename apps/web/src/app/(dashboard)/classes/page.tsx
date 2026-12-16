@@ -1,11 +1,12 @@
 import { redirect } from 'next/navigation'
 import { getClassesContext } from '@/lib/classes-server'
-import type { SchoolClass } from '@/lib/classes'
+import type { SchoolClass, Program } from '@/lib/classes'
 import type { CurriculumPlan, Subject } from '@/lib/curriculum'
 import ClassesClient from './ClassesClient'
 import { isAdmitted, isMissingColumn } from '@/lib/admission-access'
 import { detectArchetype, normalizeModuleVisibility } from '@/lib/modules'
 import { loadGrades } from '@/lib/grades-server'
+import { getProgramsForSchool, getProgramsForTeacher } from '@/lib/programs-server'
 export async function ClassesContent({ compact = false }: { compact?: boolean }) {
   const context = await getClassesContext()
   if ('error' in context) {
@@ -25,13 +26,13 @@ export async function ClassesContent({ compact = false }: { compact?: boolean })
       />
     )
   }
-  const { admin, schoolId, setupClassCount, isOperator, currentStaffId } = context
+  const { admin, schoolId, setupClassCount, isOperator, role, currentStaffId } = context
   const [classes, students, teachers, plans, subjects, upcoming, activitiesRes, gradesRes, school] = await Promise.all([
     (async () => {
       let res: any = await admin
         .from('school_classes')
         .select(
-          'id, name, grouping, grade_notes, archived, student_ids, guide_ids, assignments, custom_subjects, materials, version, updated_at',
+          'id, name, grouping, grade_notes, archived, student_ids, guide_ids, assignments, custom_subjects, materials, program_id, version, updated_at',
         )
         .eq('school_id', schoolId)
         .order('name')
@@ -39,10 +40,19 @@ export async function ClassesContent({ compact = false }: { compact?: boolean })
         res = await admin
           .from('school_classes')
           .select(
-            'id, name, grouping, grade_notes, archived, student_ids, guide_ids, assignments, version, updated_at',
+            'id, name, grouping, grade_notes, archived, student_ids, guide_ids, assignments, custom_subjects, materials, version, updated_at',
           )
           .eq('school_id', schoolId)
           .order('name')
+        if (isMissingColumn(res.error)) {
+          res = await admin
+            .from('school_classes')
+            .select(
+              'id, name, grouping, grade_notes, archived, student_ids, guide_ids, assignments, version, updated_at',
+            )
+            .eq('school_id', schoolId)
+            .order('name')
+        }
       }
       return res
     })(),
@@ -93,7 +103,13 @@ export async function ClassesContent({ compact = false }: { compact?: boolean })
       .eq('archived', false)
       .order('title'),
     loadGrades(admin, schoolId).catch(() => ({ grades: [] })),
-    admin.from('schools').select('module_visibility').eq('id', schoolId).maybeSingle(),
+    (async () => {
+      let sRes: any = await admin.from('schools').select('module_visibility, multi_program').eq('id', schoolId).maybeSingle()
+      if (isMissingColumn(sRes.error)) {
+        sRes = await admin.from('schools').select('module_visibility').eq('id', schoolId).maybeSingle()
+      }
+      return sRes
+    })(),
   ])
   const failed = [classes, students, teachers, plans, subjects].some((r) => r.error)
   // The earliest upcoming planned session for each class. This is a convenience, so a failed
@@ -110,12 +126,24 @@ export async function ClassesContent({ compact = false }: { compact?: boolean })
   }
   const schoolGrades = ('grades' in gradesRes ? gradesRes.grades : []).map((g) => g.name)
   const visibility = normalizeModuleVisibility(school.data?.module_visibility)
+  const multiProgramEnabled = Boolean(school.data?.multi_program)
+
+  let programs: Program[] = []
+  if (multiProgramEnabled) {
+    if (role === 'teacher_guide' && currentStaffId) {
+      programs = await getProgramsForTeacher(schoolId, currentStaffId)
+    } else {
+      programs = await getProgramsForSchool(schoolId)
+    }
+  }
 
   return (
     <ClassesClient
       compact={compact}
       targetCount={setupClassCount}
       initialClasses={(classes.data || []) as unknown as SchoolClass[]}
+      multiProgramEnabled={multiProgramEnabled}
+      programs={programs}
       students={(students.data || []).map((s) => ({
         id: s.id,
         name: `${s.first_name} ${s.last_name}`,

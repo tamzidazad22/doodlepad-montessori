@@ -106,11 +106,23 @@ export type ClassDraft = {
   assignments: ClassAssignment[]
   custom_subjects?: CustomSubject[]
   materials?: ClassMaterial[]
+  program_id?: string | null
 }
 export type SchoolClass = ClassDraft & {
   id: string
   version: number
   updated_at: string
+}
+export interface Program {
+  id: string
+  school_id: string
+  name: string
+  age_band: string
+  description: string
+  meeting_location: string
+  archived: boolean
+  created_at?: string
+  updated_at?: string
 }
 export type ClassPerson = {
   id: string
@@ -371,6 +383,18 @@ export function sanitizeClassDraft(value: unknown): ClassDraft {
     assignments,
     custom_subjects,
     materials,
+    ...(b.program_id !== undefined
+      ? {
+          program_id:
+            b.program_id === null || b.program_id === ''
+              ? null
+              : typeof b.program_id === 'string' && isUuid(b.program_id.trim())
+                ? b.program_id.trim()
+                : (() => {
+                    throw new Error('Choose a valid program.')
+                  })(),
+        }
+      : {}),
   }
 }
 

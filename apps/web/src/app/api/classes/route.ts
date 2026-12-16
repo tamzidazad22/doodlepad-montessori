@@ -5,7 +5,7 @@ import { isUuid } from '@/lib/curriculum'
 import { isMissingColumn } from '@/lib/admission-access'
 
 const FULL_COLUMNS =
-  'id, name, grouping, grade_notes, archived, student_ids, guide_ids, assignments, custom_subjects, materials, version, updated_at'
+  'id, name, grouping, grade_notes, archived, student_ids, guide_ids, assignments, custom_subjects, materials, program_id, version, updated_at'
 const FALLBACK_COLUMNS =
   'id, name, grouping, grade_notes, archived, student_ids, guide_ids, assignments, version, updated_at'
 
@@ -44,7 +44,7 @@ async function save(req: NextRequest, editing: boolean) {
         .maybeSingle())
 
   if (result.error && isMissingColumn(result.error)) {
-    const { custom_subjects, materials, ...fallbackPayload } = payload
+    const { custom_subjects, materials, program_id, ...fallbackPayload } = payload
     result = await (editing
       ? context.admin
           .from('school_classes')
