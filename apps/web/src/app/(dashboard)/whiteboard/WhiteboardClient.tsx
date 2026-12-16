@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import { ArrowLeft, Calendar, Check, CheckCircle2, ChevronDown, ChevronUp, Columns2, Copy, Download, ExternalLink, Focus, Folder, ImageIcon, LayoutGrid, Link2, MessageSquarePlus, Minimize2, Paperclip, Pencil, Plus, Presentation, Radio, Save, Search, Send, Trash2, Users, Video, X } from 'lucide-react'
+import { ArrowLeft, Calendar, Check, CheckCircle2, ChevronDown, ChevronUp, Columns2, Copy, Download, ExternalLink, Focus, Folder, ImageIcon, LayoutGrid, Link2, MessageSquarePlus, Minimize2, Paperclip, Pencil, Plus, Presentation, Radio, Save, Search, Send, Trash2, User, Users, Video, X } from 'lucide-react'
 import BoardCanvas, { MiniBoard, exportBoardPng, processImageFile, uid, type ToolId } from '@/components/whiteboard/WhiteboardCanvas'
 import SharedBoardPanel from '@/components/whiteboard/SharedBoardPanel'
 import WhiteboardToolbar from '@/components/whiteboard/WhiteboardToolbar'
@@ -427,6 +427,7 @@ function Studio({
     id: string
     classId: string
     sessionId: string | null
+    sessionTitle?: string
     title: string
     template: BoardTemplate
     templatePrompts?: string[]
@@ -434,6 +435,8 @@ function Studio({
     objects: BoardObject[]
     createdAt: string
     updatedAt: string
+    authorId?: string
+    authorName?: string
   }
   const myBoardsKey = `doodlepad_my_boards_${klass.id}`
   const [myBoards, setMyBoards] = useState<MyBoard[]>(() => {
@@ -445,10 +448,52 @@ function Studio({
       return []
     }
   })
-  const saveMyBoards = useCallback((boards: MyBoard[]) => {
+  const saveMyBoards = useCallback((boards: MyBoard[], syncBoard?: MyBoard) => {
     setMyBoards(boards)
     try { window.localStorage.setItem(myBoardsKey, JSON.stringify(boards)) } catch { /* private mode */ }
-  }, [myBoardsKey])
+    if (syncBoard && klass?.id) {
+      fetch('/api/whiteboard/saved', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ classId: klass.id, board: syncBoard }),
+      }).catch(() => {})
+    }
+  }, [myBoardsKey, klass?.id])
+
+  const deleteCloudBoard = useCallback((boardId: string) => {
+    if (klass?.id) {
+      fetch(`/api/whiteboard/saved?class_id=${klass.id}&id=${boardId}`, { method: 'DELETE' }).catch(() => {})
+    }
+  }, [klass?.id])
+
+  // Cloud sync: merge remote boards on mount or class change
+  const cloudSyncDone = useRef<string | null>(null)
+  useEffect(() => {
+    if (!isTeacher || !klass?.id || cloudSyncDone.current === klass.id) return
+    cloudSyncDone.current = klass.id
+    fetch(`/api/whiteboard/saved?class_id=${klass.id}`)
+      .then((r) => r.json())
+      .then((data: { boards?: MyBoard[]; unavailable?: boolean }) => {
+        if (!data.boards?.length) return
+        setMyBoards((prev) => {
+          const ids = new Set(prev.map((b) => b.id))
+          const merged = [...prev]
+          for (const remote of data.boards!) {
+            if (!remote.id || ids.has(remote.id)) continue
+            merged.push(remote)
+            ids.add(remote.id)
+          }
+          if (merged.length !== prev.length) {
+            try { window.localStorage.setItem(myBoardsKey, JSON.stringify(merged)) } catch { /* private mode */ }
+          }
+          return merged
+        })
+      })
+      .catch(() => {})
+  }, [isTeacher, klass?.id, myBoardsKey])
+
+  // Scope filter for Saved Boards: "mine" vs "team"
+  const [scopeFilter, setScopeFilter] = useState<'mine' | 'team'>('mine')
 
   // Filter states for My Boards
   const [sessionFilter, setSessionFilter] = useState<string>('all')
@@ -470,8 +515,15 @@ function Studio({
       .sort((a, b) => new Date(b.starts_at).getTime() - new Date(a.starts_at).getTime())
   }, [classSessions])
 
+  const isMineBoard = useCallback((b: MyBoard) => !b.authorId || b.authorId === self?.id, [self?.id])
+  const myCount = useMemo(() => myBoards.filter(isMineBoard).length, [myBoards, isMineBoard])
+  const teamCount = myBoards.length
+
   const filteredBoards = useMemo(() => {
     return myBoards.filter((b) => {
+      // Apply scope filter (mine vs team)
+      if (scopeFilter === 'mine' && !isMineBoard(b)) return false
+
       const boardSession = classSessions.find((s) => s.id === b.sessionId)
       const isFuture = boardSession ? new Date(boardSession.starts_at).getTime() > Date.now() : false
       const isPast = boardSession ? new Date(boardSession.starts_at).getTime() <= Date.now() : false
@@ -506,7 +558,7 @@ function Studio({
 
       return true
     })
-  }, [myBoards, classSessions, sessionFilter, dateFilter, searchQuery])
+  }, [myBoards, classSessions, sessionFilter, dateFilter, searchQuery, scopeFilter, isMineBoard])
 
   const isFilterActive = sessionFilter !== 'all' || dateFilter !== 'all' || searchQuery.trim() !== ''
 
@@ -1038,6 +1090,7 @@ function Studio({
         id: uid(),
         classId: klass.id,
         sessionId: sessionId,
+        sessionTitle: session?.title,
         title: boardTitleRef.current,
         template,
         ...(templatePrompts.length > 0 ? { templatePrompts } : {}),
@@ -1045,8 +1098,10 @@ function Studio({
         objects: hist.present,
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
+        authorId: self?.id,
+        authorName: self?.name,
       }
-      saveMyBoards([...existing, newEntry])
+      saveMyBoards([...existing, newEntry], newEntry)
     }
     // When clicked from "My Boards": Creates a fresh new board, sets boardTitle to "New Board - {date}", and switches activeTab to 'canvas'.
     const freshTitle = `New Board - ${new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`
@@ -1094,6 +1149,7 @@ function Studio({
       id: uid(),
       classId: klass.id,
       sessionId: targetSession.id,
+      sessionTitle: targetSession.title,
       title: prepTitle,
       template: 'blank',
       templatePrompts: ['I notice', 'I wonder', 'Because'],
@@ -1101,8 +1157,10 @@ function Studio({
       objects: [],
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
+      authorId: self?.id,
+      authorName: self?.name,
     }
-    saveMyBoards([...myBoards, newBoard])
+    saveMyBoards([...myBoards, newBoard], newBoard)
     onSelectSession?.(targetSession.id)
     setBoardTitle(prepTitle)
     boardTitleRef.current = prepTitle
@@ -1823,7 +1881,7 @@ function Studio({
             { id: 'canvas', label: 'Live Canvas' },
             {
               id: 'boards',
-              label: 'My Boards',
+              label: 'Saved Boards',
               badge: myBoards.length > 0 ? (
                 <span className="ml-1 inline-flex items-center justify-center rounded-full bg-[var(--emerald)] px-1.5 py-0.5 text-[10px] font-bold text-white">
                   {myBoards.length}
@@ -1845,7 +1903,7 @@ function Studio({
           {activeTab === 'boards' ? (
             <div className="flex items-center gap-2">
               <h1 className="text-2xl font-bold text-[var(--navy)]" data-testid="whiteboard-heading">
-                My Boards
+                Saved Boards
               </h1>
               {myBoards.length > 0 && (
                 <span className="rounded-full bg-[var(--bg-soft)] px-2.5 py-0.5 text-xs font-semibold text-slate-600">
@@ -1939,7 +1997,7 @@ function Studio({
         </div>
       </div>
 
-      {/* When on the My Boards tab: Renders ONLY the My Boards gallery */}
+      {/* When on the Saved Boards tab: Renders ONLY the Saved Boards gallery */}
       {activeTab === 'boards' && (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1947,6 +2005,38 @@ function Studio({
               Saved whiteboards and snapshots for {klass.name}
             </p>
           </div>
+
+          {/* Segmented scope toggle: My Boards | Team Library */}
+          {isTeacher && (
+            <div className="inline-flex items-center rounded-lg border border-[var(--line)] bg-[var(--bg-soft)] p-0.5">
+              <button
+                type="button"
+                onClick={() => setScopeFilter('mine')}
+                className={cn(
+                  'inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors',
+                  scopeFilter === 'mine'
+                    ? 'bg-white text-[var(--navy)] shadow-2xs'
+                    : 'text-slate-500 hover:text-slate-700',
+                )}
+              >
+                <User className="h-3.5 w-3.5" />
+                My Boards ({myCount})
+              </button>
+              <button
+                type="button"
+                onClick={() => setScopeFilter('team')}
+                className={cn(
+                  'inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors',
+                  scopeFilter === 'team'
+                    ? 'bg-white text-[var(--navy)] shadow-2xs'
+                    : 'text-slate-500 hover:text-slate-700',
+                )}
+              >
+                <Users className="h-3.5 w-3.5" />
+                Team Library ({teamCount})
+              </button>
+            </div>
+          )}
 
           {/* Filter toolbar */}
           <div className="flex flex-col gap-2.5 rounded-xl border border-[var(--line)] bg-white p-3 shadow-2xs">
@@ -2098,9 +2188,15 @@ function Studio({
                         <p className="text-sm font-semibold text-slate-900 truncate" title={b.title}>
                           {b.title}
                         </p>
-                        <p className="text-[11px] text-slate-400">
-                          {new Date(b.updatedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}
-                        </p>
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <p className="text-[11px] text-slate-400">
+                            {new Date(b.updatedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}
+                          </p>
+                          <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">
+                            <User className="h-3 w-3 text-slate-400" />
+                            {b.authorName || 'Teacher'}
+                          </span>
+                        </div>
                       </div>
 
                       {/* Quick "Change Session" / session selector on the card */}
@@ -2147,19 +2243,35 @@ function Studio({
                         </button>
 
                         <div className="flex items-center gap-1">
-                          <button
-                            type="button"
-                            title="Duplicate"
-                            aria-label="Duplicate"
-                            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--line)] bg-white text-slate-600 hover:bg-[var(--bg-soft)] hover:text-slate-900 transition-colors shadow-2xs"
-                            onClick={() => {
-                              const clone: typeof b = { ...b, id: uid(), title: `${b.title} (Copy)`, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }
-                              saveMyBoards([...myBoards, clone])
-                            }}
-                          >
-                            <Copy className="h-3.5 w-3.5" />
-                            <span className="sr-only">Duplicate</span>
-                          </button>
+                          {scopeFilter === 'team' && b.authorId && self?.id && b.authorId !== self.id ? (
+                            <button
+                              type="button"
+                              title="Duplicate to My Boards"
+                              aria-label="Duplicate to My Boards"
+                              className="inline-flex h-8 items-center gap-1 rounded-lg border border-[var(--line)] bg-white px-2 text-xs font-medium text-slate-600 hover:bg-[var(--bg-soft)] hover:text-slate-900 transition-colors shadow-2xs"
+                              onClick={() => {
+                                const clone: typeof b = { ...b, id: uid(), title: `${b.title} (My Copy)`, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), authorId: self.id, authorName: self.name }
+                                saveMyBoards([...myBoards, clone], clone)
+                              }}
+                            >
+                              <Copy className="h-3.5 w-3.5" />
+                              <span>My Copy</span>
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              title="Duplicate"
+                              aria-label="Duplicate"
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--line)] bg-white text-slate-600 hover:bg-[var(--bg-soft)] hover:text-slate-900 transition-colors shadow-2xs"
+                              onClick={() => {
+                                const clone: typeof b = { ...b, id: uid(), title: `${b.title} (Copy)`, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), authorId: self?.id, authorName: self?.name }
+                                saveMyBoards([...myBoards, clone], clone)
+                              }}
+                            >
+                              <Copy className="h-3.5 w-3.5" />
+                              <span className="sr-only">Duplicate</span>
+                            </button>
+                          )}
                           <button
                             type="button"
                             title="Export PNG"
@@ -3070,6 +3182,7 @@ function Studio({
           title={boardToDelete.title}
           onConfirm={() => {
             saveMyBoards(myBoards.filter((x) => x.id !== boardToDelete!.id))
+            deleteCloudBoard(boardToDelete!.id)
             setBoardToDelete(null)
           }}
           onClose={() => setBoardToDelete(null)}

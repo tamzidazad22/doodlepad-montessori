@@ -1861,8 +1861,9 @@ export default function AssignmentsClient({
                     {assignment.grading_type === 'points' && (
                       <span className="text-xs text-slate-400">· {assignment.points || 100} pts</span>
                     )}
-                    {(assignment.submission_types?.includes('real_time_collab') ||
-                      (assignment as any).type === 'real_time_collab') && (
+                    {isStudent &&
+                      (assignment.submission_types?.includes('real_time_collab') ||
+                        (assignment as any).type === 'real_time_collab') && (
                       <span className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-900 shadow-2xs">
                         <Zap className="h-3 w-3 fill-amber-500 text-amber-600" />
                         <span>Real-Time Collab</span>
