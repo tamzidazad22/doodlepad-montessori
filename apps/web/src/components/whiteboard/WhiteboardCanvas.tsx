@@ -1,11 +1,13 @@
 'use client'
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Lock, LockOpen, Trash2 } from 'lucide-react'
+import { AlignCenter, AlignLeft, AlignRight, Bold, Lock, LockOpen, Trash2 } from 'lucide-react'
 import {
+  BOARD_COLORS,
   BOARD_HEIGHT,
   BOARD_WIDTH,
   MAX_OBJECTS,
+  STICKY_NOTE_COLORS,
   eraseAt,
   getObjectBounds,
   getStickyNoteTheme,
@@ -16,6 +18,7 @@ import {
   type ObjectBounds,
   type ResizeCorner,
   type ShapeKind,
+  type TextObject,
 } from '@/lib/whiteboard'
 import { isCursorFresh, sharedAuthorColor, type ClientCursor } from '@/lib/whiteboard-shared'
 
@@ -292,7 +295,7 @@ export function drawObject(ctx: CanvasRenderingContext2D, o: BoardObject) {
       if (o.shape === 'arrow') drawArrowHead(ctx, o.x1, o.y1, o.x2, o.y2, 14 + o.width * 2)
     }
   } else if (o.type === 'text') {
-    ctx.font = `600 ${o.size}px "Plus Jakarta Sans", system-ui, sans-serif`
+    ctx.font = `${o.bold ? '700' : '600'} ${o.size}px "Plus Jakarta Sans", system-ui, sans-serif`
     ctx.textBaseline = 'top'
     if (o.variant === 'sticky') {
       const w = o.width ?? 220
@@ -304,7 +307,6 @@ export function drawObject(ctx: CanvasRenderingContext2D, o: BoardObject) {
 
       const theme = getStickyNoteTheme(o.color)
 
-      // Sticky note: soft drop shadow, pastel paper tint, subtle matching border
       ctx.save()
       ctx.shadowColor = 'rgba(15, 23, 42, 0.12)'
       ctx.shadowBlur = 10
@@ -325,12 +327,21 @@ export function drawObject(ctx: CanvasRenderingContext2D, o: BoardObject) {
       ctx.roundRect(o.x, o.y, w, h, 8)
       ctx.clip()
       ctx.fillStyle = theme.text
-      lines.forEach((l: string, i: number) => ctx.fillText(l, o.x + paddingX, o.y + paddingY + i * o.size * 1.35))
+      ctx.textAlign = o.align ?? 'left'
+      let stickyTextX = o.x + paddingX
+      if (o.align === 'center') stickyTextX = o.x + w / 2
+      else if (o.align === 'right') stickyTextX = o.x + w - paddingX
+      lines.forEach((l: string, i: number) => ctx.fillText(l, stickyTextX, o.y + paddingY + i * o.size * 1.35))
       ctx.restore()
     } else {
       const lines = o.width ? wrapText(ctx, o.text, Math.max(20, o.width)) : o.text.split('\n')
       ctx.fillStyle = o.color
-      lines.forEach((l: string, i: number) => ctx.fillText(l, o.x, o.y + i * o.size * 1.3))
+      ctx.textAlign = o.align ?? 'left'
+      const bounds = getObjectBounds(o)
+      let textX = o.x
+      if (o.align === 'center') textX = o.x + (o.width ? o.width / 2 : (bounds?.w ?? 0) / 2)
+      else if (o.align === 'right') textX = o.x + (o.width ? o.width : (bounds?.w ?? 0))
+      lines.forEach((l: string, i: number) => ctx.fillText(l, textX, o.y + i * o.size * 1.3))
     }
   } else if (o.type === 'image') {
     const img = getImage(o.url)
@@ -544,6 +555,8 @@ type TextEditState = {
   size?: number
   width?: number
   height?: number
+  bold?: boolean
+  align?: 'left' | 'center' | 'right'
 }
 
 export type BoardCanvasProps = {
@@ -603,7 +616,7 @@ function findObjectAt(objs: BoardObject[], bx: number, by: number): BoardObject 
         if (o.width) {
           const hCtx = getHitCtx()
           if (hCtx) {
-            hCtx.font = `600 ${o.size}px "Plus Jakarta Sans", system-ui, sans-serif`
+            hCtx.font = `${o.bold ? '700' : '600'} ${o.size}px "Plus Jakarta Sans", system-ui, sans-serif`
             lines = wrapText(hCtx, o.text, Math.max(20, o.width))
           } else {
             lines = o.text.split('\n')
@@ -611,9 +624,9 @@ function findObjectAt(objs: BoardObject[], bx: number, by: number): BoardObject 
           w = o.width + 16
         } else {
           lines = o.text.split('\n')
-          w = Math.max(...lines.map((l) => l.length * o.size * 0.6), 50) + 16
+          w = Math.max(...lines.map((l) => l.length * o.size * 0.6), 40) + 16
         }
-        const h = Math.max(1, lines.length) * o.size * 1.3 + 6
+        const h = o.height ?? (Math.max(1, lines.length) * o.size * 1.3 + 6)
         if (bx >= o.x && bx <= o.x + w && by >= o.y && by <= o.y + h) return o
       }
     } else if (o.type === 'image') {
@@ -909,6 +922,10 @@ export default function BoardCanvas({
                   text: value.slice(0, 600),
                   ...(te.width !== undefined ? { width: te.width } : {}),
                   ...(te.height !== undefined ? { height: te.height } : {}),
+                  ...(te.size !== undefined ? { size: te.size } : {}),
+                  ...(te.bold !== undefined ? { bold: te.bold || undefined } : {}),
+                  ...(te.align ? { align: te.align } : {}),
+                  ...(te.color ? { color: te.color } : {}),
                 } as BoardObject)
               : o
           )
@@ -931,6 +948,8 @@ export default function BoardCanvas({
             size: te.size ?? 32,
             ...(stickyWidth !== undefined ? { width: stickyWidth } : {}),
             ...(stickyHeight !== undefined ? { height: stickyHeight } : {}),
+            ...(te.bold ? { bold: true } : {}),
+            ...(te.align ? { align: te.align } : {}),
           },
         ])
         setSelectedId(newId)
@@ -986,6 +1005,14 @@ export default function BoardCanvas({
           { corner: 'bl', cx: currentBounds.x, cy: currentBounds.y + currentBounds.h },
           { corner: 'br', cx: currentBounds.x + currentBounds.w, cy: currentBounds.y + currentBounds.h },
         ]
+        if (currentSelected.type === 'text') {
+          corners.push(
+            { corner: 'ml', cx: currentBounds.x, cy: currentBounds.y + currentBounds.h / 2 },
+            { corner: 'mr', cx: currentBounds.x + currentBounds.w, cy: currentBounds.y + currentBounds.h / 2 },
+            { corner: 'mt', cx: currentBounds.x + currentBounds.w / 2, cy: currentBounds.y },
+            { corner: 'mb', cx: currentBounds.x + currentBounds.w / 2, cy: currentBounds.y + currentBounds.h },
+          )
+        }
         const hit = corners.find((c) => Math.hypot(bx - c.cx, by - c.cy) <= hitRadius)
         if (hit) {
           resizeRef.current = {
@@ -1054,7 +1081,7 @@ export default function BoardCanvas({
     const target = findObjectAt(objects, bx, by)
     if (target && target.type === 'text') {
       setSelectedId(null)
-      setTextEdit({ x: target.x, y: target.y, value: target.text, editId: target.id, variant: target.variant, color: target.color, size: target.size, ...(target.variant === 'sticky' ? { width: target.width ?? 220, height: target.height ?? 200 } : target.width ? { width: target.width } : {}) })
+      setTextEdit({ x: target.x, y: target.y, value: target.text, editId: target.id, variant: target.variant, color: target.color, size: target.size, bold: target.bold, align: target.align, ...(target.variant === 'sticky' ? { width: target.width ?? 220, height: target.height ?? 200 } : { ...(target.width ? { width: target.width } : {}), ...(target.height ? { height: target.height } : {}) }) })
     }
   }
 
@@ -1359,9 +1386,169 @@ export default function BoardCanvas({
                 <circle cx={cx} cy={cy} r="4.5" fill="white" stroke="#3b82f6" strokeWidth="1.5" />
               </g>
             ))}
+            {selectedObj?.type === 'text' && ([
+              { corner: 'ml' as const, cx: selBounds.x * scale - 2, cy: (selBounds.y + selBounds.h / 2) * scale, cursor: 'ew-resize' },
+              { corner: 'mr' as const, cx: (selBounds.x + selBounds.w) * scale + 2, cy: (selBounds.y + selBounds.h / 2) * scale, cursor: 'ew-resize' },
+              { corner: 'mt' as const, cx: (selBounds.x + selBounds.w / 2) * scale, cy: selBounds.y * scale - 2, cursor: 'ns-resize' },
+              { corner: 'mb' as const, cx: (selBounds.x + selBounds.w / 2) * scale, cy: (selBounds.y + selBounds.h) * scale + 2, cursor: 'ns-resize' },
+            ]).map(({ corner, cx, cy, cursor }) => (
+              <g
+                key={corner}
+                className="pointer-events-auto"
+                style={{ cursor }}
+                onPointerDown={(e) => startResize(corner, e)}
+                data-testid={`resize-handle-${corner}`}
+              >
+                <circle cx={cx} cy={cy} r="6" fill="transparent" />
+                <rect
+                  x={cursor === 'ew-resize' ? cx - 2.5 : cx - 8}
+                  y={cursor === 'ew-resize' ? cy - 8 : cy - 2.5}
+                  width={cursor === 'ew-resize' ? 5 : 16}
+                  height={cursor === 'ew-resize' ? 16 : 5}
+                  rx="2.5"
+                  fill="white"
+                  stroke="#3b82f6"
+                  strokeWidth="1.5"
+                />
+              </g>
+            ))}
           </svg>
         )}
-        {tool === 'select' && selBounds && selectedObj && !textEdit && !readOnly && (
+        {tool === 'select' && selBounds && selectedObj && !textEdit && !readOnly && selectedObj.type === 'text' && (() => {
+          const tObj = selectedObj as TextObject
+          const isSticky = tObj.variant === 'sticky'
+          const colorSwatches = isSticky ? STICKY_NOTE_COLORS : BOARD_COLORS
+          return (
+            <div
+              className="absolute z-30 flex items-center gap-1 rounded-lg border border-slate-200 bg-white/95 px-1.5 py-1 shadow-md backdrop-blur-xs select-none"
+              style={{
+                left: `${Math.max(8, Math.min(scaledWidth - 60, (selBounds.x + selBounds.w / 2) * scale))}px`,
+                top: `${Math.max(8, selBounds.y * scale - 44)}px`,
+                transform: 'translateX(-50%)',
+              }}
+              onPointerDown={(e) => e.stopPropagation()}
+            >
+              <select
+                value={tObj.size}
+                onChange={(e) => {
+                  const newSize = Number(e.target.value)
+                  onChange(objects.map((o) => o.id === tObj.id ? { ...o, size: newSize } as BoardObject : o))
+                  onActivity?.()
+                }}
+                className="h-7 rounded border border-slate-200 bg-white px-1 text-xs font-semibold text-slate-700 outline-none"
+                aria-label="Font size"
+              >
+                {[14, 18, 24, 32, 40, 48, 64].map((s) => (
+                  <option key={s} value={s}>{s}</option>
+                ))}
+              </select>
+
+              <button
+                type="button"
+                onClick={() => {
+                  onChange(objects.map((o) => o.id === tObj.id ? { ...o, bold: !tObj.bold || undefined } as BoardObject : o))
+                  onActivity?.()
+                }}
+                title="Bold"
+                aria-label="Bold"
+                className={`inline-flex items-center justify-center rounded-md h-7 w-7 text-xs font-bold transition-colors ${
+                  tObj.bold ? 'bg-slate-200 text-slate-900' : 'text-slate-600 hover:bg-slate-100'
+                }`}
+              >
+                <Bold className="h-3.5 w-3.5" />
+              </button>
+
+              <div className="h-4 w-px bg-slate-200" />
+
+              {([
+                { align: 'left' as const, Icon: AlignLeft },
+                { align: 'center' as const, Icon: AlignCenter },
+                { align: 'right' as const, Icon: AlignRight },
+              ]).map(({ align, Icon }) => (
+                <button
+                  key={align}
+                  type="button"
+                  onClick={() => {
+                    onChange(objects.map((o) => o.id === tObj.id ? { ...o, align } as BoardObject : o))
+                    onActivity?.()
+                  }}
+                  title={`Align ${align}`}
+                  aria-label={`Align ${align}`}
+                  className={`inline-flex items-center justify-center rounded-md h-7 w-7 transition-colors ${
+                    (tObj.align ?? 'left') === align ? 'bg-slate-200 text-slate-900' : 'text-slate-500 hover:bg-slate-100'
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5" />
+                </button>
+              ))}
+
+              <div className="h-4 w-px bg-slate-200" />
+
+              <div className="flex items-center gap-0.5">
+                {colorSwatches.map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => {
+                      onChange(objects.map((o) => o.id === tObj.id ? { ...o, color: c.value } as BoardObject : o))
+                      onActivity?.()
+                    }}
+                    title={c.label}
+                    aria-label={c.label}
+                    className="h-5 w-5 rounded-full border border-slate-200 transition-transform hover:scale-110"
+                    style={{
+                      backgroundColor: c.value,
+                      outline: tObj.color === c.value ? '2px solid #3b82f6' : 'none',
+                      outlineOffset: '1px',
+                    }}
+                  />
+                ))}
+              </div>
+
+              <div className="h-4 w-px bg-slate-200" />
+
+              <button
+                type="button"
+                onClick={() => {
+                  const nextLocked = tObj.locked !== true
+                  onChange(
+                    objects.map((o) =>
+                      o.id === tObj.id
+                        ? (nextLocked ? { ...o, locked: true } : (() => { const { locked, ...rest } = o as any; return rest })())
+                        : o
+                    )
+                  )
+                  onActivity?.()
+                }}
+                title={tObj.locked === true ? 'Unlock' : 'Lock'}
+                aria-label={tObj.locked === true ? 'Unlock element' : 'Lock element'}
+                className={`inline-flex items-center justify-center rounded-md h-7 w-7 transition-colors ${
+                  tObj.locked === true
+                    ? 'bg-amber-50 text-amber-700 border border-amber-200 hover:bg-amber-100'
+                    : 'text-slate-500 hover:bg-slate-100'
+                }`}
+              >
+                {tObj.locked === true ? <Lock className="h-3.5 w-3.5" /> : <LockOpen className="h-3.5 w-3.5" />}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  onChange(objects.filter((o) => o.id !== tObj.id))
+                  setSelectedId(null)
+                  onActivity?.()
+                }}
+                disabled={tObj.locked === true}
+                title={tObj.locked === true ? 'Unlock before deleting' : 'Delete'}
+                aria-label="Delete element"
+                className="inline-flex items-center justify-center rounded-md h-7 w-7 text-slate-400 hover:bg-red-50 hover:text-red-600 transition-colors disabled:opacity-30"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )
+        })()}
+        {tool === 'select' && selBounds && selectedObj && !textEdit && !readOnly && selectedObj.type !== 'text' && (
           <div
             className="absolute z-30 flex items-center gap-1 rounded-lg border border-slate-200 bg-white/95 px-1.5 py-1 shadow-md backdrop-blur-xs select-none transition-all"
             style={{
@@ -1471,53 +1658,136 @@ export default function BoardCanvas({
           const editSize = textEdit.size ?? 32
           const theme = isSticky ? getStickyNoteTheme(textEdit.color || color) : null
           const lines = (textEdit.value || '').split('\n')
+          const editColorSwatches = isSticky ? STICKY_NOTE_COLORS : BOARD_COLORS
+
+          const editToolbar = !readOnly && (
+            <div
+              className="absolute z-30 flex items-center gap-1 rounded-lg border border-slate-200 bg-white/95 px-1.5 py-1 shadow-md backdrop-blur-xs select-none"
+              style={{
+                left: `${Math.max(8, textEdit.x * scale + ((isSticky ? (textEdit.width ?? 220) : (textEdit.width ?? 120)) * scale) / 2)}px`,
+                top: `${Math.max(8, textEdit.y * scale - 44)}px`,
+                transform: 'translateX(-50%)',
+              }}
+              onPointerDown={(e) => e.stopPropagation()}
+              onMouseDown={(e) => e.preventDefault()}
+            >
+              <select
+                value={editSize}
+                onChange={(e) => setTextEdit({ ...textEdit, size: Number(e.target.value) })}
+                onMouseDown={(e) => e.stopPropagation()}
+                className="h-7 rounded border border-slate-200 bg-white px-1 text-xs font-semibold text-slate-700 outline-none"
+                aria-label="Font size"
+              >
+                {[14, 18, 24, 32, 40, 48, 64].map((s) => (
+                  <option key={s} value={s}>{s}</option>
+                ))}
+              </select>
+
+              <button
+                type="button"
+                onMouseDown={(e) => { e.preventDefault(); setTextEdit({ ...textEdit, bold: !textEdit.bold }) }}
+                title="Bold"
+                aria-label="Bold"
+                className={`inline-flex items-center justify-center rounded-md h-7 w-7 text-xs font-bold transition-colors ${
+                  textEdit.bold ? 'bg-slate-200 text-slate-900' : 'text-slate-600 hover:bg-slate-100'
+                }`}
+              >
+                <Bold className="h-3.5 w-3.5" />
+              </button>
+
+              <div className="h-4 w-px bg-slate-200" />
+
+              {([
+                { align: 'left' as const, Icon: AlignLeft },
+                { align: 'center' as const, Icon: AlignCenter },
+                { align: 'right' as const, Icon: AlignRight },
+              ]).map(({ align, Icon }) => (
+                <button
+                  key={align}
+                  type="button"
+                  onMouseDown={(e) => { e.preventDefault(); setTextEdit({ ...textEdit, align }) }}
+                  title={`Align ${align}`}
+                  aria-label={`Align ${align}`}
+                  className={`inline-flex items-center justify-center rounded-md h-7 w-7 transition-colors ${
+                    (textEdit.align ?? 'left') === align ? 'bg-slate-200 text-slate-900' : 'text-slate-500 hover:bg-slate-100'
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5" />
+                </button>
+              ))}
+
+              <div className="h-4 w-px bg-slate-200" />
+
+              <div className="flex items-center gap-0.5">
+                {editColorSwatches.map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onMouseDown={(e) => { e.preventDefault(); setTextEdit({ ...textEdit, color: c.value }) }}
+                    title={c.label}
+                    aria-label={c.label}
+                    className="h-5 w-5 rounded-full border border-slate-200 transition-transform hover:scale-110"
+                    style={{
+                      backgroundColor: c.value,
+                      outline: (textEdit.color || color) === c.value ? '2px solid #3b82f6' : 'none',
+                      outlineOffset: '1px',
+                    }}
+                  />
+                ))}
+              </div>
+            </div>
+          )
 
           if (isSticky && theme) {
             const w = textEdit.width ?? 220
             const h = textEdit.height ?? 200
 
             return (
-              <textarea
-                autoFocus
-                aria-label="Sticky note text"
-                value={textEdit.value}
-                onChange={(e) => setTextEdit({ ...textEdit, value: e.target.value })}
-                onBlur={commitText}
-                onKeyDown={(e) => {
-                  if (e.key === 'Escape') setTextEdit(null)
-                  if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) commitText()
-                }}
-                placeholder="Write sticky note..."
-                rows={Math.max(3, lines.length)}
-                className="absolute outline-none resize-none transition-none"
-                style={{
-                  left: textEdit.x * scale,
-                  top: textEdit.y * scale,
-                  width: w * scale,
-                  height: h * scale,
-                  backgroundColor: theme.bg,
-                  borderColor: theme.border,
-                  borderWidth: '1.5px',
-                  borderStyle: 'solid',
-                  borderRadius: `${8 * scale}px`,
-                  color: theme.text,
-                  fontFamily: '"Plus Jakarta Sans", system-ui, -apple-system, sans-serif',
-                  fontWeight: 600,
-                  fontSize: `${editSize * scale}px`,
-                  lineHeight: 1.35,
-                  padding: `${16 * scale}px ${18 * scale}px`,
-                  boxShadow: '2px 4px 10px rgba(15, 23, 42, 0.12)',
-                  boxSizing: 'border-box',
-                  overflow: 'hidden',
-                }}
-              />
+              <>
+                {editToolbar}
+                <textarea
+                  autoFocus
+                  aria-label="Sticky note text"
+                  value={textEdit.value}
+                  onChange={(e) => setTextEdit({ ...textEdit, value: e.target.value })}
+                  onBlur={commitText}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape') setTextEdit(null)
+                    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) commitText()
+                  }}
+                  placeholder="Write sticky note..."
+                  rows={Math.max(3, lines.length)}
+                  className="absolute outline-none resize-none transition-none"
+                  style={{
+                    left: textEdit.x * scale,
+                    top: textEdit.y * scale,
+                    width: w * scale,
+                    height: h * scale,
+                    backgroundColor: theme.bg,
+                    borderColor: theme.border,
+                    borderWidth: '1.5px',
+                    borderStyle: 'solid',
+                    borderRadius: `${8 * scale}px`,
+                    color: theme.text,
+                    fontFamily: '"Plus Jakarta Sans", system-ui, -apple-system, sans-serif',
+                    fontWeight: textEdit.bold ? 700 : 600,
+                    fontSize: `${editSize * scale}px`,
+                    lineHeight: 1.35,
+                    padding: `${16 * scale}px ${18 * scale}px`,
+                    boxShadow: '2px 4px 10px rgba(15, 23, 42, 0.12)',
+                    boxSizing: 'border-box',
+                    overflow: 'hidden',
+                    textAlign: textEdit.align ?? 'left',
+                  }}
+                />
+              </>
             )
           }
 
           const placeholder = 'Type text...'
           const rawMaxLen = lines.length === 1 && lines[0].length === 0 ? placeholder.length * 0.55 : Math.max(...lines.map((l) => l.length * 0.6))
           const boardW = textEdit.width ?? (Math.max(rawMaxLen * editSize, 40) + 16)
-          const boardH = Math.max(1, lines.length) * editSize * 1.3 + 6
+          const boardH = textEdit.height ?? (Math.max(1, lines.length) * editSize * 1.3 + 6)
           const w = Math.round(boardW * scale)
           const h = Math.round(boardH * scale)
 
@@ -1532,6 +1802,7 @@ export default function BoardCanvas({
 
           return (
             <>
+              {editToolbar}
               <svg
                 className="pointer-events-none absolute inset-0"
                 style={{ width: scaledWidth, height: scaledHeight }}
@@ -1577,7 +1848,7 @@ export default function BoardCanvas({
                   fontSize: `${editSize * scale}px`,
                   lineHeight: 1.3,
                   fontFamily: '"Plus Jakarta Sans", system-ui, -apple-system, sans-serif',
-                  fontWeight: 600,
+                  fontWeight: textEdit.bold ? 700 : 600,
                   color: textEdit.color || color,
                   backgroundColor: 'transparent',
                   border: '1.5px solid #3b82f6',
@@ -1586,6 +1857,7 @@ export default function BoardCanvas({
                   boxSizing: 'border-box',
                   whiteSpace: 'pre-wrap',
                   wordBreak: 'break-word',
+                  textAlign: textEdit.align ?? 'left',
                 }}
               />
             </>

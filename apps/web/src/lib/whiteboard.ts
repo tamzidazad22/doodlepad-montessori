@@ -131,6 +131,8 @@ export type TextObject = {
   size: number
   width?: number
   height?: number
+  bold?: boolean
+  align?: 'left' | 'center' | 'right'
 } & ObjectAuthor
 export type ImageObject = {
   id: string
@@ -279,12 +281,15 @@ export function cleanObject(raw: unknown, index: number): BoardObject | null {
     if (x === null || y === null || typeof o.text !== 'string') return null
     const text = o.text.slice(0, MAX_TEXT_LENGTH)
     if (!text.trim()) return null
-    const width = num(o.width, 60, BOARD_WIDTH)
-    const height = num(o.height, 60, BOARD_HEIGHT)
+    const isSticky = o.variant === 'sticky'
+    const width = num(o.width, isSticky ? 60 : 40, BOARD_WIDTH)
+    const height = num(o.height, isSticky ? 60 : 20, BOARD_HEIGHT)
+    const bold = o.bold === true ? true : undefined
+    const align = o.align === 'left' || o.align === 'center' || o.align === 'right' ? (o.align as 'left' | 'center' | 'right') : undefined
     return {
       id,
       type: 'text',
-      variant: o.variant === 'sticky' ? 'sticky' : 'text',
+      variant: isSticky ? 'sticky' : 'text',
       color,
       x: round(x),
       y: round(y),
@@ -292,6 +297,8 @@ export function cleanObject(raw: unknown, index: number): BoardObject | null {
       size: num(o.size, 10, 120) ?? 32,
       ...(width !== null ? { width: round(width) } : {}),
       ...(height !== null ? { height: round(height) } : {}),
+      ...(bold ? { bold } : {}),
+      ...(align ? { align } : {}),
       ...author,
     }
   }
@@ -800,7 +807,7 @@ export function parentCanSeeBoard(row: { kind: string; student_id: string | null
 
 // ---- Interactive Object Resizing Logic --------------------------------------------------------
 
-export type ResizeCorner = 'tl' | 'tr' | 'bl' | 'br'
+export type ResizeCorner = 'tl' | 'tr' | 'bl' | 'br' | 'ml' | 'mr' | 'mt' | 'mb'
 
 export type ObjectBounds = { x: number; y: number; w: number; h: number }
 
@@ -817,8 +824,10 @@ export function getObjectBounds(o: BoardObject): ObjectBounds | null {
       return { x: o.x, y: o.y, w, h }
     }
     const lines = o.text.split('\n')
-    const w = o.width ?? (Math.max(...lines.map((l) => l.length * o.size * 0.6), 50) + 16)
-    const h = Math.max(1, lines.length) * o.size * 1.3 + 6
+    const naturalW = Math.max(...lines.map((l) => l.length * o.size * 0.6), 40) + 16
+    const naturalH = Math.max(1, lines.length) * o.size * 1.3 + 6
+    const w = o.width ?? naturalW
+    const h = o.height ?? naturalH
     return { x: o.x, y: o.y, w, h }
   }
   if (o.type === 'image') return { x: o.x, y: o.y, w: o.width, h: o.height }
@@ -965,6 +974,14 @@ export function resizeBoardObject(
     } else if (corner === 'tl') {
       proposedW = origW - dx
       proposedH = origH - dy
+    } else if (corner === 'mr') {
+      proposedW = origW + dx
+    } else if (corner === 'ml') {
+      proposedW = origW - dx
+    } else if (corner === 'mb') {
+      proposedH = origH + dy
+    } else if (corner === 'mt') {
+      proposedH = origH - dy
     }
 
     if (o.variant === 'sticky') {
@@ -977,14 +994,8 @@ export function resizeBoardObject(
 
       let newX = o.x
       let newY = o.y
-      if (corner === 'tl') {
-        newX = o.x + origW - newW
-        newY = o.y + origH - newH
-      } else if (corner === 'tr') {
-        newY = o.y + origH - newH
-      } else if (corner === 'bl') {
-        newX = o.x + origW - newW
-      }
+      if (corner === 'tl' || corner === 'ml' || corner === 'bl') newX = o.x + origW - newW
+      if (corner === 'tl' || corner === 'tr' || corner === 'mt') newY = o.y + origH - newH
 
       return {
         ...o,
@@ -995,34 +1006,22 @@ export function resizeBoardObject(
       }
     }
 
-    const scaleX = proposedW / origW
-    const scaleY = proposedH / origH
-    let scaleFactor: number
-    if (Math.abs(dx) > 0 && Math.abs(dy) === 0) scaleFactor = scaleX
-    else if (Math.abs(dy) > 0 && Math.abs(dx) === 0) scaleFactor = scaleY
-    else if (scaleX < 1 && scaleY < 1) scaleFactor = Math.min(scaleX, scaleY)
-    else scaleFactor = Math.max(scaleX, scaleY)
-
-    const newSize = Math.max(12, Math.min(120, Math.round(o.size * scaleFactor)))
-    const nextObj: BoardObject = { ...o, size: newSize }
-    const nextBounds = getObjectBounds(nextObj) ?? bounds
+    const minW = 40
+    const minH = 20
+    const newW = Math.max(minW, Math.round(proposedW))
+    const newH = Math.max(minH, Math.round(proposedH))
 
     let newX = o.x
     let newY = o.y
-    if (corner === 'tl') {
-      newX = o.x + bounds.w - nextBounds.w
-      newY = o.y + bounds.h - nextBounds.h
-    } else if (corner === 'tr') {
-      newY = o.y + bounds.h - nextBounds.h
-    } else if (corner === 'bl') {
-      newX = o.x + bounds.w - nextBounds.w
-    }
+    if (corner === 'tl' || corner === 'ml' || corner === 'bl') newX = o.x + origW - newW
+    if (corner === 'tl' || corner === 'tr' || corner === 'mt') newY = o.y + origH - newH
 
     return {
       ...o,
       x: round(clampX(newX) ?? newX),
       y: round(clampY(newY) ?? newY),
-      size: newSize,
+      width: newW,
+      height: newH,
     }
   }
 

@@ -201,17 +201,32 @@ test('resizeBoardObject: TextObject sticky note resizes width and height while k
   assert.equal(shrunk.height, 80)
 })
 
-test('resizeBoardObject: TextObject regular text scales font size gracefully', () => {
+test('resizeBoardObject: TextObject regular text resizes width and height independently while keeping font size intact', () => {
   const plainText = { id: 't2', type: 'text', variant: 'text', color: '#0f172a', x: 100, y: 100, text: 'Hello World', size: 30 }
 
-  // Drag bottom-right outward
-  const grown = wb.resizeBoardObject(plainText, 'br', 80, 60)
-  assert.ok(grown.size > 30, `Size should increase: was ${grown.size}`)
+  // Drag mr (right side) expands width only
+  const widenedMr = wb.resizeBoardObject(plainText, 'mr', 80, 0)
+  assert.equal(widenedMr.size, 30, 'Font size must stay 30 after mr resize')
+  assert.ok(widenedMr.width > 0, 'Width must be set')
+  assert.equal(widenedMr.x, 100, 'x must not change for mr')
 
-  // Drag bottom-right inward
-  const shrunk = wb.resizeBoardObject(plainText, 'br', -80, -60)
-  assert.ok(shrunk.size < 30, `Size should decrease: was ${shrunk.size}`)
-  assert.ok(shrunk.size >= 12, `Size must be at least 12: was ${shrunk.size}`)
+  // Drag mb (bottom side) expands height only
+  const tallerMb = wb.resizeBoardObject(plainText, 'mb', 0, 60)
+  assert.equal(tallerMb.size, 30, 'Font size must stay 30 after mb resize')
+  assert.ok(tallerMb.height > 0, 'Height must be set')
+  assert.equal(tallerMb.y, 100, 'y must not change for mb')
+
+  // Drag br (bottom-right corner) expands both width and height
+  const grownBr = wb.resizeBoardObject(plainText, 'br', 80, 60)
+  assert.equal(grownBr.size, 30, 'Font size must stay 30 after br resize')
+  assert.ok(grownBr.width > 0, 'Width must be set after br resize')
+  assert.ok(grownBr.height > 0, 'Height must be set after br resize')
+
+  // Width and height clamp to minimums
+  const shrunk = wb.resizeBoardObject(plainText, 'br', -2000, -2000)
+  assert.equal(shrunk.size, 30, 'Font size must stay 30 even when shrinking')
+  assert.ok(shrunk.width >= 40, `Width must be >= 40, was ${shrunk.width}`)
+  assert.ok(shrunk.height >= 20, `Height must be >= 20, was ${shrunk.height}`)
 })
 
 test('TextObject sticky note width and height preserved across cleanObject and deserializeBoard', () => {
