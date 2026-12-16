@@ -41,7 +41,12 @@ type RecordView = {
   goal_refs: string[]
   student_feedback: string
 }
-export type StudentSessionsData = { sessions: Session[]; records: RecordView[]; work: LearningWork[]; assignments?: { id: string; title: string; session_id: string }[] }
+export type StudentSessionsData = {
+  sessions: Session[]
+  records: RecordView[]
+  work: LearningWork[]
+  assignments?: { id: string; title: string; session_id: string; session_ids?: string[] }[]
+}
 type Data = StudentSessionsData
 
 export default function StudentSessions({
@@ -315,7 +320,7 @@ export default function StudentSessions({
                   )}
                 </div>
 
-                {data.assignments?.filter((a) => a.session_id === s.id).map((a) => (
+                {data.assignments?.filter((a) => a.session_id === s.id || (Array.isArray((a as any).session_ids) && (a as any).session_ids.includes(s.id))).map((a) => (
                   <Link
                     key={a.id}
                     href={`/assignments#assignment-${a.id}`}
@@ -484,7 +489,7 @@ export default function StudentSessions({
         <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
           {hubSession && (() => {
             const hubWork = data.work.find(w => w.session_id === hubSession.id)
-            const hubAssignments = data.assignments?.filter(a => a.session_id === hubSession.id) ?? []
+            const hubAssignments = data.assignments?.filter((a) => a.session_id === hubSession.id || (Array.isArray((a as any).session_ids) && (a as any).session_ids.includes(hubSession.id))) ?? []
             const isHubToday = new Date(hubSession.starts_at).toDateString() === new Date().toDateString()
             const hubResourceMeetUrl = hubSession.activity.resources?.find(
               (r) => r.url && /(meet\.google\.com|zoom\.us|teams\.microsoft\.com)/i.test(r.url)

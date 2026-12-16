@@ -34,6 +34,7 @@ import {
   Send,
   Play,
   Volume2,
+  Copy,
   Copy as CopyIcon,
   PenLine,
   Link as LinkIcon,
@@ -421,6 +422,7 @@ export type AssignmentData = {
   class_id: string | null
   className?: string
   session_id: string | null
+  session_ids?: string[]
   sessionTitle?: string
   title: string
   subject: string
@@ -548,6 +550,7 @@ export default function AssignmentsClient({
   const [builderSubject, setBuilderSubject] = useState('General')
   const [builderClassId, setBuilderClassId] = useState<string>('')
   const [builderSessionId, setBuilderSessionId] = useState<string>('')
+  const [builderSessionIds, setBuilderSessionIds] = useState<string[]>([])
   const [builderDueDate, setBuilderDueDate] = useState('')
   const [builderDueTime, setBuilderDueTime] = useState('17:00')
   const [builderMaxSubmissions, setBuilderMaxSubmissions] = useState<number | 'unlimited'>('unlimited')
@@ -908,6 +911,7 @@ export default function AssignmentsClient({
     setBuilderSubject('General')
     setBuilderClassId(classes[0]?.id ?? '')
     setBuilderSessionId('')
+    setBuilderSessionIds([])
     setBuilderDueDate('')
     setBuilderDueTime('17:00')
     setBuilderMaxSubmissions('unlimited')
@@ -936,7 +940,19 @@ export default function AssignmentsClient({
     setBuilderTitle(a.title)
     setBuilderSubject(a.subject)
     setBuilderClassId(a.class_id ?? '')
-    setBuilderSessionId(a.session_id ?? '')
+    const linked = Array.isArray(a.session_ids) && a.session_ids.length > 0
+      ? a.session_ids
+      : (() => {
+          if (Array.isArray(a.quiz_data)) {
+            const found = (a.quiz_data as any[]).find(
+              (q: any) => q?.type === 'linked_sessions' && Array.isArray(q?.session_ids),
+            )
+            if (found) return found.session_ids as string[]
+          }
+          return a.session_id ? [a.session_id] : []
+        })()
+    setBuilderSessionIds(linked)
+    setBuilderSessionId(linked[0] ?? a.session_id ?? '')
     if (a.due_date) {
       const d = new Date(a.due_date)
       if (!isNaN(d.getTime())) {
@@ -953,7 +969,61 @@ export default function AssignmentsClient({
       setBuilderDueTime('17:00')
     }
     const settingsObj = (Array.isArray(a.quiz_data) ? (a.quiz_data as any[]) : []).find(
-      (q: any) => q?.type === 'settings' && typeof q?.max_submissions === 'number'
+      (q: any) => q?.type === 'settings' && typeof q?.max_submissions === 'number',
+    )
+    const existingMax = settingsObj?.max_submissions ?? (a as any)?.max_submissions
+    setBuilderMaxSubmissions(typeof existingMax === 'number' && existingMax > 0 ? existingMax : 'unlimited')
+    setBuilderGradingStyle(a.grading_type === 'points' ? 'points' : 'mastery')
+    setBuilderPoints(a.points || 100)
+    setBuilderAllowedMethods((a.submission_types as SubmissionMethodType[]) || ['text_journal'])
+    setBuilderInstructions(a.instructions || '')
+    setBuilderAllowPeerShowcase(a.allow_peer_showcase ?? false)
+    setBuilderTemplateMaterials(a.template_materials || [])
+    setBuilderError(null)
+    setIsBuilderOpen(true)
+  }
+
+  // Open builder to duplicate assignment
+  const handleDuplicateAssignment = (a: AssignmentData) => {
+    setEditingAssignment(null)
+    setBuilderStep(1)
+    const isCollab =
+      a.submission_types?.includes('real_time_collab') ||
+      (a as any).type === 'real_time_collab'
+    setBuilderAssignmentType(isCollab ? 'real_time_collab' : 'standard')
+    setBuilderTitle(`${a.title} (Copy)`)
+    setBuilderSubject(a.subject || 'General')
+    setBuilderClassId(a.class_id ?? '')
+    const linked = Array.isArray(a.session_ids) && a.session_ids.length > 0
+      ? a.session_ids
+      : (() => {
+          if (Array.isArray(a.quiz_data)) {
+            const found = (a.quiz_data as any[]).find(
+              (q: any) => q?.type === 'linked_sessions' && Array.isArray(q?.session_ids),
+            )
+            if (found) return found.session_ids as string[]
+          }
+          return a.session_id ? [a.session_id] : []
+        })()
+    setBuilderSessionIds(linked)
+    setBuilderSessionId(linked[0] ?? a.session_id ?? '')
+    if (a.due_date) {
+      const d = new Date(a.due_date)
+      if (!isNaN(d.getTime())) {
+        const hh = String(d.getHours()).padStart(2, '0')
+        const mm = String(d.getMinutes()).padStart(2, '0')
+        setBuilderDueTime(`${hh}:${mm}`)
+        setBuilderDueDate(d.toISOString().slice(0, 10))
+      } else {
+        setBuilderDueDate('')
+        setBuilderDueTime('17:00')
+      }
+    } else {
+      setBuilderDueDate('')
+      setBuilderDueTime('17:00')
+    }
+    const settingsObj = (Array.isArray(a.quiz_data) ? (a.quiz_data as any[]) : []).find(
+      (q: any) => q?.type === 'settings' && typeof q?.max_submissions === 'number',
     )
     const existingMax = settingsObj?.max_submissions ?? (a as any)?.max_submissions
     setBuilderMaxSubmissions(typeof existingMax === 'number' && existingMax > 0 ? existingMax : 'unlimited')
@@ -999,11 +1069,14 @@ export default function AssignmentsClient({
         ? ['real_time_collab', 'whiteboard_drawing']
         : builderAllowedMethods
 
+    const primarySessionId = builderSessionIds[0] || builderSessionId || null
     const payload = {
       title: builderTitle.trim(),
       subject: builderSubject.trim() || 'General',
       classId: builderClassId || null,
-      sessionId: builderSessionId || null,
+      sessionId: primarySessionId,
+      sessionIds: builderSessionIds,
+      session_ids: builderSessionIds,
       instructions: builderInstructions.trim(),
       objectives: [],
       submissionTypes,
@@ -1015,11 +1088,16 @@ export default function AssignmentsClient({
       templateMaterials: builderTemplateMaterials,
       quizData: (() => {
         const existingQuiz = Array.isArray(editingAssignment?.quiz_data)
-          ? (editingAssignment.quiz_data as any[]).filter((q: any) => q?.type !== 'settings')
+          ? (editingAssignment.quiz_data as any[]).filter(
+              (q: any) => q?.type !== 'settings' && q?.type !== 'linked_sessions',
+            )
           : []
         const clean = [...existingQuiz]
         if (builderMaxSubmissions !== 'unlimited') {
           clean.push({ type: 'settings', max_submissions: Number(builderMaxSubmissions) })
+        }
+        if (builderSessionIds.length > 0) {
+          clean.push({ type: 'linked_sessions', session_ids: builderSessionIds })
         }
         return clean
       })(),
@@ -2122,15 +2200,52 @@ export default function AssignmentsClient({
 
 
                 {/* Linked Session Indicator */}
-                {assignment.session_id && (
-                  <Link
-                    href={`/sessions?session=${assignment.session_id}`}
-                    className="mt-1.5 inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-xs font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-800 transition-colors"
-                  >
-                    <Calendar className="h-3 w-3 text-slate-400" />
-                    Session: {assignment.sessionTitle || 'Linked session'}
-                  </Link>
-                )}
+                {(() => {
+                  const linkedIds: string[] =
+                    Array.isArray(assignment.session_ids) && assignment.session_ids.length > 0
+                      ? assignment.session_ids
+                      : assignment.session_id
+                        ? [assignment.session_id]
+                        : []
+                  if (!linkedIds.length) return null
+                  if (linkedIds.length === 1) {
+                    const sid = linkedIds[0]
+                    const sTitle =
+                      sessions.find((s) => s.id === sid)?.title ||
+                      assignment.sessionTitle ||
+                      'Linked session'
+                    return (
+                      <Link
+                        href={`/sessions?session=${sid}`}
+                        className="mt-1.5 inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-xs font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-800 transition-colors"
+                      >
+                        <Calendar className="h-3 w-3 text-slate-400" />
+                        Session: {sTitle}
+                      </Link>
+                    )
+                  }
+                  return (
+                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                      <span className="text-[11px] font-medium text-slate-500">
+                        Linked to {linkedIds.length} sessions:
+                      </span>
+                      {linkedIds.map((sid) => {
+                        const sTitle =
+                          sessions.find((s) => s.id === sid)?.title || 'Session'
+                        return (
+                          <Link
+                            key={sid}
+                            href={`/sessions?session=${sid}`}
+                            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-800 transition-colors"
+                          >
+                            <Calendar className="h-2.5 w-2.5 text-slate-400" />
+                            {sTitle}
+                          </Link>
+                        )
+                      })}
+                    </div>
+                  )
+                })()}
 
                 {/* Student Revision Notice */}
                 {isStudent && studentSub?.status === 'revision_requested' && studentSub.revision_note && (
@@ -2207,15 +2322,25 @@ export default function AssignmentsClient({
                         <button
                           onClick={() => handleOpenEditBuilder(assignment)}
                           title="Edit Assignment"
-                          className="rounded-[9px] border border-slate-200 p-1.5 text-slate-500 hover:bg-slate-50 hover:text-slate-800"
+                          aria-label="Edit Assignment"
+                          className="rounded-lg border border-slate-200 p-1.5 text-slate-500 hover:bg-slate-50 hover:text-slate-800"
                         >
                           <Edit2 className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          onClick={() => handleDuplicateAssignment(assignment)}
+                          title="Duplicate Assignment"
+                          aria-label="Duplicate Assignment"
+                          className="rounded-lg border border-slate-200 p-1.5 text-slate-500 hover:bg-slate-50 hover:text-slate-800"
+                        >
+                          <Copy className="h-3.5 w-3.5" />
                         </button>
                         {assignment.status !== 'archived' ? (
                           <button
                             onClick={() => handleArchiveAssignment(assignment.id)}
                             title="Archive"
-                            className="rounded-[9px] border border-slate-200 p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                            aria-label="Archive"
+                            className="rounded-lg border border-slate-200 p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                           </button>
@@ -2224,7 +2349,8 @@ export default function AssignmentsClient({
                             type="button"
                             onClick={() => handleUnarchiveAssignment(assignment.id)}
                             title="Un-archive assignment"
-                            className="inline-flex items-center gap-1.5 rounded-[9px] border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700 hover:bg-emerald-100 hover:border-emerald-300 transition-colors shadow-2xs"
+                            aria-label="Un-archive assignment"
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700 hover:bg-emerald-100 hover:border-emerald-300 transition-colors shadow-2xs"
                           >
                             <RotateCcw className="h-3.5 w-3.5" />
                             <span>Un-archive</span>
@@ -2471,21 +2597,63 @@ export default function AssignmentsClient({
                       </div>
 
                       <div>
-                        <label className="block text-xs font-bold tracking-wider text-slate-700 uppercase">
-                          Link Session (Optional)
-                        </label>
-                        <select
-                          value={builderSessionId}
-                          onChange={(e) => setBuilderSessionId(e.target.value)}
-                          className="mt-1.5 w-full rounded-[11px] border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-800 focus:border-slate-400 focus:outline-hidden"
-                        >
-                          <option value="">No linked session</option>
-                          {availableSessions.map((s) => (
-                            <option key={s.id} value={s.id}>
-                              {s.title}
-                            </option>
-                          ))}
-                        </select>
+                        <div className="flex items-center justify-between">
+                          <label className="block text-xs font-bold tracking-wider text-slate-700 uppercase">
+                            Link Sessions (Optional)
+                          </label>
+                          {builderSessionIds.length > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setBuilderSessionIds([])
+                                setBuilderSessionId('')
+                              }}
+                              className="text-[11px] font-medium text-slate-500 hover:text-rose-600 transition-colors"
+                            >
+                              Clear ({builderSessionIds.length})
+                            </button>
+                          )}
+                        </div>
+                        {availableSessions.length === 0 ? (
+                          <p className="mt-1.5 text-xs text-slate-400">No sessions scheduled for this class.</p>
+                        ) : (
+                          <div className="mt-1.5 max-h-36 overflow-y-auto rounded-lg border border-slate-200 bg-white p-1.5 space-y-1">
+                            {availableSessions.map((s) => {
+                              const isSelected = builderSessionIds.includes(s.id)
+                              return (
+                                <button
+                                  key={s.id}
+                                  type="button"
+                                  onClick={() => {
+                                    const next = isSelected
+                                      ? builderSessionIds.filter((id) => id !== s.id)
+                                      : [...builderSessionIds, s.id]
+                                    setBuilderSessionIds(next)
+                                    setBuilderSessionId(next[0] || '')
+                                  }}
+                                  className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs flex items-center justify-between transition-colors ${
+                                    isSelected
+                                      ? 'bg-indigo-50 border border-indigo-200 text-indigo-900 font-medium'
+                                      : 'hover:bg-slate-50 text-slate-700 border border-transparent'
+                                  }`}
+                                >
+                                  <span className="truncate pr-2">{s.title}</span>
+                                  <span className="shrink-0 flex items-center gap-1.5 text-[11px] text-slate-400">
+                                    {s.starts_at ? new Date(s.starts_at).toLocaleDateString([], { month: 'short', day: 'numeric' }) : ''}
+                                    {isSelected ? (
+                                      <Check className="h-3.5 w-3.5 text-indigo-600" />
+                                    ) : (
+                                      <span className="h-3.5 w-3.5 rounded border border-slate-300 inline-block" />
+                                    )}
+                                  </span>
+                                </button>
+                              )
+                            })}
+                          </div>
+                        )}
+                        <p className="mt-1 text-[11px] text-slate-400">
+                          Select one or more sessions to link this assignment across multi-day units.
+                        </p>
                       </div>
                     </div>
 

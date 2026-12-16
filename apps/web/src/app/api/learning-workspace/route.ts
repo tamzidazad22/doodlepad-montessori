@@ -23,6 +23,7 @@ import { loadStudentWorkspace } from '@/lib/student-workspace-server'
 import { getSchoolTimeZone } from '@/lib/school-week'
 import { DEFAULT_TIME_ZONE } from '@/lib/school-settings'
 import { STARTER_ACTIVITY_PRESETS } from '@/lib/starter-activities'
+import { extractLinkedSessionIds } from '@/lib/assignments-server'
 export async function GET() {
   try {
     const a = await workflowAccess()
@@ -127,9 +128,26 @@ export async function GET() {
       ])
     const assignmentsRes = await db
       .from('assignments')
-      .select('id, title, session_id, class_id, status')
+      .select('id, title, session_id, class_id, status, quiz_data')
       .in('school_id', schoolIds)
-      .in('session_id', sessionIds)
+      .neq('status', 'archived')
+    const parsedAssignments = ((assignmentsRes.data || []) as any[])
+      .map((a) => {
+        const session_ids = extractLinkedSessionIds(a.quiz_data, a.session_id)
+        return {
+          id: a.id,
+          title: a.title,
+          session_id: a.session_id,
+          class_id: a.class_id,
+          status: a.status,
+          session_ids,
+        }
+      })
+      .filter(
+        (a) =>
+          (a.session_id && sessionIds.includes(a.session_id)) ||
+          (Array.isArray(a.session_ids) && a.session_ids.some((sid: string) => sessionIds.includes(sid))),
+      )
     for (const result of [
       plans,
       activities,
@@ -158,7 +176,7 @@ export async function GET() {
       work: workRes.data || [],
       updates: updates.data || [],
       history: history.data || [],
-      assignments: assignmentsRes.data || [],
+      assignments: parsedAssignments,
     })
   } catch {
     return NextResponse.json(
