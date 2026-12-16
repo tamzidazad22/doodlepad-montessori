@@ -613,8 +613,8 @@ function findObjectAt(objs: BoardObject[], bx: number, by: number): BoardObject 
           lines = o.text.split('\n')
           w = Math.max(...lines.map((l) => l.length * o.size * 0.6), 50) + 16
         }
-        const h = lines.length * o.size * 1.3 + 12
-        if (bx >= o.x - 4 && bx <= o.x + w && by >= o.y - 4 && by <= o.y + h) return o
+        const h = Math.max(1, lines.length) * o.size * 1.3 + 6
+        if (bx >= o.x && bx <= o.x + w && by >= o.y && by <= o.y + h) return o
       }
     } else if (o.type === 'image') {
       if (bx >= o.x && bx <= o.x + o.width && by >= o.y && by <= o.y + o.height) return o
@@ -1338,9 +1338,8 @@ export default function BoardCanvas({
               width={selBounds.w * scale + 4}
               height={selBounds.h * scale + 4}
               fill="none"
-              stroke="#2563eb"
+              stroke="#3b82f6"
               strokeWidth="1.5"
-              strokeDasharray="5,3"
               rx="4"
             />
             {selectedObj?.locked !== true && ([
@@ -1357,7 +1356,7 @@ export default function BoardCanvas({
                 data-testid={`resize-handle-${corner}`}
               >
                 <circle cx={cx} cy={cy} r="8" fill="transparent" />
-                <circle cx={cx} cy={cy} r="4" fill="#2563eb" stroke="white" strokeWidth="1.5" />
+                <circle cx={cx} cy={cy} r="4.5" fill="white" stroke="#3b82f6" strokeWidth="1.5" />
               </g>
             ))}
           </svg>
@@ -1516,62 +1515,81 @@ export default function BoardCanvas({
           }
 
           const fixedW = textEdit.width ? textEdit.width * scale : undefined
-          const minW = Math.max(160, Math.round(editSize * 4.8))
-          const minH = Math.max(120, Math.round(editSize * 3.6))
           const approxCharW = editSize * 0.58
           const contentW = Math.max(...lines.map((l) => l.length * approxCharW), 60) + Math.max(36, Math.round(editSize * 1.1))
-          const contentH = Math.max(lines.length, 1) * editSize * 1.35 + Math.max(32, Math.round(editSize * 1.0))
+          const contentH = Math.max(lines.length, 1) * editSize * 1.3 * scale + (6 * scale)
+          const minW = Math.max(160, Math.round(editSize * 4.8))
           const w = fixedW ?? Math.max(minW, contentW)
-          const h = Math.max(minH, contentH)
+
+          const cornerR = 4.5
+          const handleStroke = '#3b82f6'
+          const corners = [
+            { key: 'tl', cx: textEdit.x * scale - 2, cy: textEdit.y * scale - 2 },
+            { key: 'tr', cx: textEdit.x * scale + (typeof w === 'number' ? w : 0) + 2, cy: textEdit.y * scale - 2 },
+            { key: 'bl', cx: textEdit.x * scale - 2, cy: textEdit.y * scale + contentH + 2 },
+            { key: 'br', cx: textEdit.x * scale + (typeof w === 'number' ? w : 0) + 2, cy: textEdit.y * scale + contentH + 2 },
+          ]
 
           return (
-            <textarea
-              autoFocus
-              aria-label="Text"
-              value={textEdit.value}
-              onChange={(e) => setTextEdit({ ...textEdit, value: e.target.value })}
-              onBlur={(e) => {
-                const el = e.currentTarget
-                const newBoardW = Math.round(el.offsetWidth / scale)
-                if (newBoardW !== textEdit.width) {
-                  textEditRef.current = { ...textEditRef.current!, width: newBoardW }
-                }
-                commitText()
-              }}
-              onKeyDown={(e) => {
-                if (e.key === 'Escape') setTextEdit(null)
-                if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) commitText()
-              }}
-              onMouseUp={(e) => {
-                const el = e.currentTarget
-                const newBoardW = Math.round(el.offsetWidth / scale)
-                if (newBoardW !== (textEdit.width ? textEdit.width * scale : undefined)) {
-                  setTextEdit({ ...textEdit, width: newBoardW })
-                }
-              }}
-              placeholder="Type text..."
-              rows={Math.max(2, lines.length)}
-              className="absolute outline-none resize-horizontal overflow-auto transition-none shadow-md"
-              style={{
-                left: textEdit.x * scale,
-                top: textEdit.y * scale,
-                width: w,
-                minWidth: 220 * scale,
-                maxWidth: (BOARD_WIDTH - textEdit.x) * scale,
-                fontSize: `${editSize * scale}px`,
-                lineHeight: 1.3,
-                fontFamily: '"Plus Jakarta Sans", system-ui, -apple-system, sans-serif',
-                fontWeight: 600,
-                color: textEdit.color || color,
-                backgroundColor: 'rgba(255, 255, 255, 0.95)',
-                border: '1.5px solid var(--emerald-dark)',
-                borderRadius: `${6 * scale}px`,
-                padding: `${4 * scale}px ${8 * scale}px`,
-                boxSizing: 'border-box',
-                whiteSpace: 'pre-wrap',
-                wordBreak: 'break-word',
-              }}
-            />
+            <>
+              <svg
+                className="pointer-events-none absolute inset-0"
+                style={{ width: scaledWidth, height: scaledHeight }}
+                viewBox={`0 0 ${scaledWidth} ${scaledHeight}`}
+              >
+                {corners.map(({ key, cx, cy }) => (
+                  <circle key={key} cx={cx} cy={cy} r={cornerR} fill="white" stroke={handleStroke} strokeWidth="1.5" />
+                ))}
+              </svg>
+              <textarea
+                autoFocus
+                aria-label="Text"
+                value={textEdit.value}
+                onChange={(e) => setTextEdit({ ...textEdit, value: e.target.value })}
+                onBlur={(e) => {
+                  const el = e.currentTarget
+                  const newBoardW = Math.round(el.offsetWidth / scale)
+                  if (newBoardW !== textEdit.width) {
+                    textEditRef.current = { ...textEditRef.current!, width: newBoardW }
+                  }
+                  commitText()
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') setTextEdit(null)
+                  if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) commitText()
+                }}
+                onMouseUp={(e) => {
+                  const el = e.currentTarget
+                  const newBoardW = Math.round(el.offsetWidth / scale)
+                  if (newBoardW !== (textEdit.width ? textEdit.width * scale : undefined)) {
+                    setTextEdit({ ...textEdit, width: newBoardW })
+                  }
+                }}
+                placeholder="Type text..."
+                rows={Math.max(1, lines.length)}
+                className="absolute outline-none resize-none overflow-hidden transition-none"
+                style={{
+                  left: textEdit.x * scale,
+                  top: textEdit.y * scale,
+                  width: w,
+                  height: contentH,
+                  minWidth: 220 * scale,
+                  maxWidth: (BOARD_WIDTH - textEdit.x) * scale,
+                  fontSize: `${editSize * scale}px`,
+                  lineHeight: 1.3,
+                  fontFamily: '"Plus Jakarta Sans", system-ui, -apple-system, sans-serif',
+                  fontWeight: 600,
+                  color: textEdit.color || color,
+                  backgroundColor: 'transparent',
+                  border: '1.5px solid #3b82f6',
+                  borderRadius: '4px',
+                  padding: '0px',
+                  boxSizing: 'border-box',
+                  whiteSpace: 'pre-wrap',
+                  wordBreak: 'break-word',
+                }}
+              />
+            </>
           )
         })()}
 

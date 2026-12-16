@@ -817,9 +817,9 @@ export function getObjectBounds(o: BoardObject): ObjectBounds | null {
       return { x: o.x, y: o.y, w, h }
     }
     const lines = o.text.split('\n')
-    const w = Math.max(...lines.map((l) => l.length * o.size * 0.6), 50) + 16
-    const h = lines.length * o.size * 1.3 + 12
-    return { x: o.x - 4, y: o.y - 4, w, h }
+    const w = o.width ?? (Math.max(...lines.map((l) => l.length * o.size * 0.6), 50) + 16)
+    const h = Math.max(1, lines.length) * o.size * 1.3 + 6
+    return { x: o.x, y: o.y, w, h }
   }
   if (o.type === 'image') return { x: o.x, y: o.y, w: o.width, h: o.height }
   if (o.type === 'shape') {
