@@ -15,7 +15,7 @@ import { ResourceEditor, ResourceLinks, isImageResource } from '@/components/Lea
 import { GoogleIcon } from '@/components/icons/GoogleIcon'
 import MasteryRubricView from '@/components/mastery/MasteryRubricView'
 import { buildMasteryByStudent } from '@/lib/mastery-progress'
-import { Video, Info, Calendar, Clock, BookOpen, Presentation, LayoutGrid, ExternalLink, RotateCcw, Plus, Layers, Search, Check, X, Upload, Maximize2, Download, Paperclip, ChevronDown, ChevronRight, FileText, Pencil, Trash2 } from 'lucide-react'
+import { Video, Info, Calendar, Clock, BookOpen, Presentation, LayoutGrid, ExternalLink, RotateCcw, Plus, Layers, Search, Check, X, Upload, Maximize2, Download, Paperclip, ChevronDown, ChevronRight, FileText, Pencil, Trash2, Copy } from 'lucide-react'
 import { useConfirm } from '@/components/ui/ConfirmProvider'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog'
 import { STARTER_ACTIVITY_PRESETS, extractActivityTags } from '@/lib/starter-activities'
@@ -72,7 +72,7 @@ type Data = {
     recorded_at: string
     state: LearningSession
   }[]
-  assignments?: { id: string; title: string; session_id: string; class_id?: string | null; status?: string }[]
+  assignments?: { id: string; title: string; session_id: string; session_ids?: string[]; class_id?: string | null; status?: string }[]
 }
 type ActivityForm = {
   id?: string
@@ -781,6 +781,69 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
       ),
     )
     return matched.length > 0 ? matched : unarchived
+  }
+  async function duplicateSession(s: LearningSession) {
+    if (dirty && !(await confirm({ title: 'Discard unsaved changes?', description: 'Your changes have not been saved and will be lost.', variant: 'warning', confirmLabel: 'Discard' }))) return
+    const c = data?.classes.find((cls) => cls.id === s.class_id) || data?.classes.find((cls) => !cls.archived)
+    const baseTitle =
+      s.activity_snapshot?.title || (s as any).title || (s as any).custom_topic || (s as any).activity?.title || 'Session'
+    const copyTitle = `${baseTitle} (Copy)`
+    const tz = s.timezone || data?.timeZone || DEFAULT_TIME_ZONE
+
+    const startZoned = zonedInput(s.starts_at, tz)
+    const endZoned = zonedInput(s.ends_at, tz)
+    const [startDatePart, startTimePart = '09:00'] = startZoned.split('T')
+    const [endDatePart, endTimePart = '10:00'] = endZoned.split('T')
+
+    const nextStartDay = addDays(startDatePart, 1)
+    const nextEndDay = addDays(endDatePart, 1)
+
+    setSession({
+      version: 0,
+      class_id: s.class_id || c?.id || '',
+      activity_id: s.activity_id ?? null,
+      title: copyTitle,
+      custom_topic: copyTitle,
+      materials: (s as any).materials || s.activity_snapshot?.materials || '',
+      resources: s.activity_snapshot?.resources
+        ? [...s.activity_snapshot.resources]
+        : (s as any).resources
+          ? [...(s as any).resources]
+          : [],
+      student_ids: s.student_ids && s.student_ids.length > 0
+        ? [...s.student_ids]
+        : activeRosterIds(c?.student_ids, data?.students),
+      guide_ids: s.guide_ids && s.guide_ids.length > 0
+        ? [...s.guide_ids]
+        : activeRosterIds(c?.guide_ids, data?.teachers),
+      starts_at: `${nextStartDay}T${startTimePart}`,
+      ends_at: `${nextEndDay}T${endTimePart}`,
+      timezone: tz,
+      status: 'planned',
+      private_notes: s.private_notes || '',
+      adaptations: s.adaptations ? { ...s.adaptations } : {},
+    })
+    setSessionActivitySearch('')
+    setShowSwapActivityPicker(false)
+    setShowActivityPicker(false)
+    setShowMaterialsSection(false)
+    setShowRosterSection(false)
+    setSeriesMode(false)
+    setSessionStep(1)
+    const defaultStart = addDays(mondayOf(todayIn(data?.timeZone || DEFAULT_TIME_ZONE)), 7)
+    setSeries({
+      title: '',
+      daysOfWeek: [],
+      time: '09:00',
+      durationMinutes: 60,
+      startDate: defaultStart,
+      lengthMode: 'count',
+      totalSessions: 12,
+      endDate: '',
+    })
+    setActivity(null)
+    setRecord(null)
+    setDirty(false)
   }
   async function editSession(s?: LearningSession, prefilledActivityId?: string, openPicker?: boolean) {
     if (dirty && !(await confirm({ title: 'Discard unsaved changes?', description: 'Your changes have not been saved and will be lost.', variant: 'warning', confirmLabel: 'Discard' }))) return
@@ -3238,7 +3301,7 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
                         {s.activity_snapshot?.title || (s as any).title || (s as any).custom_topic || 'Class Session'}
                       </h3>
                       <p className="mt-1 text-sm text-slate-500">{compact ? when(s) : stamp(s)}</p>
-                      {data.assignments?.filter((a) => a.session_id === s.id).map((a) => (
+                      {data.assignments?.filter((a) => a.session_id === s.id || (Array.isArray((a as any).session_ids) && (a as any).session_ids.includes(s.id))).map((a) => (
                         <Link
                           key={a.id}
                           href={`/assignments#assignment-${a.id}`}
@@ -3264,7 +3327,7 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
                           <Button
                             variant="outline"
                             size="sm"
-                            className="h-8 w-8 p-0 inline-flex items-center justify-center text-slate-600 hover:text-slate-900"
+                            className="h-8 w-8 p-0 inline-flex items-center justify-center text-slate-600 hover:text-slate-900 rounded-lg"
                             title="Edit or reschedule session"
                             aria-label="Edit or reschedule session"
                             onClick={(e) => {
@@ -3277,7 +3340,20 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
                           <Button
                             variant="outline"
                             size="sm"
-                            className="h-8 w-8 p-0 inline-flex items-center justify-center text-rose-600 hover:text-rose-700 hover:bg-rose-50 border-rose-200"
+                            className="h-8 w-8 p-0 inline-flex items-center justify-center text-slate-600 hover:text-slate-900 rounded-lg"
+                            title="Duplicate session"
+                            aria-label="Duplicate session"
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              duplicateSession(s)
+                            }}
+                          >
+                            <Copy className="h-3.5 w-3.5" />
+                          </Button>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="h-8 w-8 p-0 inline-flex items-center justify-center text-rose-600 hover:text-rose-700 hover:bg-rose-50 border-rose-200 rounded-lg"
                             title="Delete session"
                             aria-label="Delete session"
                             onClick={(e) => {

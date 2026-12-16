@@ -37,6 +37,8 @@ export async function PATCH(
       title,
       classId,
       sessionId,
+      sessionIds,
+      session_ids,
       subject,
       instructions,
       objectives,
@@ -54,6 +56,17 @@ export async function PATCH(
     const patch: Record<string, unknown> = {}
     if (typeof title === 'string' && title.trim()) patch.title = title.trim()
     if (classId !== undefined) patch.class_id = typeof classId === 'string' ? classId : null
+    const resolvedSessionIds = Array.isArray(sessionIds)
+      ? (sessionIds as string[])
+      : Array.isArray(session_ids)
+        ? (session_ids as string[])
+        : undefined
+    if (resolvedSessionIds !== undefined) {
+      patch.session_ids = resolvedSessionIds
+      if (sessionId === undefined && resolvedSessionIds.length > 0) {
+        patch.session_id = resolvedSessionIds[0]
+      }
+    }
     if (sessionId !== undefined) patch.session_id = typeof sessionId === 'string' ? sessionId : null
     if (subject !== undefined) patch.subject = (typeof subject === 'string' && (subject as string).trim()) ? (subject as string).trim() : 'General'
     if (instructions !== undefined) patch.instructions = typeof instructions === 'string' ? instructions : ''

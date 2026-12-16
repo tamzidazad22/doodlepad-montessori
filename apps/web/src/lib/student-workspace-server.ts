@@ -9,6 +9,7 @@ import {
 } from '@/lib/learning-workflow'
 import { getSchoolTimeZone } from '@/lib/school-week'
 import { getInMemoryRevision } from '@/lib/student-work-revisions'
+import { extractLinkedSessionIds } from '@/lib/assignments-server'
 
 /** A student's own sessions, teacher records and submitted work. Only this student's rows are read. */
 export async function loadStudentWorkspace(
@@ -42,10 +43,10 @@ export async function loadStudentWorkspace(
     sessionIds.length
       ? db
           .from('assignments')
-          .select('id, title, session_id')
+          .select('id, title, session_id, quiz_data')
           .eq('school_id', student.school_id)
-          .in('session_id', sessionIds)
           .neq('status', 'draft')
+          .neq('status', 'archived')
       : Promise.resolve({ data: [], error: null }),
   ])
   if (records.error || work.error) throw new Error('Learner records could not be loaded.')
@@ -53,7 +54,18 @@ export async function loadStudentWorkspace(
     timeZone,
     sessions: sessions.map(safeStudentSession),
     records: ((records.data || []) as LearningRecord[]).map(studentRecord),
-    assignments: (assignmentsRes.data || []) as { id: string; title: string; session_id: string }[],
+    assignments: ((assignmentsRes.data || []) as any[])
+      .map((a) => ({
+        id: a.id as string,
+        title: a.title as string,
+        session_id: a.session_id as string,
+        session_ids: extractLinkedSessionIds(a.quiz_data, a.session_id),
+      }))
+      .filter(
+        (a) =>
+          (a.session_id && sessionIds.includes(a.session_id)) ||
+          (Array.isArray(a.session_ids) && a.session_ids.some((sid: string) => sessionIds.includes(sid))),
+      ),
     work: ((work.data || []) as LearningWork[]).map((w) => {
       const fallback = getInMemoryRevision(w.session_id, w.student_id)
       return {

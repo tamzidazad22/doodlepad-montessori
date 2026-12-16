@@ -35,6 +35,8 @@ export async function POST(req: NextRequest) {
       title,
       classId,
       sessionId,
+      sessionIds,
+      session_ids,
       subject,
       instructions,
       objectives,
@@ -57,11 +59,24 @@ export async function POST(req: NextRequest) {
         : typeof points === 'string' && !isNaN(Number(points))
           ? Number(points)
           : 100
+    const resolvedSessionIds = Array.isArray(sessionIds)
+      ? (sessionIds as string[])
+      : Array.isArray(session_ids)
+        ? (session_ids as string[])
+        : undefined
+    const effectiveSessionId =
+      typeof sessionId === 'string' && sessionId.trim()
+        ? sessionId.trim()
+        : resolvedSessionIds && resolvedSessionIds.length > 0
+          ? resolvedSessionIds[0]
+          : null
+
     const assignment = await createAssignment(createAdminClient(), {
       school_id: access.schoolId,
       title: title.trim(),
       class_id: typeof classId === 'string' ? classId : null,
-      session_id: typeof sessionId === 'string' ? sessionId : null,
+      session_id: effectiveSessionId,
+      session_ids: resolvedSessionIds,
       subject: typeof subject === 'string' && subject.trim() ? subject.trim() : 'General',
       instructions: typeof instructions === 'string' ? instructions : '',
       objectives: Array.isArray(objectives) ? (objectives as string[]) : undefined,

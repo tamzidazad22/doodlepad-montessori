@@ -9,6 +9,7 @@ export type AssignmentRow = {
   school_id: string
   class_id: string | null
   session_id: string | null
+  session_ids?: string[]
   title: string
   subject: string
   instructions: string
@@ -221,6 +222,7 @@ export type CreateAssignmentPayload = {
   school_id: string
   class_id?: string | null
   session_id?: string | null
+  session_ids?: string[]
   title: string
   subject?: string
   instructions?: string
@@ -257,6 +259,29 @@ export type GradeSubmissionPayload = {
   reviewed_by: string
 }
 
+export function extractLinkedSessionIds(
+  quiz_data: unknown[] | undefined,
+  defaultSessionId?: string | null,
+): string[] {
+  let session_ids: string[] = []
+  if (Array.isArray(quiz_data)) {
+    const linked = quiz_data.find(
+      (item: any) =>
+        item &&
+        typeof item === 'object' &&
+        item.type === 'linked_sessions' &&
+        Array.isArray(item.session_ids),
+    ) as { type: string; session_ids: string[] } | undefined
+    if (linked) {
+      session_ids = linked.session_ids.filter((id) => typeof id === 'string' && id.trim())
+    }
+  }
+  if (session_ids.length === 0 && defaultSessionId) {
+    session_ids = [defaultSessionId]
+  }
+  return session_ids
+}
+
 export async function fetchAssignments(
   db: SupabaseClient,
   schoolId: string,
@@ -264,11 +289,22 @@ export async function fetchAssignments(
 ): Promise<AssignmentRow[]> {
   let q = db.from('assignments').select('*').eq('school_id', schoolId)
   if (opts?.classId) q = q.eq('class_id', opts.classId)
-  if (opts?.sessionId) q = q.eq('session_id', opts.sessionId)
   if (opts?.status) q = q.eq('status', opts.status)
   const { data, error } = await q.order('created_at', { ascending: false })
   if (error) throw new Error('Assignments could not be loaded.')
-  return (data ?? []) as AssignmentRow[]
+  const rows = ((data ?? []) as AssignmentRow[]).map((row) => ({
+    ...row,
+    session_ids: extractLinkedSessionIds(row.quiz_data, row.session_id),
+  }))
+  const filterSessionId = opts?.sessionId
+  if (filterSessionId) {
+    return rows.filter(
+      (a) =>
+        a.session_id === filterSessionId ||
+        (Array.isArray(a.session_ids) && a.session_ids.includes(filterSessionId)),
+    )
+  }
+  return rows
 }
 
 export async function fetchAssignment(
@@ -283,16 +319,35 @@ export async function fetchAssignment(
     .eq('id', id)
     .maybeSingle()
   if (error) throw new Error('Assignment could not be loaded.')
-  return data as AssignmentRow | null
+  if (!data) return null
+  const row = data as AssignmentRow
+  row.session_ids = extractLinkedSessionIds(row.quiz_data, row.session_id)
+  return row
 }
 
 export async function createAssignment(
   db: SupabaseClient,
   payload: CreateAssignmentPayload,
 ): Promise<AssignmentRow> {
+  const sessionIds = Array.isArray(payload.session_ids) ? payload.session_ids : undefined
+  let quizData = Array.isArray(payload.quiz_data) ? [...payload.quiz_data] : []
+  if (sessionIds && sessionIds.length > 0) {
+    quizData = quizData.filter(
+      (item: any) => !(item && typeof item === 'object' && item.type === 'linked_sessions'),
+    )
+    quizData.push({ type: 'linked_sessions', session_ids: sessionIds })
+  }
+  const firstSessionId = sessionIds && sessionIds.length > 0 ? sessionIds[0] : payload.session_id
+
+  const { session_ids: _omittedSessionIds, ...cleanPayload } = payload
   const sanitized = {
-    ...payload,
-    subject: (typeof payload.subject === 'string' && payload.subject.trim()) ? payload.subject.trim() : 'General',
+    ...cleanPayload,
+    session_id: firstSessionId ?? null,
+    quiz_data: quizData,
+    subject:
+      typeof payload.subject === 'string' && payload.subject.trim()
+        ? payload.subject.trim()
+        : 'General',
     instructions: typeof payload.instructions === 'string' ? payload.instructions : '',
     template_materials: Array.isArray(payload.template_materials) ? payload.template_materials : [],
   }
@@ -318,6 +373,7 @@ export async function createAssignment(
   if (!row.template_materials) {
     row.template_materials = []
   }
+  row.session_ids = extractLinkedSessionIds(row.quiz_data, row.session_id)
   return row
 }
 
@@ -327,9 +383,34 @@ export async function updateAssignment(
   id: string,
   patch: Partial<CreateAssignmentPayload>,
 ): Promise<AssignmentRow> {
-  const patchCopy = { ...patch }
+  const { session_ids: patchSessionIds, ...restPatch } = patch
+  const patchCopy = { ...restPatch }
+
+  if (Array.isArray(patchSessionIds)) {
+    let existingQuizData: unknown[] = []
+    if (Array.isArray(patchCopy.quiz_data)) {
+      existingQuizData = [...patchCopy.quiz_data]
+    } else {
+      const existing = await fetchAssignment(db, schoolId, id)
+      existingQuizData = Array.isArray(existing?.quiz_data) ? [...existing.quiz_data] : []
+    }
+    const cleanQuizData = existingQuizData.filter(
+      (item: any) => !(item && typeof item === 'object' && item.type === 'linked_sessions'),
+    )
+    if (patchSessionIds.length > 0) {
+      cleanQuizData.push({ type: 'linked_sessions', session_ids: patchSessionIds })
+    }
+    patchCopy.quiz_data = cleanQuizData
+    if (patchCopy.session_id === undefined) {
+      patchCopy.session_id = patchSessionIds[0] ?? null
+    }
+  }
+
   if (patchCopy.subject !== undefined) {
-    patchCopy.subject = (typeof patchCopy.subject === 'string' && patchCopy.subject.trim()) ? patchCopy.subject.trim() : 'General'
+    patchCopy.subject =
+      typeof patchCopy.subject === 'string' && patchCopy.subject.trim()
+        ? patchCopy.subject.trim()
+        : 'General'
   }
   if (patchCopy.instructions !== undefined) {
     patchCopy.instructions = typeof patchCopy.instructions === 'string' ? patchCopy.instructions : ''
@@ -360,6 +441,7 @@ export async function updateAssignment(
   if (!row.template_materials) {
     row.template_materials = []
   }
+  row.session_ids = extractLinkedSessionIds(row.quiz_data, row.session_id)
   return row
 }
 
