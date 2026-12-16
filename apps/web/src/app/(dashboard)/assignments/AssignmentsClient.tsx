@@ -50,6 +50,12 @@ import {
   GalleryHorizontal,
 } from 'lucide-react'
 import { createTemplateMaterial, detectTemplateType, getTemplateBadgeInfo, doctorTemplateUrl, type TemplateMaterial } from '@/lib/template-doctor'
+import {
+  extractSlateSlideInfo,
+  getSlideBoardDoc,
+  formatSlidePageBadge,
+  type SlateSlideInfo,
+} from '@/lib/assignment-slate-slides'
 import CommunityPinboard from '@/components/students/CommunityPinboard'
 import CameraSnapshot from '@/components/student/CameraSnapshot'
 import VideoCameraRecorder from '@/components/student/VideoCameraRecorder'
@@ -116,15 +122,110 @@ function SpeedGraderSlateReview({
   onDownload: (url: string, filename: string) => void
 }) {
   const [imgError, setImgError] = useState(false)
+  const slideInfo = useMemo(() => extractSlateSlideInfo(boardDoc), [boardDoc])
+  const [selectedSlideIndex, setSelectedSlideIndex] = useState(slideInfo.activeSlideIndex)
+
+  useEffect(() => {
+    setSelectedSlideIndex(slideInfo.activeSlideIndex)
+    setImgError(false)
+  }, [boardDoc, slideInfo.activeSlideIndex])
+
+  const safeSlideIndex = Math.max(0, Math.min(selectedSlideIndex, slideInfo.slides.length - 1))
+  const isStudentActiveSlide = safeSlideIndex === slideInfo.activeSlideIndex
+  const currentSlideBoardDoc = useMemo(
+    () => (slideInfo.hasMultiplePages ? getSlideBoardDoc(boardDoc, safeSlideIndex, slideInfo.slides) : boardDoc),
+    [boardDoc, safeSlideIndex, slideInfo.hasMultiplePages, slideInfo.slides]
+  )
+  const effectiveSnapshotUrl = isStudentActiveSlide ? snapshotUrl : undefined
   const hasBoardDoc = Boolean(
-    boardDoc &&
-      (Boolean(boardDoc.backgroundUrl) ||
-        (Array.isArray(boardDoc.objects) && boardDoc.objects.length > 0))
+    currentSlideBoardDoc &&
+      (Boolean(currentSlideBoardDoc.backgroundUrl) ||
+        (Array.isArray(currentSlideBoardDoc.objects) && currentSlideBoardDoc.objects.length > 0))
   )
 
-  if (snapshotUrl && !imgError) {
+  const slideHeader = slideInfo.hasMultiplePages ? (
+    <div className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 mb-2">
+      <div className="flex items-center gap-2">
+        <span className="text-xs font-bold text-slate-800">
+          Slide {safeSlideIndex + 1} of {slideInfo.pageCount}
+        </span>
+        {isStudentActiveSlide && (
+          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 border border-emerald-200 px-2 py-0.5 text-[10px] font-semibold text-emerald-800">
+            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
+            Active Slide
+          </span>
+        )}
+      </div>
+      <div className="flex items-center gap-1">
+        <button
+          type="button"
+          disabled={safeSlideIndex <= 0}
+          onClick={() => setSelectedSlideIndex((prev) => Math.max(0, prev - 1))}
+          className="rounded-md border border-slate-200 bg-white p-1 text-slate-600 hover:bg-slate-100 disabled:opacity-30 disabled:cursor-not-allowed shadow-2xs"
+          title="Previous Slide"
+        >
+          <ChevronLeft className="h-3.5 w-3.5" />
+        </button>
+        <span className="text-[11px] font-semibold text-slate-500 px-1">
+          {safeSlideIndex + 1} / {slideInfo.pageCount}
+        </span>
+        <button
+          type="button"
+          disabled={safeSlideIndex >= slideInfo.pageCount - 1}
+          onClick={() => setSelectedSlideIndex((prev) => Math.min(slideInfo.pageCount - 1, prev + 1))}
+          className="rounded-md border border-slate-200 bg-white p-1 text-slate-600 hover:bg-slate-100 disabled:opacity-30 disabled:cursor-not-allowed shadow-2xs"
+          title="Next Slide"
+        >
+          <ChevronRight className="h-3.5 w-3.5" />
+        </button>
+      </div>
+    </div>
+  ) : null
+
+  const slideFilmstrip = slideInfo.hasMultiplePages ? (
+    <div className="flex items-center gap-1.5 overflow-x-auto pt-1">
+      {slideInfo.slides.map((s, idx) => {
+        const isSelected = idx === safeSlideIndex
+        const isStudent = idx === slideInfo.activeSlideIndex
+        const strokes = Array.isArray(s.objects) ? s.objects.length : 0
+        return (
+          <button
+            key={idx}
+            type="button"
+            onClick={() => setSelectedSlideIndex(idx)}
+            className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-semibold transition border ${
+              isSelected
+                ? 'bg-[var(--navy)] text-white border-[var(--navy)] shadow-2xs'
+                : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+            }`}
+          >
+            {isStudent && (
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${
+                  isSelected ? 'bg-emerald-300' : 'bg-emerald-500'
+                }`}
+              />
+            )}
+            <span>Slide {idx + 1}</span>
+            {strokes > 0 && (
+              <span
+                className={`text-[10px] rounded px-1 ${
+                  isSelected ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-500'
+                }`}
+              >
+                {strokes}
+              </span>
+            )}
+          </button>
+        )
+      })}
+    </div>
+  ) : null
+
+  if (effectiveSnapshotUrl && !imgError) {
     return (
       <div className="space-y-3">
+        {slideHeader}
         {isDraft && (
           <div className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-800">
             <span className="h-2 w-2 rounded-full bg-amber-500 animate-pulse" />
@@ -133,16 +234,16 @@ function SpeedGraderSlateReview({
         )}
         <div className="relative group overflow-hidden rounded-[11px] border border-slate-200 bg-slate-50">
           <img
-            src={snapshotUrl}
+            src={effectiveSnapshotUrl}
             alt="Student Annotated Worksheet"
             onError={() => setImgError(true)}
             className="max-h-96 w-full object-contain cursor-zoom-in bg-white"
-            onClick={() => onEnlarge(snapshotUrl)}
+            onClick={() => onEnlarge(effectiveSnapshotUrl)}
           />
           <div className="absolute right-3 top-3">
             <button
               type="button"
-              onClick={() => onEnlarge(snapshotUrl)}
+              onClick={() => onEnlarge(effectiveSnapshotUrl)}
               className="inline-flex items-center gap-1 rounded-md bg-slate-900/75 px-2.5 py-1 text-[11px] font-medium text-white shadow-sm backdrop-blur-xs hover:bg-slate-900"
             >
               <ZoomIn className="h-3 w-3" />
@@ -153,7 +254,7 @@ function SpeedGraderSlateReview({
         <div className="flex items-center justify-between gap-2">
           <button
             type="button"
-            onClick={() => onEnlarge(snapshotUrl)}
+            onClick={() => onEnlarge(effectiveSnapshotUrl)}
             className="inline-flex items-center gap-1.5 rounded-[9px] border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
           >
             <ZoomIn className="h-3.5 w-3.5" />
@@ -161,13 +262,14 @@ function SpeedGraderSlateReview({
           </button>
           <button
             type="button"
-            onClick={() => onDownload(snapshotUrl, 'annotated_worksheet.png')}
+            onClick={() => onDownload(effectiveSnapshotUrl, `annotated_worksheet_slide_${safeSlideIndex + 1}.png`)}
             className="inline-flex items-center gap-1.5 rounded-[9px] bg-[var(--navy)] px-3 py-1.5 text-xs font-semibold text-white shadow-2xs hover:bg-[var(--navy-hover)]"
           >
             <Download className="h-3.5 w-3.5" />
             Download Annotated Worksheet
           </button>
         </div>
+        {slideFilmstrip}
       </div>
     )
   }
@@ -175,6 +277,7 @@ function SpeedGraderSlateReview({
   if (hasBoardDoc) {
     return (
       <div className="space-y-3">
+        {slideHeader}
         {isDraft && (
           <div className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-800">
             <span className="h-2 w-2 rounded-full bg-amber-500 animate-pulse" />
@@ -183,21 +286,21 @@ function SpeedGraderSlateReview({
         )}
         <div className="overflow-hidden rounded-[11px] border border-slate-200 bg-white p-2">
           <MiniBoard
-            template={boardDoc.template || 'blank'}
-            templatePrompts={boardDoc.templatePrompts}
-            backgroundUrl={boardDoc.backgroundUrl}
-            layers={[boardDoc.objects || []]}
-            label="Student annotated worksheet"
+            template={currentSlideBoardDoc.template || 'blank'}
+            templatePrompts={currentSlideBoardDoc.templatePrompts}
+            backgroundUrl={currentSlideBoardDoc.backgroundUrl}
+            layers={[currentSlideBoardDoc.objects || []]}
+            label={`Student annotated worksheet - Slide ${safeSlideIndex + 1}`}
           />
         </div>
         <div className="flex items-center justify-between text-xs text-slate-500">
           <span>
             Live preview rendered from student&apos;s auto-saved vector strokes (
-            {Array.isArray(boardDoc.objects) ? boardDoc.objects.length : 0} objects)
+            {Array.isArray(currentSlideBoardDoc.objects) ? currentSlideBoardDoc.objects.length : 0} objects)
           </span>
-          {boardDoc.backgroundUrl && (
+          {currentSlideBoardDoc.backgroundUrl && (
             <a
-              href={boardDoc.backgroundUrl}
+              href={currentSlideBoardDoc.backgroundUrl}
               target="_blank"
               rel="noreferrer"
               className="inline-flex items-center gap-1 text-blue-600 hover:underline font-medium"
@@ -206,19 +309,24 @@ function SpeedGraderSlateReview({
             </a>
           )}
         </div>
+        {slideFilmstrip}
       </div>
     )
   }
 
   return (
     <div className="space-y-2">
+      {slideHeader}
       <div className="flex h-72 items-center justify-center rounded-[11px] border border-slate-200 bg-slate-50 text-slate-600">
         <div className="text-center">
           <PenTool className="mx-auto h-8 w-8 text-slate-400" />
-          <p className="mt-2 text-xs font-medium">Whiteboard Canvas Drawing</p>
+          <p className="mt-2 text-xs font-medium">
+            {slideInfo.hasMultiplePages ? `Slide ${safeSlideIndex + 1} Canvas Drawing` : 'Whiteboard Canvas Drawing'}
+          </p>
           <p className="text-[11px] text-slate-400">No drawing data available yet</p>
         </div>
       </div>
+      {slideFilmstrip}
     </div>
   )
 }
@@ -471,6 +579,8 @@ export default function AssignmentsClient({
   const [collabGridColumns, setCollabGridColumns] = useState<2 | 3>(3)
   const [collabSlideIndex, setCollabSlideIndex] = useState(0)
   const [collabInspectStudent, setCollabInspectStudent] = useState<StudentRosterItem | null>(null)
+  const [collabInspectSlideIndex, setCollabInspectSlideIndex] = useState(0)
+  const [cardSlideIndices, setCardSlideIndices] = useState<Record<string, number>>({})
   const [collabGradeMastery, setCollabGradeMastery] = useState<number | null>(null)
   const [collabGradeScore, setCollabGradeScore] = useState<number | string>('')
   const [collabGradeFeedback, setCollabGradeFeedback] = useState('')
@@ -721,11 +831,20 @@ export default function AssignmentsClient({
   const closeCollabGrid = () => {
     setCollabAssignment(null)
     setCollabInspectStudent(null)
+    setCollabInspectSlideIndex(0)
+    setCardSlideIndices({})
   }
 
-  const handleSelectCollabStudent = (student: StudentRosterItem) => {
+  const handleSelectCollabStudent = (student: StudentRosterItem, initialSlideIndex?: number) => {
     setCollabInspectStudent(student)
     const sub = collabSubmissions.find((s) => s.student_id === student.id)
+    const bDoc = sub?.quiz_answers?._board_doc as any
+    const sInfo = extractSlateSlideInfo(bDoc, collabAssignment?.template_materials)
+    setCollabInspectSlideIndex(
+      typeof initialSlideIndex === 'number'
+        ? initialSlideIndex
+        : (cardSlideIndices[student.id] ?? sInfo.activeSlideIndex)
+    )
     setCollabGradeMastery(typeof sub?.mastery_rating === 'number' ? sub.mastery_rating : null)
     setCollabGradeScore(typeof sub?.score === 'number' ? sub.score : '')
     setCollabGradeFeedback(sub?.feedback || sub?.revision_note || '')
@@ -4624,6 +4743,7 @@ export default function AssignmentsClient({
           const sub = collabSubmissions.find((s) => s.student_id === student.id)
           const boardDoc = sub?.quiz_answers?._board_doc as any
           const snapshotUrl = sub?.attachments?.[0]?.url || (sub?.quiz_answers?._snapshot_url as string | undefined)
+          const slideInfo = extractSlateSlideInfo(boardDoc, collabAssignment.template_materials)
           const updatedAt = sub?.quiz_answers?._updated_at
             ? new Date(sub.quiz_answers._updated_at as string).getTime()
             : sub?.submitted_at
@@ -4632,7 +4752,7 @@ export default function AssignmentsClient({
             ? new Date((sub as any).created_at).getTime()
             : 0
           const isRecent = Date.now() - updatedAt < 60000 && updatedAt > 0
-          const strokeCount = Array.isArray(boardDoc?.objects) ? boardDoc.objects.length : 0
+          const strokeCount = slideInfo.totalStrokes || (Array.isArray(boardDoc?.objects) ? boardDoc.objects.length : 0)
 
           let statusKey: 'active' | 'working' | 'submitted' | 'not_started' = 'not_started'
           let statusLabel = 'Not started'
@@ -4663,6 +4783,7 @@ export default function AssignmentsClient({
             statusKey,
             statusLabel,
             isRecent,
+            slideInfo,
           }
         })
 
@@ -4872,11 +4993,19 @@ export default function AssignmentsClient({
                 <div className="flex-1 overflow-y-auto p-6 bg-slate-50">
                   <div className={`grid gap-4.5 max-w-7xl mx-auto ${collabGridColumns === 2 ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3'}`}>
                     {filteredStudents.map((item) => {
-                      const { student, sub, boardDoc, snapshotUrl, strokeCount, statusKey, statusLabel } = item
+                      const { student, sub, boardDoc, snapshotUrl, strokeCount, statusKey, statusLabel, slideInfo } = item
+                      const studentSlideIndex = cardSlideIndices[student.id] ?? slideInfo.activeSlideIndex
+                      const safeCardSlideIndex = Math.max(0, Math.min(studentSlideIndex, slideInfo.slides.length - 1))
+                      const isViewingStudentActiveSlide = safeCardSlideIndex === slideInfo.activeSlideIndex
+                      const cardBoardDoc = slideInfo.hasMultiplePages
+                        ? getSlideBoardDoc(boardDoc, safeCardSlideIndex, slideInfo.slides)
+                        : boardDoc
+                      const cardSnapshotUrl = isViewingStudentActiveSlide ? snapshotUrl : undefined
+
                       return (
                         <div
                           key={student.id}
-                          onClick={() => handleSelectCollabStudent(student)}
+                          onClick={() => handleSelectCollabStudent(student, safeCardSlideIndex)}
                           className="group relative flex flex-col rounded-[13px] border border-slate-200 bg-white p-3 shadow-2xs hover:shadow-md hover:border-slate-300 transition cursor-pointer"
                         >
                           {/* Student Header */}
@@ -4885,9 +5014,30 @@ export default function AssignmentsClient({
                               <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--navy)] text-xs font-bold text-white uppercase">
                                 {student.name.charAt(0)}
                               </div>
-                              <span className="text-xs font-bold text-slate-900 truncate" title={student.name}>
-                                {student.name}
-                              </span>
+                              <div className="min-w-0">
+                                <span className="text-xs font-bold text-slate-900 truncate block" title={student.name}>
+                                  {student.name}
+                                </span>
+                                <div className="flex items-center gap-1 mt-0.5">
+                                  <span
+                                    className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.2 text-[10px] font-semibold ${
+                                      statusKey === 'active'
+                                        ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                        : 'bg-slate-100 text-slate-600 border border-slate-200'
+                                    }`}
+                                    title={statusKey === 'active' ? `Active on Page ${slideInfo.currentPage}` : `Page ${slideInfo.currentPage} of ${slideInfo.pageCount}`}
+                                  >
+                                    <span>📄</span>
+                                    <span>
+                                      {statusKey === 'active'
+                                        ? `Active on Page ${slideInfo.currentPage}`
+                                        : slideInfo.hasMultiplePages
+                                        ? `Page ${slideInfo.currentPage} of ${slideInfo.pageCount}`
+                                        : 'Page 1 of 1'}
+                                    </span>
+                                  </span>
+                                </div>
+                              </div>
                             </div>
 
                             {/* Status Badge */}
@@ -4913,16 +5063,98 @@ export default function AssignmentsClient({
                           {/* Mini Slate Canvas Preview */}
                           <div className="relative aspect-4/3 w-full overflow-hidden rounded-[9px] border border-slate-200 bg-slate-50 flex items-center justify-center">
                             <StudentSlateImagePreview
-                              snapshotUrl={snapshotUrl}
-                              boardDoc={boardDoc}
-                              label={`${student.name}'s slate`}
+                              snapshotUrl={cardSnapshotUrl}
+                              boardDoc={cardBoardDoc}
+                              label={`${student.name}'s slate - Slide ${safeCardSlideIndex + 1}`}
                               className="h-full w-full object-contain bg-white"
                               containerClassName="h-full w-full pointer-events-none p-1"
-                              emptyMessage={{ title: 'Blank Canvas' }}
+                              emptyMessage={{
+                                title: slideInfo.hasMultiplePages ? `Slide ${safeCardSlideIndex + 1} Blank` : 'Blank Canvas',
+                              }}
                             />
 
+                            {/* Multi-Slide Mini Stepper & Dots on Card Preview */}
+                            {slideInfo.hasMultiplePages && (
+                              <div
+                                className="absolute top-2 left-2 right-2 z-10 flex items-center justify-between rounded-lg bg-slate-900/80 px-2 py-1 text-white backdrop-blur-xs shadow-xs"
+                                onClick={(e) => e.stopPropagation()}
+                              >
+                                <button
+                                  type="button"
+                                  disabled={safeCardSlideIndex <= 0}
+                                  onClick={(e) => {
+                                    e.stopPropagation()
+                                    setCardSlideIndices((prev) => ({
+                                      ...prev,
+                                      [student.id]: Math.max(0, safeCardSlideIndex - 1),
+                                    }))
+                                  }}
+                                  className="rounded p-0.5 text-white/80 hover:text-white hover:bg-white/20 disabled:opacity-30 disabled:cursor-not-allowed transition"
+                                  title="Previous slide"
+                                >
+                                  <ChevronLeft className="h-3 w-3" />
+                                </button>
+
+                                <div className="flex items-center gap-1.5">
+                                  <span className="text-[10px] font-bold">
+                                    Slide {safeCardSlideIndex + 1}/{slideInfo.pageCount}
+                                  </span>
+                                  <div className="flex items-center gap-1">
+                                    {slideInfo.slides.map((_, dotIdx) => {
+                                      const isDotSelected = dotIdx === safeCardSlideIndex
+                                      const isDotStudentActive = dotIdx === slideInfo.activeSlideIndex
+                                      return (
+                                        <button
+                                          key={dotIdx}
+                                          type="button"
+                                          onClick={(e) => {
+                                            e.stopPropagation()
+                                            setCardSlideIndices((prev) => ({
+                                              ...prev,
+                                              [student.id]: dotIdx,
+                                            }))
+                                          }}
+                                          className={`relative h-2 w-2 rounded-full transition ${
+                                            isDotSelected
+                                              ? 'bg-white ring-1 ring-white/60 scale-110'
+                                              : 'bg-white/40 hover:bg-white/70'
+                                          }`}
+                                          title={`Page ${dotIdx + 1}${isDotStudentActive ? ' (Student is active here)' : ''}`}
+                                        >
+                                          {isDotStudentActive && (
+                                            <span className="absolute -top-0.5 -right-0.5 h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                                          )}
+                                        </button>
+                                      )
+                                    })}
+                                  </div>
+                                  {isViewingStudentActiveSlide && (
+                                    <span className="rounded bg-emerald-500/90 px-1 py-0.2 text-[9px] font-semibold text-white">
+                                      Active
+                                    </span>
+                                  )}
+                                </div>
+
+                                <button
+                                  type="button"
+                                  disabled={safeCardSlideIndex >= slideInfo.pageCount - 1}
+                                  onClick={(e) => {
+                                    e.stopPropagation()
+                                    setCardSlideIndices((prev) => ({
+                                      ...prev,
+                                      [student.id]: Math.min(slideInfo.pageCount - 1, safeCardSlideIndex + 1),
+                                    }))
+                                  }}
+                                  className="rounded p-0.5 text-white/80 hover:text-white hover:bg-white/20 disabled:opacity-30 disabled:cursor-not-allowed transition"
+                                  title="Next slide"
+                                >
+                                  <ChevronRight className="h-3 w-3" />
+                                </button>
+                              </div>
+                            )}
+
                             {/* Hover overlay button */}
-                            <div className="absolute inset-0 bg-slate-900/30 opacity-0 group-hover:opacity-100 transition flex items-center justify-center">
+                            <div className="absolute inset-0 bg-slate-900/30 opacity-0 group-hover:opacity-100 transition flex items-center justify-center pointer-events-none">
                               <span className="rounded-[8px] bg-white/95 px-2.5 py-1 text-[11px] font-bold text-slate-800 shadow-xs">
                                 Inspect & Grade →
                               </span>
@@ -4933,6 +5165,9 @@ export default function AssignmentsClient({
                           <div className="flex items-center justify-between mt-2 pt-2 border-t border-slate-100 text-[11px] text-slate-500">
                             <span>
                               {strokeCount > 0 ? `${strokeCount} stroke${strokeCount === 1 ? '' : 's'}` : 'No strokes yet'}
+                              {slideInfo.hasMultiplePages && slideInfo.workedSlideCount > 0 && (
+                                <span className="text-slate-400"> ({slideInfo.workedSlideCount}/{slideInfo.pageCount} worked)</span>
+                              )}
                             </span>
                             {sub?.status === 'reviewed' ? (
                               <span className="font-semibold text-emerald-600">Graded</span>
@@ -4954,7 +5189,14 @@ export default function AssignmentsClient({
                     const safeSlideIndex = Math.max(0, Math.min(collabSlideIndex, filteredStudents.length - 1))
                     const currentItem = filteredStudents[safeSlideIndex]
                     if (!currentItem) return null
-                    const { student, sub, boardDoc, snapshotUrl, strokeCount, statusKey, statusLabel } = currentItem
+                    const { student, sub, boardDoc, snapshotUrl, strokeCount, statusKey, statusLabel, slideInfo } = currentItem
+                    const currentStudentSlideIndex = cardSlideIndices[student.id] ?? slideInfo.activeSlideIndex
+                    const safeCurrentStudentSlideIndex = Math.max(0, Math.min(currentStudentSlideIndex, slideInfo.slides.length - 1))
+                    const isViewingActiveSlide = safeCurrentStudentSlideIndex === slideInfo.activeSlideIndex
+                    const currentStudentBoardDoc = slideInfo.hasMultiplePages
+                      ? getSlideBoardDoc(boardDoc, safeCurrentStudentSlideIndex, slideInfo.slides)
+                      : boardDoc
+                    const currentStudentSnapshotUrl = isViewingActiveSlide ? snapshotUrl : undefined
 
                     return (
                       <>
@@ -4983,6 +5225,22 @@ export default function AssignmentsClient({
                                   {statusKey === 'submitted' && <CheckCircle2 className="h-2.5 w-2.5 text-blue-600" />}
                                   {statusKey === 'not_started' && <Circle className="h-2 w-2 text-slate-400" />}
                                   {statusLabel}
+                                </span>
+                                <span
+                                  className={`shrink-0 inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${
+                                    statusKey === 'active'
+                                      ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                      : 'bg-slate-100 text-slate-600 border border-slate-200'
+                                  }`}
+                                >
+                                  <span>📄</span>
+                                  <span>
+                                    {statusKey === 'active'
+                                      ? `Active on Page ${slideInfo.currentPage}`
+                                      : slideInfo.hasMultiplePages
+                                      ? `Page ${slideInfo.currentPage} of ${slideInfo.pageCount}`
+                                      : 'Page 1 of 1'}
+                                  </span>
                                 </span>
                               </div>
                               <p className="text-[11px] text-slate-500">
@@ -5021,7 +5279,7 @@ export default function AssignmentsClient({
                             <div className="h-4 w-px bg-slate-200 mx-1" />
                             <button
                               type="button"
-                              onClick={() => handleSelectCollabStudent(student)}
+                              onClick={() => handleSelectCollabStudent(student, safeCurrentStudentSlideIndex)}
                               className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--navy)] px-3 py-1.5 text-xs font-bold text-white shadow-xs hover:opacity-95"
                             >
                               <span>Inspect & Grade →</span>
@@ -5031,18 +5289,69 @@ export default function AssignmentsClient({
 
                         {/* Broad Canvas Presentation */}
                         <div className="flex-1 overflow-y-auto p-4 sm:p-6 flex flex-col items-center justify-between">
+                          {slideInfo.hasMultiplePages && (
+                            <div className="max-w-5xl w-full flex items-center justify-between mb-2 px-1">
+                              <button
+                                type="button"
+                                disabled={safeCurrentStudentSlideIndex <= 0}
+                                onClick={() => setCardSlideIndices((prev) => ({
+                                  ...prev,
+                                  [student.id]: Math.max(0, safeCurrentStudentSlideIndex - 1),
+                                }))}
+                                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed shadow-2xs"
+                              >
+                                <ChevronLeft className="h-3.5 w-3.5" />
+                                <span>Prev Slide</span>
+                              </button>
+                              <div className="flex items-center gap-2">
+                                <span className="text-xs font-bold text-slate-800">
+                                  Slide {safeCurrentStudentSlideIndex + 1} of {slideInfo.pageCount}
+                                </span>
+                                {isViewingActiveSlide ? (
+                                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-800">
+                                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                                    Student is here
+                                  </span>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => setCardSlideIndices((prev) => ({
+                                      ...prev,
+                                      [student.id]: slideInfo.activeSlideIndex,
+                                    }))}
+                                    className="text-[11px] text-blue-600 hover:underline font-medium"
+                                  >
+                                    (Jump to student on P.{slideInfo.currentPage})
+                                  </button>
+                                )}
+                              </div>
+                              <button
+                                type="button"
+                                disabled={safeCurrentStudentSlideIndex >= slideInfo.pageCount - 1}
+                                onClick={() => setCardSlideIndices((prev) => ({
+                                  ...prev,
+                                  [student.id]: Math.min(slideInfo.pageCount - 1, safeCurrentStudentSlideIndex + 1),
+                                }))}
+                                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed shadow-2xs"
+                              >
+                                <span>Next Slide</span>
+                                <ChevronRight className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          )}
+
                           <div
-                            onClick={() => handleSelectCollabStudent(student)}
+                            onClick={() => handleSelectCollabStudent(student, safeCurrentStudentSlideIndex)}
                             className="group relative max-w-5xl mx-auto w-full aspect-16/10 rounded-[13px] border border-slate-200 bg-white p-3 shadow-sm hover:shadow-md hover:border-slate-300 transition cursor-pointer flex items-center justify-center overflow-hidden"
                           >
                             <StudentSlateImagePreview
-                              snapshotUrl={snapshotUrl}
-                              boardDoc={boardDoc}
-                              label={`${student.name}'s slate`}
+                              snapshotUrl={currentStudentSnapshotUrl}
+                              boardDoc={currentStudentBoardDoc}
+                              label={`${student.name}'s slate - Slide ${safeCurrentStudentSlideIndex + 1}`}
                               className="h-full w-full object-contain bg-white rounded-lg"
                               containerClassName="h-full w-full pointer-events-none p-2"
                               emptyMessage={{
-                                title: 'Student canvas is currently blank',
+                                title: slideInfo.hasMultiplePages ? `Slide ${safeCurrentStudentSlideIndex + 1} is currently blank` : 'Student canvas is currently blank',
                                 subtitle: 'Strokes will automatically stream here as the student draws.',
                               }}
                             />
@@ -5099,7 +5408,14 @@ export default function AssignmentsClient({
                 const inspectSub = collabSubmissions.find((s) => s.student_id === collabInspectStudent.id)
                 const inspectBoardDoc = inspectSub?.quiz_answers?._board_doc as any
                 const inspectSnapshotUrl = inspectSub?.attachments?.[0]?.url || (inspectSub?.quiz_answers?._snapshot_url as string | undefined)
-                const inspectStrokes = Array.isArray(inspectBoardDoc?.objects) ? inspectBoardDoc.objects.length : 0
+                const inspectSlideInfo = extractSlateSlideInfo(inspectBoardDoc, collabAssignment.template_materials)
+                const safeInspectSlideIndex = Math.max(0, Math.min(collabInspectSlideIndex, inspectSlideInfo.slides.length - 1))
+                const currentInspectSlide = inspectSlideInfo.slides[safeInspectSlideIndex]
+                const currentSlideStrokes = Array.isArray(currentInspectSlide?.objects) ? currentInspectSlide.objects.length : 0
+                const isStudentHere = safeInspectSlideIndex === inspectSlideInfo.activeSlideIndex
+                const slideBoardDoc = getSlideBoardDoc(inspectBoardDoc, safeInspectSlideIndex, inspectSlideInfo.slides)
+                const slideSnapshotUrl = isStudentHere ? inspectSnapshotUrl : undefined
+                const totalInspectStrokes = inspectSlideInfo.totalStrokes || (Array.isArray(inspectBoardDoc?.objects) ? inspectBoardDoc.objects.length : 0)
 
                 return (
                   <div className="fixed inset-0 z-60 flex items-center justify-center bg-slate-900/70 p-4 backdrop-blur-xs">
@@ -5117,8 +5433,25 @@ export default function AssignmentsClient({
                               </h3>
                               <span className="text-xs text-slate-400">•</span>
                               <span className="text-xs text-slate-600 font-medium">
-                                {inspectStrokes} stroke{inspectStrokes === 1 ? '' : 's'} recorded
+                                {totalInspectStrokes} stroke{totalInspectStrokes === 1 ? '' : 's'} recorded
+                                {inspectSlideInfo.hasMultiplePages && (
+                                  <span className="text-slate-400 font-normal">
+                                    {' '}(Slide {safeInspectSlideIndex + 1}: {currentSlideStrokes})
+                                  </span>
+                                )}
                               </span>
+                              {inspectSlideInfo.hasMultiplePages && (
+                                <span
+                                  className={`shrink-0 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                                    isStudentHere
+                                      ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                      : 'bg-slate-100 text-slate-600 border border-slate-200'
+                                  }`}
+                                >
+                                  {isStudentHere && <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />}
+                                  {isStudentHere ? 'Student is here' : `Student on Page ${inspectSlideInfo.currentPage}`}
+                                </span>
+                              )}
                             </div>
                             <p className="text-xs text-slate-500">
                               {collabAssignment.title}
@@ -5171,20 +5504,110 @@ export default function AssignmentsClient({
                       {/* Inspection Body: Left Preview, Right Grading */}
                       <div className="flex-1 flex flex-col md:flex-row overflow-hidden">
                         {/* Enlarged Slate Preview */}
-                        <div className="flex-1 bg-slate-100/70 p-4 flex flex-col items-center justify-center overflow-auto">
+                        <div className="flex-1 bg-slate-100/70 p-4 flex flex-col items-center justify-between overflow-auto">
+                          {/* Slide pagination controls (when multiple slides) */}
+                          {inspectSlideInfo.hasMultiplePages && (
+                            <div className="w-full max-w-2xl flex items-center justify-between bg-white border border-slate-200 rounded-[11px] px-3.5 py-2 mb-3 shadow-2xs">
+                              <button
+                                type="button"
+                                disabled={safeInspectSlideIndex <= 0}
+                                onClick={() => setCollabInspectSlideIndex((prev) => Math.max(0, prev - 1))}
+                                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed shadow-2xs"
+                                title="Previous Slide"
+                              >
+                                <ChevronLeft className="h-3.5 w-3.5" />
+                                <span>Prev Slide</span>
+                              </button>
+
+                              <div className="flex items-center gap-2">
+                                <span className="text-xs font-bold text-slate-800">
+                                  Slide {safeInspectSlideIndex + 1} of {inspectSlideInfo.pageCount}
+                                </span>
+                                {isStudentHere ? (
+                                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
+                                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                                    Current page: Student is here
+                                  </span>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => setCollabInspectSlideIndex(inspectSlideInfo.activeSlideIndex)}
+                                    className="text-[11px] text-blue-600 hover:text-blue-800 hover:underline font-medium"
+                                    title="Go to the page student is currently working on"
+                                  >
+                                    (Go to student&apos;s page: P.{inspectSlideInfo.currentPage})
+                                  </button>
+                                )}
+                              </div>
+
+                              <button
+                                type="button"
+                                disabled={safeInspectSlideIndex >= inspectSlideInfo.pageCount - 1}
+                                onClick={() => setCollabInspectSlideIndex((prev) => Math.min(inspectSlideInfo.pageCount - 1, prev + 1))}
+                                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed shadow-2xs"
+                                title="Next Slide"
+                              >
+                                <span>Next Slide</span>
+                                <ChevronRight className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          )}
+
                           <div className="relative w-full max-w-2xl aspect-4/3 rounded-[11px] border border-slate-200 bg-white p-2 shadow-xs overflow-hidden flex items-center justify-center">
                             <StudentSlateImagePreview
-                              snapshotUrl={inspectSnapshotUrl}
-                              boardDoc={inspectBoardDoc}
-                              label={`${collabInspectStudent.name}'s slate`}
+                              snapshotUrl={slideSnapshotUrl}
+                              boardDoc={slideBoardDoc}
+                              label={`${collabInspectStudent.name}'s slate - Slide ${safeInspectSlideIndex + 1}`}
                               className="h-full w-full object-contain"
                               containerClassName="h-full w-full"
                               emptyMessage={{
-                                title: 'Student canvas is currently blank',
+                                title: inspectSlideInfo.hasMultiplePages ? `Slide ${safeInspectSlideIndex + 1} is currently blank` : 'Student canvas is currently blank',
                                 subtitle: 'Strokes will automatically stream here as the student draws.',
                               }}
                             />
                           </div>
+
+                          {/* Thumbnail filmstrip / page selector buttons */}
+                          {inspectSlideInfo.hasMultiplePages && (
+                            <div className="mt-3 max-w-2xl w-full flex items-center justify-center gap-2 overflow-x-auto py-1">
+                              {inspectSlideInfo.slides.map((s, idx) => {
+                                const isSelected = idx === safeInspectSlideIndex
+                                const isStudentOnThisSlide = idx === inspectSlideInfo.activeSlideIndex
+                                const strokesOnSlide = Array.isArray(s.objects) ? s.objects.length : 0
+                                return (
+                                  <button
+                                    key={idx}
+                                    type="button"
+                                    onClick={() => setCollabInspectSlideIndex(idx)}
+                                    className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs transition border ${
+                                      isSelected
+                                        ? 'bg-[var(--navy)] text-white border-[var(--navy)] shadow-xs font-bold'
+                                        : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50 font-medium'
+                                    }`}
+                                  >
+                                    {isStudentOnThisSlide && (
+                                      <span
+                                        className={`h-2 w-2 rounded-full ${
+                                          isSelected ? 'bg-emerald-300' : 'bg-emerald-500'
+                                        } animate-pulse`}
+                                        title="Student is currently on this page"
+                                      />
+                                    )}
+                                    <span>Page {idx + 1}</span>
+                                    {strokesOnSlide > 0 && (
+                                      <span
+                                        className={`rounded px-1 text-[10px] ${
+                                          isSelected ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-500'
+                                        }`}
+                                      >
+                                        {strokesOnSlide}
+                                      </span>
+                                    )}
+                                  </button>
+                                )
+                              })}
+                            </div>
+                          )}
                         </div>
 
                         {/* Grading & Feedback Panel */}
