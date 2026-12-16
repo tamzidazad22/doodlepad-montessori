@@ -143,6 +143,15 @@ export type ImageObject = {
 } & ObjectAuthor
 export type BoardObject = StrokeObject | ShapeObject | TextObject | ImageObject
 
+export type BoardPageDoc = {
+  id: string
+  title?: string
+  backgroundUrl?: string | null
+  objects: BoardObject[]
+  width?: number
+  height?: number
+}
+
 export type BoardDoc = {
   v: number
   width: number
@@ -158,6 +167,8 @@ export type BoardDoc = {
   locked?: boolean
   /** Custom sentence starters for the sentence_frame template. */
   templatePrompts?: string[]
+  /** Multi-page packet. Legacy consumers continue to use objects/backgroundUrl as the active page. */
+  pages?: BoardPageDoc[]
   pushed_at?: string
   pushed_by?: string
   push_mode?: 'merge' | 'overwrite'
@@ -342,6 +353,40 @@ export function deserializeBoard(input: unknown): BoardDoc {
       backgroundUrl = bg
     }
   }
+  const pages: BoardPageDoc[] = []
+  if (Array.isArray(d.pages)) {
+    for (let pageIndex = 0; pageIndex < d.pages.length && pages.length < 200; pageIndex += 1) {
+      const rawPage = d.pages[pageIndex]
+      if (!rawPage || typeof rawPage !== 'object' || Array.isArray(rawPage)) continue
+      const page = rawPage as Record<string, unknown>
+      const pageObjects: BoardObject[] = []
+      if (Array.isArray(page.objects)) {
+        for (let objectIndex = 0; objectIndex < page.objects.length && pageObjects.length < MAX_OBJECTS; objectIndex += 1) {
+          const cleaned = cleanObject(page.objects[objectIndex], objectIndex)
+          if (cleaned) pageObjects.push(cleaned)
+        }
+      }
+      let pageBackgroundUrl: string | null | undefined
+      if (page.backgroundUrl === null) pageBackgroundUrl = null
+      else if (typeof page.backgroundUrl === 'string') {
+        const bg = page.backgroundUrl.trim()
+        if (bg.startsWith('data:image/') || bg.startsWith('http://') || bg.startsWith('https://') || bg.startsWith('/') || bg.startsWith('blob:')) {
+          pageBackgroundUrl = bg
+        }
+      }
+      const pageTitle = typeof page.title === 'string' && page.title.trim() ? page.title.trim().slice(0, 120) : undefined
+      const pageWidth = num(page.width, 200, 5000)
+      const pageHeight = num(page.height, 200, 5000)
+      pages.push({
+        id: typeof page.id === 'string' && page.id.trim() ? page.id.trim().slice(0, 80) : `page-${pageIndex + 1}`,
+        ...(pageTitle ? { title: pageTitle } : {}),
+        ...(pageBackgroundUrl !== undefined ? { backgroundUrl: pageBackgroundUrl } : {}),
+        objects: pageObjects,
+        ...(pageWidth !== null ? { width: Math.round(pageWidth) } : {}),
+        ...(pageHeight !== null ? { height: Math.round(pageHeight) } : {}),
+      })
+    }
+  }
   return {
     v: BOARD_VERSION,
     width: BOARD_WIDTH,
@@ -354,6 +399,7 @@ export function deserializeBoard(input: unknown): BoardDoc {
     ...(d.collaborative === true ? { collaborative: true } : {}),
     ...(d.locked === true ? { locked: true } : {}),
     ...(templatePrompts.length > 0 ? { templatePrompts } : {}),
+    ...(pages.length > 0 ? { pages } : {}),
     ...(typeof d.pushed_at === 'string' && d.pushed_at ? { pushed_at: d.pushed_at } : {}),
     ...(typeof d.pushed_by === 'string' && d.pushed_by ? { pushed_by: d.pushed_by } : {}),
     ...(d.push_mode === 'overwrite' || d.push_mode === 'merge' ? { push_mode: d.push_mode } : {}),

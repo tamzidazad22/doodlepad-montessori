@@ -973,6 +973,32 @@ export default function AssignmentsClient({
     }
   }
 
+  const handleUnarchiveAssignment = async (id: string) => {
+    if (
+      !(await confirmDialog({
+        title: 'Un-archive this assignment?',
+        description: 'This assignment will be restored to active status and visible to students.',
+        variant: 'info',
+        confirmLabel: 'Un-archive',
+      }))
+    )
+      return
+    try {
+      const res = await fetch(`/api/assignments/${id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: 'published' }),
+      })
+      if (res.ok) {
+        setAssignments((prev) =>
+          prev.map((a) => (a.id === id ? { ...a, status: 'published' } : a)),
+        )
+      }
+    } catch (err) {
+      console.error('Error un-archiving assignment:', err)
+    }
+  }
+
   // Sessions filtered by chosen class in builder
   const availableSessions = useMemo(() => {
     if (!builderClassId) return sessions
@@ -2066,13 +2092,23 @@ export default function AssignmentsClient({
                         >
                           <Edit2 className="h-3.5 w-3.5" />
                         </button>
-                        {assignment.status !== 'archived' && (
+                        {assignment.status !== 'archived' ? (
                           <button
                             onClick={() => handleArchiveAssignment(assignment.id)}
                             title="Archive"
                             className="rounded-[9px] border border-slate-200 p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => handleUnarchiveAssignment(assignment.id)}
+                            title="Un-archive assignment"
+                            className="inline-flex items-center gap-1.5 rounded-[9px] border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700 hover:bg-emerald-100 hover:border-emerald-300 transition-colors shadow-2xs"
+                          >
+                            <RotateCcw className="h-3.5 w-3.5" />
+                            <span>Un-archive</span>
                           </button>
                         )}
                         {(assignment.submission_types?.includes('real_time_collab') ||
@@ -2757,7 +2793,9 @@ export default function AssignmentsClient({
                         {builderSubmitting
                           ? 'Saving...'
                           : editingAssignment
-                          ? 'Save Changes'
+                          ? editingAssignment.status === 'archived'
+                            ? 'Un-archive & Save'
+                            : 'Save Changes'
                           : 'Create Assignment'}
                       </button>
                     </div>

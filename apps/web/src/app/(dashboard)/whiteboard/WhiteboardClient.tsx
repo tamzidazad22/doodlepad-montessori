@@ -2,10 +2,24 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import { ArrowLeft, Calendar, Check, CheckCircle2, ChevronDown, ChevronUp, Columns2, Copy, Download, ExternalLink, Focus, Folder, ImageIcon, LayoutGrid, Link2, MessageSquarePlus, Minimize2, Paperclip, Pencil, Plus, Presentation, Radio, Save, Search, Send, Trash2, User, Users, Video, X } from 'lucide-react'
+import { ArrowLeft, Calendar, Check, CheckCircle2, ChevronDown, ChevronUp, Columns2, Copy, Download, ExternalLink, Focus, Folder, LayoutGrid, Link2, MessageSquarePlus, Minimize2, Paperclip, Pencil, Plus, Presentation, Radio, Save, Search, Send, Trash2, Upload, User, Users, Video, X } from 'lucide-react'
 import BoardCanvas, { MiniBoard, exportBoardPng, processImageFile, uid, type ToolId } from '@/components/whiteboard/WhiteboardCanvas'
 import SharedBoardPanel from '@/components/whiteboard/SharedBoardPanel'
 import WhiteboardToolbar from '@/components/whiteboard/WhiteboardToolbar'
+import {
+  WhiteboardAddPageModal,
+  WhiteboardFilmstrip,
+  WhiteboardPageNavigation,
+  buildSelectivePushPayload,
+  deleteDeckPage,
+  duplicateDeckPage,
+  insertDeckPages,
+  moveDeckPage,
+  type DeckViewMode,
+  type PagePlacement,
+  type PushPageSelection,
+  type WhiteboardPage,
+} from '@/components/whiteboard/WhiteboardPagesDeck'
 import { LEVEL_LABELS } from '@/lib/gradebook-grid'
 import { cn } from '@/lib/utils'
 import {
@@ -38,6 +52,7 @@ import {
   type BoardDoc,
   type BoardKind,
   type BoardObject,
+  type BoardPageDoc,
   type BoardTemplate,
   type History,
   type SavedBoardFile,
@@ -340,11 +355,148 @@ function Studio({
   const bgFileInputRef = useRef<HTMLInputElement>(null)
   useEffect(() => { backgroundUrlRef.current = backgroundUrl }, [backgroundUrl])
 
+  // Multi-page deck state
+  const [deckPages, setDeckPages] = useState<WhiteboardPage[]>([
+    { id: 'page-1', title: 'Page 1', objects: [], backgroundUrl: null, width: 1600, height: 900 },
+  ])
+  const deckPagesRef = useRef<WhiteboardPage[]>(deckPages)
+  useEffect(() => {
+    deckPagesRef.current = deckPages
+  }, [deckPages])
+
+  const [activePageIndex, setActivePageIndex] = useState(0)
+  const activePageIndexRef = useRef(0)
+  useEffect(() => {
+    activePageIndexRef.current = activePageIndex
+  }, [activePageIndex])
+
+  const [deckViewMode, setDeckViewMode] = useState<DeckViewMode>('single')
+  const [filmstripOpen, setFilmstripOpen] = useState(false)
+  const [addPageModalOpen, setAddPageModalOpen] = useState(false)
+  const [addPageModalInitialTab, setAddPageModalInitialTab] = useState<'blank' | 'upload'>('blank')
+  const [pushSelection, setPushSelection] = useState<PushPageSelection>('all')
+
+  // Upload dropdown state & ref (Background Image vs Document / Files)
+  const [uploadDropdownOpen, setUploadDropdownOpen] = useState(false)
+  const uploadDropdownRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!uploadDropdownOpen) return
+    const handleClickOutside = (e: MouseEvent) => {
+      if (uploadDropdownRef.current && !uploadDropdownRef.current.contains(e.target as Node)) {
+        setUploadDropdownOpen(false)
+      }
+    }
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setUploadDropdownOpen(false)
+      }
+    }
+    document.addEventListener('mousedown', handleClickOutside)
+    document.addEventListener('keydown', handleKeyDown)
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside)
+      document.removeEventListener('keydown', handleKeyDown)
+    }
+  }, [uploadDropdownOpen])
+
   const handleBackgroundChange = useCallback((url: string | null) => {
     setBackgroundUrl(url)
     backgroundUrlRef.current = url
+    setDeckPages((prev) =>
+      prev.map((p, idx) =>
+        idx === activePageIndexRef.current ? { ...p, backgroundUrl: url } : p
+      )
+    )
     dirty.current = true
   }, [])
+
+  const handleSwitchPage = useCallback((targetIndex: number) => {
+    setDeckPages((prev) => {
+      const clamped = Math.max(0, Math.min(prev.length - 1, targetIndex))
+      if (clamped === activePageIndexRef.current) return prev
+      const currentSaved = prev.map((p, idx) =>
+        idx === activePageIndexRef.current
+          ? { ...p, objects: hist.present, backgroundUrl }
+          : p
+      )
+      const targetPage = currentSaved[clamped]
+      setActivePageIndex(clamped)
+      activePageIndexRef.current = clamped
+      setHist(createHistory(targetPage.objects || []))
+      setBackgroundUrl(targetPage.backgroundUrl ?? null)
+      backgroundUrlRef.current = targetPage.backgroundUrl ?? null
+      dirty.current = true
+      return currentSaved
+    })
+  }, [hist.present, backgroundUrl])
+
+  const handleMovePage = useCallback((index: number, direction: 'left' | 'right') => {
+    const currentDeck = deckPagesRef.current.map((p, idx) =>
+      idx === activePageIndexRef.current ? { ...p, objects: hist.present, backgroundUrl } : p
+    )
+    const { pages: nextPages, activeIndex: nextActive } = moveDeckPage(currentDeck, index, direction, activePageIndexRef.current)
+    setDeckPages(nextPages)
+    deckPagesRef.current = nextPages
+    if (nextActive !== activePageIndexRef.current) {
+      setActivePageIndex(nextActive)
+      activePageIndexRef.current = nextActive
+      const target = nextPages[nextActive]
+      setHist(createHistory(target.objects || []))
+      setBackgroundUrl(target.backgroundUrl ?? null)
+      backgroundUrlRef.current = target.backgroundUrl ?? null
+    }
+    dirty.current = true
+  }, [hist.present, backgroundUrl])
+
+  const handleDuplicatePage = useCallback((index: number) => {
+    const currentDeck = deckPagesRef.current.map((p, idx) =>
+      idx === activePageIndexRef.current ? { ...p, objects: hist.present, backgroundUrl } : p
+    )
+    const { pages: nextPages, activeIndex: nextActive } = duplicateDeckPage(currentDeck, index)
+    setDeckPages(nextPages)
+    deckPagesRef.current = nextPages
+    setActivePageIndex(nextActive)
+    activePageIndexRef.current = nextActive
+    const target = nextPages[nextActive]
+    setHist(createHistory(target.objects || []))
+    setBackgroundUrl(target.backgroundUrl ?? null)
+    backgroundUrlRef.current = target.backgroundUrl ?? null
+    dirty.current = true
+  }, [hist.present, backgroundUrl])
+
+  const handleDeletePage = useCallback((index: number) => {
+    const currentDeck = deckPagesRef.current.map((p, idx) =>
+      idx === activePageIndexRef.current ? { ...p, objects: hist.present, backgroundUrl } : p
+    )
+    const { pages: nextPages, activeIndex: nextActive } = deleteDeckPage(currentDeck, index, activePageIndexRef.current)
+    setDeckPages(nextPages)
+    deckPagesRef.current = nextPages
+    setActivePageIndex(nextActive)
+    activePageIndexRef.current = nextActive
+    const target = nextPages[nextActive]
+    setHist(createHistory(target.objects || []))
+    setBackgroundUrl(target.backgroundUrl ?? null)
+    backgroundUrlRef.current = target.backgroundUrl ?? null
+    dirty.current = true
+  }, [hist.present, backgroundUrl])
+
+  const handleAddPages = useCallback((newPages: WhiteboardPage[], placement: PagePlacement) => {
+    const currentDeck = deckPagesRef.current.map((p, idx) =>
+      idx === activePageIndexRef.current ? { ...p, objects: hist.present, backgroundUrl } : p
+    )
+    const { pages: nextPages, activeIndex: nextActive } = insertDeckPages(currentDeck, newPages, placement, activePageIndexRef.current)
+    setDeckPages(nextPages)
+    deckPagesRef.current = nextPages
+    setActivePageIndex(nextActive)
+    activePageIndexRef.current = nextActive
+    const targetPage = nextPages[nextActive]
+    setHist(createHistory(targetPage.objects || []))
+    setBackgroundUrl(targetPage.backgroundUrl ?? null)
+    backgroundUrlRef.current = targetPage.backgroundUrl ?? null
+    dirty.current = true
+    setAddPageModalOpen(false)
+  }, [hist.present, backgroundUrl])
 
   const handleBackgroundUpload = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
@@ -433,6 +585,7 @@ function Studio({
     templatePrompts?: string[]
     backgroundUrl?: string | null
     objects: BoardObject[]
+    pages?: BoardPageDoc[]
     createdAt: string
     updatedAt: string
     authorId?: string
@@ -735,9 +888,24 @@ function Studio({
       setSaveState('saving')
       try {
         const effectiveBg = bgUrl !== undefined ? bgUrl : backgroundUrlRef.current
+        const currentDeck = deckPagesRef.current.map((p, idx) =>
+          idx === activePageIndexRef.current ? { ...p, objects, backgroundUrl: effectiveBg ?? null } : p
+        )
         const doc: BoardDoc = {
           ...createEmptyBoard(tpl, prompts ?? templatePrompts, boardTitleRef.current, effectiveBg ?? undefined),
           objects,
+          ...(currentDeck.length > 0
+            ? {
+                pages: currentDeck.map((p) => ({
+                  id: p.id,
+                  title: p.title,
+                  backgroundUrl: p.backgroundUrl ?? null,
+                  objects: p.objects,
+                  width: p.width,
+                  height: p.height,
+                })),
+              }
+            : {}),
           ...(isBroadcasting !== undefined ? { broadcasting: isBroadcasting } : {}),
         }
         const res = await fetch('/api/whiteboard', {
@@ -867,13 +1035,43 @@ function Studio({
           // First load: adopt the saved board unless the person already started drawing.
           const saved = isTeacher ? teacher : mine
           if (saved && !dirty.current) {
-            setHist(createHistory(saved.objects))
+            if (saved.pages && saved.pages.length > 0) {
+              const pages: WhiteboardPage[] = saved.pages.map((p, idx) => ({
+                id: p.id || `page-${idx + 1}`,
+                title: p.title || `Page ${idx + 1}`,
+                objects: p.objects || [],
+                backgroundUrl: p.backgroundUrl ?? null,
+                width: p.width || 1600,
+                height: p.height || 900,
+              }))
+              setDeckPages(pages)
+              deckPagesRef.current = pages
+              setActivePageIndex(0)
+              activePageIndexRef.current = 0
+              setHist(createHistory(pages[0].objects))
+              setBackgroundUrl(pages[0].backgroundUrl ?? null)
+              backgroundUrlRef.current = pages[0].backgroundUrl ?? null
+            } else {
+              const singlePage: WhiteboardPage = {
+                id: 'page-1',
+                title: 'Page 1',
+                objects: saved.objects,
+                backgroundUrl: saved.backgroundUrl ?? null,
+                width: 1600,
+                height: 900,
+              }
+              setDeckPages([singlePage])
+              deckPagesRef.current = [singlePage]
+              setActivePageIndex(0)
+              activePageIndexRef.current = 0
+              setHist(createHistory(saved.objects))
+              if (saved.backgroundUrl) {
+                setBackgroundUrl(saved.backgroundUrl)
+                backgroundUrlRef.current = saved.backgroundUrl
+              }
+            }
             setTemplate(saved.template)
             if (saved.templatePrompts && saved.templatePrompts.length > 0) setTemplatePrompts(saved.templatePrompts)
-            if (saved.backgroundUrl) {
-              setBackgroundUrl(saved.backgroundUrl)
-              backgroundUrlRef.current = saved.backgroundUrl
-            }
             if (isTeacher && saved.title) { setBoardTitle(saved.title); boardTitleRef.current = saved.title }
             if (!isTeacher) setReady(mineReady)
             if (isTeacher && saved.broadcasting) setBroadcasting(true)
@@ -896,19 +1094,49 @@ function Studio({
               autosaveTimer.current = undefined
             }
             dirty.current = false
-            setHist(createHistory(mine.objects || []))
+            if (mine.pages && mine.pages.length > 0) {
+              const pages: WhiteboardPage[] = mine.pages.map((p, idx) => ({
+                id: p.id || `page-${idx + 1}`,
+                title: p.title || `Page ${idx + 1}`,
+                objects: p.objects || [],
+                backgroundUrl: p.backgroundUrl ?? null,
+                width: p.width || 1600,
+                height: p.height || 900,
+              }))
+              setDeckPages(pages)
+              deckPagesRef.current = pages
+              setActivePageIndex(0)
+              activePageIndexRef.current = 0
+              setHist(createHistory(pages[0].objects))
+              setBackgroundUrl(pages[0].backgroundUrl ?? null)
+              backgroundUrlRef.current = pages[0].backgroundUrl ?? null
+            } else {
+              const singlePage: WhiteboardPage = {
+                id: 'page-1',
+                title: 'Page 1',
+                objects: mine.objects || [],
+                backgroundUrl: mine.backgroundUrl ?? null,
+                width: 1600,
+                height: 900,
+              }
+              setDeckPages([singlePage])
+              deckPagesRef.current = [singlePage]
+              setActivePageIndex(0)
+              activePageIndexRef.current = 0
+              setHist(createHistory(mine.objects || []))
+              if (mine.backgroundUrl) {
+                setBackgroundUrl(mine.backgroundUrl)
+                backgroundUrlRef.current = mine.backgroundUrl
+              } else {
+                setBackgroundUrl(null)
+                backgroundUrlRef.current = null
+              }
+            }
             setTemplate(mine.template)
             if (mine.templatePrompts && mine.templatePrompts.length > 0) {
               setTemplatePrompts(mine.templatePrompts)
             } else {
               setTemplatePrompts([])
-            }
-            if (mine.backgroundUrl) {
-              setBackgroundUrl(mine.backgroundUrl)
-              backgroundUrlRef.current = mine.backgroundUrl
-            } else {
-              setBackgroundUrl(null)
-              backgroundUrlRef.current = null
             }
             setPushedNotification('Teacher reset your slate with new activity material.')
           } else if (hist.present.length === 0 && !dirty.current) {
@@ -1086,6 +1314,11 @@ function Studio({
     // When clicked from "Live Canvas": Saves current board snapshot to myBoards (if it has objects)
     if (activeTab === 'canvas' && isTeacher && loaded.current && hist.present.length > 0) {
       const existing = myBoards
+      const currentPages: BoardPageDoc[] = deckPagesRef.current.map((p, idx) =>
+        idx === activePageIndexRef.current
+          ? { id: p.id, title: p.title, backgroundUrl: backgroundUrl ?? null, objects: hist.present, width: p.width, height: p.height }
+          : { id: p.id, title: p.title, backgroundUrl: p.backgroundUrl ?? null, objects: p.objects, width: p.width, height: p.height }
+      )
       const newEntry: MyBoard = {
         id: uid(),
         classId: klass.id,
@@ -1096,6 +1329,7 @@ function Studio({
         ...(templatePrompts.length > 0 ? { templatePrompts } : {}),
         backgroundUrl: backgroundUrl ?? null,
         objects: hist.present,
+        pages: currentPages,
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
         authorId: self?.id,
@@ -1108,6 +1342,11 @@ function Studio({
     setBoardTitle(freshTitle)
     boardTitleRef.current = freshTitle
     setTitleDraft(freshTitle)
+    const initialPage: WhiteboardPage = { id: 'page-1', title: 'Page 1', objects: [], backgroundUrl: null, width: 1600, height: 900 }
+    setDeckPages([initialPage])
+    deckPagesRef.current = [initialPage]
+    setActivePageIndex(0)
+    activePageIndexRef.current = 0
     setHist(createHistory([]))
     setTemplate('blank')
     setTemplatePrompts(['I notice', 'I wonder', 'Because'])
@@ -1124,7 +1363,49 @@ function Studio({
     } else {
       onSelectSession?.('')
     }
-    setHist(createHistory(b.objects))
+    if (b.pages && b.pages.length > 0) {
+      const pages: WhiteboardPage[] = b.pages.map((p, idx) => ({
+        id: p.id || `page-${idx + 1}`,
+        title: p.title || `Page ${idx + 1}`,
+        objects: p.objects || [],
+        backgroundUrl: p.backgroundUrl ?? null,
+        width: p.width || 1600,
+        height: p.height || 900,
+      }))
+      setDeckPages(pages)
+      deckPagesRef.current = pages
+      setActivePageIndex(0)
+      activePageIndexRef.current = 0
+      setHist(createHistory(pages[0].objects))
+      if (pages[0].backgroundUrl) {
+        setBackgroundUrl(pages[0].backgroundUrl)
+        backgroundUrlRef.current = pages[0].backgroundUrl
+      } else {
+        setBackgroundUrl(null)
+        backgroundUrlRef.current = null
+      }
+    } else {
+      const singlePage: WhiteboardPage = {
+        id: 'page-1',
+        title: 'Page 1',
+        objects: b.objects,
+        backgroundUrl: b.backgroundUrl ?? null,
+        width: 1600,
+        height: 900,
+      }
+      setDeckPages([singlePage])
+      deckPagesRef.current = [singlePage]
+      setActivePageIndex(0)
+      activePageIndexRef.current = 0
+      setHist(createHistory(b.objects))
+      if (b.backgroundUrl) {
+        setBackgroundUrl(b.backgroundUrl)
+        backgroundUrlRef.current = b.backgroundUrl
+      } else {
+        setBackgroundUrl(null)
+        backgroundUrlRef.current = null
+      }
+    }
     setTemplate(b.template)
     if (b.templatePrompts && b.templatePrompts.length > 0) {
       setTemplatePrompts(b.templatePrompts)
@@ -1132,13 +1413,6 @@ function Studio({
     setBoardTitle(b.title)
     boardTitleRef.current = b.title
     setTitleDraft(b.title)
-    if (b.backgroundUrl) {
-      setBackgroundUrl(b.backgroundUrl)
-      backgroundUrlRef.current = b.backgroundUrl
-    } else {
-      setBackgroundUrl(null)
-      backgroundUrlRef.current = null
-    }
     dirty.current = true
     setActiveTab('canvas')
   }
@@ -1155,6 +1429,7 @@ function Studio({
       templatePrompts: ['I notice', 'I wonder', 'Because'],
       backgroundUrl: null,
       objects: [],
+      pages: [{ id: 'page-1', title: 'Page 1', objects: [], backgroundUrl: null, width: 1600, height: 900 }],
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
       authorId: self?.id,
@@ -1275,6 +1550,10 @@ function Studio({
     if (selectedPushStudentIds.size === 0) return
     setPushBusy(true)
     try {
+      const currentDeck = deckPagesRef.current.map((p, idx) =>
+        idx === activePageIndexRef.current ? { ...p, objects: hist.present, backgroundUrl } : p
+      )
+      const pushPayload = buildSelectivePushPayload(currentDeck, activePageIndexRef.current, pushSelection)
       const res = await fetch('/api/whiteboard/push', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -1286,8 +1565,20 @@ function Studio({
           doc: {
             template,
             templatePrompts,
-            backgroundUrl,
-            objects: hist.present,
+            backgroundUrl: pushPayload.backgroundUrl,
+            objects: pushPayload.objects,
+            ...(pushPayload.pages.length > 0
+              ? {
+                  pages: pushPayload.pages.map((p) => ({
+                    id: p.id,
+                    title: p.title,
+                    backgroundUrl: p.backgroundUrl ?? null,
+                    objects: p.objects,
+                    width: p.width,
+                    height: p.height,
+                  })),
+                }
+              : {}),
           },
         }),
       })
@@ -1695,6 +1986,21 @@ function Studio({
               </div>
             )}
             <WhiteboardToolbar {...mainTools} />
+            {deckPages.length > 1 && (
+              <WhiteboardPageNavigation
+                pages={deckPages}
+                activePageIndex={activePageIndex}
+                viewMode={deckViewMode}
+                filmstripOpen={filmstripOpen}
+                onViewModeChange={setDeckViewMode}
+                onPageChange={handleSwitchPage}
+                onToggleFilmstrip={() => setFilmstripOpen((o) => !o)}
+                onAddPage={() => {
+                  setAddPageModalInitialTab('blank')
+                  setAddPageModalOpen(true)
+                }}
+              />
+            )}
             <BoardCanvas
               objects={hist.present}
               overlay={mineFeedback}
@@ -1810,23 +2116,121 @@ function Studio({
         </div>
       )}
       <WhiteboardToolbar {...mainTools} />
-      <BoardCanvas
-        objects={hist.present}
-        template={template}
-        templatePrompts={templatePrompts}
-        backgroundUrl={backgroundUrl ?? undefined}
-        onBackgroundChange={handleBackgroundChange}
-        tool={tool}
-        onSelectTool={setTool}
-        color={color}
-        width={width}
-        zoom={zoom}
-        onZoomChange={setZoom}
-        onChange={onChange}
-        selectedId={selectedId}
-        onSelectId={setSelectedId}
-        className={isFullscreen ? 'flex-1 min-h-0' : undefined}
+      <WhiteboardPageNavigation
+        pages={deckPages}
+        activePageIndex={activePageIndex}
+        viewMode={deckViewMode}
+        filmstripOpen={filmstripOpen}
+        onViewModeChange={setDeckViewMode}
+        onPageChange={handleSwitchPage}
+        onToggleFilmstrip={() => setFilmstripOpen((o) => !o)}
+        onAddPage={() => {
+          setAddPageModalInitialTab('blank')
+          setAddPageModalOpen(true)
+        }}
       />
+      <WhiteboardFilmstrip
+        pages={deckPages}
+        activePageIndex={activePageIndex}
+        open={filmstripOpen}
+        onPageChange={handleSwitchPage}
+        onMove={handleMovePage}
+        onDuplicate={handleDuplicatePage}
+        onDelete={handleDeletePage}
+        onAddPage={() => {
+          setAddPageModalInitialTab('blank')
+          setAddPageModalOpen(true)
+        }}
+      />
+      {deckViewMode === 'single' ? (
+        <BoardCanvas
+          objects={hist.present}
+          template={template}
+          templatePrompts={templatePrompts}
+          backgroundUrl={backgroundUrl ?? undefined}
+          onBackgroundChange={handleBackgroundChange}
+          tool={tool}
+          onSelectTool={setTool}
+          color={color}
+          width={width}
+          zoom={zoom}
+          onZoomChange={setZoom}
+          onChange={onChange}
+          selectedId={selectedId}
+          onSelectId={setSelectedId}
+          className={isFullscreen ? 'flex-1 min-h-0' : undefined}
+        />
+      ) : (
+        <div className="space-y-4 max-h-[80vh] overflow-y-auto pr-1">
+          {deckPages.map((page, idx) => {
+            const isActive = idx === activePageIndex
+            return (
+              <div
+                key={page.id}
+                className={`rounded-xl border bg-white p-3 shadow-2xs transition-colors ${
+                  isActive ? 'border-[var(--emerald)] ring-2 ring-[var(--emerald-tint)]' : 'border-[var(--line)]'
+                }`}
+              >
+                <div className="mb-2 flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <span className="rounded-md bg-[var(--bg-soft)] px-2 py-0.5 text-xs font-bold text-[var(--navy)]">
+                      Page {idx + 1} of {deckPages.length}
+                    </span>
+                    <span className="text-xs font-semibold text-slate-700">{page.title || `Page ${idx + 1}`}</span>
+                  </div>
+                  {!isActive && (
+                    <button
+                      type="button"
+                      onClick={() => handleSwitchPage(idx)}
+                      className="rounded-md border border-[var(--line)] bg-white px-2.5 py-1 text-xs font-semibold text-[var(--navy)] hover:bg-[var(--bg-soft)] shadow-2xs"
+                    >
+                      Focus / Edit Page
+                    </button>
+                  )}
+                </div>
+                {isActive ? (
+                  <BoardCanvas
+                    objects={hist.present}
+                    template={template}
+                    templatePrompts={templatePrompts}
+                    backgroundUrl={backgroundUrl ?? undefined}
+                    onBackgroundChange={handleBackgroundChange}
+                    tool={tool}
+                    onSelectTool={setTool}
+                    color={color}
+                    width={width}
+                    zoom={zoom}
+                    onZoomChange={setZoom}
+                    onChange={onChange}
+                    selectedId={selectedId}
+                    onSelectId={setSelectedId}
+                  />
+                ) : (
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => handleSwitchPage(idx)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        handleSwitchPage(idx)
+                      }
+                    }}
+                    className="cursor-pointer aspect-video w-full rounded-lg border border-[var(--line)] bg-white overflow-hidden"
+                  >
+                    <MiniBoard
+                      template={template}
+                      templatePrompts={templatePrompts}
+                      backgroundUrl={page.backgroundUrl ?? undefined}
+                      layers={[page.objects]}
+                      label={`${page.title || `Page ${idx + 1}`} preview`}
+                    />
+                  </div>
+                )}
+              </div>
+            )
+          })}
+        </div>
+      )}
     </div>
   )
   const tile = (s: { id: string; name: string }) => {
@@ -2630,15 +3034,52 @@ function Studio({
                   className="hidden"
                   onChange={handleBackgroundUpload}
                 />
-                <button
-                  type="button"
-                  className={secondary}
-                  onClick={() => bgFileInputRef.current?.click()}
-                  title="Upload a background image for the canvas"
-                >
-                  <ImageIcon className="h-3.5 w-3.5" />
-                  <span>{backgroundUrl ? 'Change Background' : 'Upload Background'}</span>
-                </button>
+                <div ref={uploadDropdownRef} className="relative z-30">
+                  <button
+                    type="button"
+                    className={secondary}
+                    onClick={() => setUploadDropdownOpen((o) => !o)}
+                    title="Upload background image or document"
+                    aria-expanded={uploadDropdownOpen}
+                    aria-haspopup="menu"
+                  >
+                    <Upload className="h-3.5 w-3.5" />
+                    <span>Upload</span>
+                    <ChevronDown className="h-3 w-3 opacity-60" />
+                  </button>
+                  {uploadDropdownOpen && (
+                    <div
+                      className="absolute left-0 top-full mt-1.5 w-64 rounded-xl border border-[var(--line)] bg-white p-1.5 shadow-xl"
+                      role="menu"
+                    >
+                      <button
+                        type="button"
+                        className="flex w-full flex-col rounded-lg px-3 py-2 text-left transition hover:bg-[var(--bg-soft)]"
+                        onClick={() => {
+                          setUploadDropdownOpen(false)
+                          bgFileInputRef.current?.click()
+                        }}
+                        role="menuitem"
+                      >
+                        <span className="text-xs font-bold text-[var(--navy)]">🖼️ Background Image</span>
+                        <span className="text-[11px] text-slate-500">Apply image to active canvas</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="flex w-full flex-col rounded-lg px-3 py-2 text-left transition hover:bg-[var(--bg-soft)]"
+                        onClick={() => {
+                          setUploadDropdownOpen(false)
+                          setAddPageModalInitialTab('upload')
+                          setAddPageModalOpen(true)
+                        }}
+                        role="menuitem"
+                      >
+                        <span className="text-xs font-bold text-[var(--navy)]">📄 Document / Files (PDF, Slides)</span>
+                        <span className="text-[11px] text-slate-500">Import multi-page PDF or slides</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
                 {backgroundUrl && (
                   <button
                     type="button"
@@ -2646,6 +3087,11 @@ function Studio({
                     onClick={() => {
                       setBackgroundUrl(null)
                       backgroundUrlRef.current = null
+                      setDeckPages((prev) =>
+                        prev.map((p, idx) =>
+                          idx === activePageIndexRef.current ? { ...p, backgroundUrl: null } : p
+                        )
+                      )
                       dirty.current = true
                       void putBoard(isTeacher ? 'teacher' : 'student', isTeacher ? null : (self?.id ?? null), hist.present, template, ready, isTeacher ? broadcasting : undefined, templatePrompts, null)
                     }}
@@ -3034,6 +3480,33 @@ function Studio({
                 <p className="text-xs text-slate-500 italic p-2">No students enrolled in this class.</p>
               )}
             </div>
+            {deckPages.length > 1 && (
+              <div className="space-y-1.5 rounded-xl border border-indigo-100 bg-indigo-50/50 p-2.5">
+                <p className="text-xs font-bold text-indigo-950">Pages to Distribute</p>
+                <div className="flex flex-col gap-1.5 sm:flex-row">
+                  <label className="flex flex-1 items-center gap-2 rounded-lg border border-indigo-200 bg-white p-2 text-xs font-semibold text-slate-800 cursor-pointer">
+                    <input
+                      type="radio"
+                      name="push-pages"
+                      checked={pushSelection === 'all'}
+                      onChange={() => setPushSelection('all')}
+                      className="accent-indigo-600"
+                    />
+                    <span>All Pages (Full Packet - {deckPages.length} pages)</span>
+                  </label>
+                  <label className="flex flex-1 items-center gap-2 rounded-lg border border-indigo-200 bg-white p-2 text-xs font-semibold text-slate-800 cursor-pointer">
+                    <input
+                      type="radio"
+                      name="push-pages"
+                      checked={pushSelection === 'current'}
+                      onChange={() => setPushSelection('current')}
+                      className="accent-indigo-600"
+                    />
+                    <span>Current Page Only (Slide {activePageIndex + 1} of {deckPages.length})</span>
+                  </label>
+                </div>
+              </div>
+            )}
             <div className="space-y-2">
               <label className="flex items-start gap-3 rounded-xl border border-[var(--line)] p-3 cursor-pointer hover:bg-[var(--bg-soft)] transition-colors" onClick={() => setPushMode('merge')}>
                 <input type="radio" name="push-mode" checked={pushMode === 'merge'} onChange={() => setPushMode('merge')} className="mt-0.5 accent-indigo-600" />
@@ -3283,6 +3756,12 @@ function Studio({
           </DialogContent>
         </Dialog>
       )}
+      <WhiteboardAddPageModal
+        open={addPageModalOpen}
+        initialTab={addPageModalInitialTab}
+        onClose={() => setAddPageModalOpen(false)}
+        onAddPages={handleAddPages}
+      />
     </div>
   )
 }
