@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
-import { Archive, ChevronDown, Plus, RefreshCw, RotateCcw, X } from 'lucide-react'
+import { Archive, BookOpen, Calendar, ChevronDown, Leaf, Plus, RefreshCw, RotateCcw, Target, X } from 'lucide-react'
 import { MAX_NOTE_LENGTH, type GradebookScore, type GradebookSkill, type MasteryLevel } from '@/lib/gradebook'
 import { EvidencePicker, type DraftEvidence } from './EvidencePicker'
 import {
@@ -899,7 +899,7 @@ export default function GradebookClient({
                     onClick={() => syncSkills('curriculum_topics')}
                     className="flex w-full items-start gap-3 px-4 py-2 text-left text-sm hover:bg-[var(--bg-soft)]"
                   >
-                    <span className="mt-0.5 text-base">📚</span>
+                    <BookOpen className="mt-0.5 h-4 w-4 shrink-0 text-[var(--navy)]" />
                     <span>
                       <span className="block font-semibold text-[var(--navy)]">From Curriculum Topics</span>
                       <span className="block text-xs text-[var(--slate)]">Track progress by curriculum topics</span>
@@ -912,7 +912,7 @@ export default function GradebookClient({
                       onClick={() => syncSkills('montessori_albums')}
                       className="flex w-full items-start gap-3 px-4 py-2 text-left text-sm hover:bg-[var(--bg-soft)]"
                     >
-                      <span className="mt-0.5 text-base">🌿</span>
+                      <Leaf className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
                       <span>
                         <span className="block font-semibold text-[var(--navy)]">From Montessori Albums</span>
                         <span className="block text-xs text-[var(--slate)]">Track progress by AMI album works &amp; areas</span>
@@ -925,7 +925,7 @@ export default function GradebookClient({
                     onClick={() => syncSkills('weekly_themes')}
                     className="flex w-full items-start gap-3 px-4 py-2 text-left text-sm hover:bg-[var(--bg-soft)]"
                   >
-                    <span className="mt-0.5 text-base">🗓️</span>
+                    <Calendar className="mt-0.5 h-4 w-4 shrink-0 text-[var(--navy)]" />
                     <span>
                       <span className="block font-semibold text-[var(--navy)]">From Weekly Themes</span>
                       <span className="block text-xs text-[var(--slate)]">Track progress by weekly themes</span>
@@ -937,7 +937,7 @@ export default function GradebookClient({
                     onClick={() => syncSkills('goals')}
                     className="flex w-full items-start gap-3 px-4 py-2 text-left text-sm hover:bg-[var(--bg-soft)]"
                   >
-                    <span className="mt-0.5 text-base">🎯</span>
+                    <Target className="mt-0.5 h-4 w-4 shrink-0 text-[var(--navy)]" />
                     <span>
                       <span className="block font-semibold text-[var(--navy)]">From Class Goals</span>
                       <span className="block text-xs text-[var(--slate)]">Track progress by activity goals</span>

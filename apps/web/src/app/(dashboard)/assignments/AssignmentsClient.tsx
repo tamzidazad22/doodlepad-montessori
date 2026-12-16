@@ -2289,8 +2289,8 @@ export default function AssignmentsClient({
                               ? studentSub?.status === 'submitted'
                                 ? 'View Submitted Slate'
                                 : studentSub
-                                ? '✏️ Resume Live Slate'
-                                : '🎨 Open Live Slate'
+                                ? 'Resume Live Slate'
+                                : 'Open Live Slate'
                               : studentSub
                               ? 'View Submission'
                               : 'Submit Assignment'}
@@ -3945,7 +3945,7 @@ export default function AssignmentsClient({
                         className="inline-flex min-h-11 items-center gap-1.5 rounded-[9px] bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white shadow-xs hover:bg-indigo-700"
                       >
                         <PenTool className="h-3.5 w-3.5" />
-                        <span>{existingSubmission?.quiz_answers?._board_doc ? '✏️ Resume Interactive Slate' : '🎨 Open Interactive Slate'}</span>
+                        <span>{existingSubmission?.quiz_answers?._board_doc ? 'Resume Interactive Slate' : 'Open Interactive Slate'}</span>
                       </button>
                     </div>
 

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import { ArrowLeft, Calendar, Check, CheckCircle2, ChevronDown, ChevronUp, Columns2, Copy, Download, ExternalLink, Focus, Folder, LayoutGrid, Link2, MessageSquarePlus, Minimize2, Paperclip, Pencil, Plus, Presentation, Radio, Save, Search, Send, Trash2, Upload, User, Users, Video, X } from 'lucide-react'
+import { ArrowLeft, Calendar, Check, CheckCircle2, ChevronDown, ChevronUp, Columns2, Copy, Download, ExternalLink, FileText, Focus, Folder, Image as ImageIcon, LayoutGrid, Link2, MessageSquarePlus, Minimize2, Paperclip, Pencil, PenTool, Plus, Presentation, Radio, Save, Search, Send, Trash2, Upload, User, Users, Video, X } from 'lucide-react'
 import BoardCanvas, { MiniBoard, exportBoardPng, processImageFile, uid, type ToolId } from '@/components/whiteboard/WhiteboardCanvas'
 import SharedBoardPanel from '@/components/whiteboard/SharedBoardPanel'
 import WhiteboardToolbar from '@/components/whiteboard/WhiteboardToolbar'
@@ -3015,7 +3015,7 @@ function Studio({
                     onClick={() => setShowPromptModal(true)}
                     title="Customize sentence starters / prompts"
                   >
-                    ✏️ Set prompts
+                    Set prompts
                   </button>
                 )}
                 <button
@@ -3023,7 +3023,7 @@ function Studio({
                   className={secondary}
                   onClick={() => setShowThemeModal(true)}
                 >
-                  + Theme Prompt
+                  <PenTool className="h-3.5 w-3.5" /> <span>Theme Prompt</span>
                 </button>
 
                 {/* Level 4: Background Image Upload / Remove */}
@@ -3061,7 +3061,7 @@ function Studio({
                         }}
                         role="menuitem"
                       >
-                        <span className="text-xs font-bold text-[var(--navy)]">🖼️ Background Image</span>
+                        <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--navy)]"><ImageIcon className="h-4 w-4 text-slate-500" /> Upload Background Image</span>
                         <span className="text-[11px] text-slate-500">Apply image to active canvas</span>
                       </button>
                       <button
@@ -3074,7 +3074,7 @@ function Studio({
                         }}
                         role="menuitem"
                       >
-                        <span className="text-xs font-bold text-[var(--navy)]">📄 Document / Files (PDF, Slides)</span>
+                        <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--navy)]"><FileText className="h-4 w-4 text-slate-500" /> Upload Worksheet PDF</span>
                         <span className="text-[11px] text-slate-500">Import multi-page PDF or slides</span>
                       </button>
                     </div>
@@ -3113,7 +3113,7 @@ function Studio({
                     aria-expanded={exportOpen}
                   >
                     <Download className="h-3.5 w-3.5" />
-                    Export ▾
+                    Export <ChevronDown className="h-3.5 w-3.5" />
                   </button>
                   {exportOpen && (
                     <div className="absolute right-0 top-full z-50 mt-1 w-36 rounded-lg border border-[var(--line)] bg-white py-1 shadow-xl">

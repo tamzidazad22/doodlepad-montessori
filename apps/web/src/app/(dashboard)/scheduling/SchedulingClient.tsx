@@ -6,7 +6,7 @@ import { Input } from '@/components/ui/input'
 import { Card, CardContent } from '@/components/ui/card'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Calendar, Plus, Trash2, Clock, BookOpen, Video, ExternalLink, AlertTriangle } from 'lucide-react'
+import { Building2, Calendar, Plus, Trash2, Clock, BookOpen, Video, ExternalLink, AlertTriangle } from 'lucide-react'
 import {
   classifyCohortType,
   formatCohortBadge,
@@ -429,13 +429,13 @@ export default function SchedulingClient({ initialSchedules }: Props) {
                     setIsOnline(false)
                     if (isMeetingUrl(form.location)) setForm(f => ({ ...f, location: '' }))
                   }}
-                  className={`flex-1 rounded-lg border py-1.5 px-3 text-xs font-semibold transition-colors ${
+                  className={`flex-1 rounded-lg border py-1.5 px-3 text-xs font-semibold transition-colors flex items-center justify-center gap-1.5 ${
                     !isOnline
                       ? 'border-[var(--navy)] bg-[var(--navy)] text-white'
                       : 'border-gray-200 bg-white text-gray-600 hover:bg-gray-50'
                   }`}
                 >
-                  🏫 In-Person Class
+                  <Building2 className="h-3.5 w-3.5" /> <span>In-Person Class</span>
                 </button>
                 <button
                   type="button"

@@ -1293,7 +1293,7 @@ function ApplicationCard({
                   ) : (
                     <>
                       <Zap className="h-3.5 w-3.5 text-amber-300" />
-                      ⚡ Provision Starter Forms & Send Welcome Packet
+                      <Zap className="h-3.5 w-3.5" /> <span>Provision Starter Forms & Send Welcome Packet</span>
                     </>
                   )}
                 </button>

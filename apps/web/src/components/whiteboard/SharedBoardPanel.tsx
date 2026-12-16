@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Users } from 'lucide-react'
+import { Lock, Unlock, Users } from 'lucide-react'
 import BoardCanvas, { processImageFile, type ToolId } from '@/components/whiteboard/WhiteboardCanvas'
 import WhiteboardToolbar from '@/components/whiteboard/WhiteboardToolbar'
 import { BOARD_COLORS, MAX_OBJECTS, deserializeBoard, type BoardObject } from '@/lib/whiteboard'
@@ -384,7 +384,7 @@ export default function SharedBoardPanel({ classId, sessionId, actor, studentId,
               onClick={toggleCollab}
               className={`inline-flex h-9 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold transition-colors ${collab ? 'border-[var(--emerald)] bg-[var(--emerald-tint)] text-[var(--emerald-dark)]' : 'border-amber-400 bg-amber-50 text-amber-800 hover:bg-amber-100'}`}
             >
-              {collab ? '🔓 Student Drawing: Allowed' : '🔒 Drawing Frozen (Teacher Only)'}
+              {collab ? <Unlock className="h-3.5 w-3.5" /> : <Lock className="h-3.5 w-3.5" />} <span>{collab ? "Student Drawing: Allowed" : "Drawing Frozen (Teacher Only)"}</span>
             </button>
             <span className="text-xs text-slate-500">Click to freeze/unfreeze student drawing while presenting.</span>
             {onSwitchView && (
@@ -407,7 +407,7 @@ export default function SharedBoardPanel({ classId, sessionId, actor, studentId,
       )}
       {!me.staff && !collab && loaded && (
         <div role="status" className="flex items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800">
-          🔒 Teacher is presenting — student drawing is paused
+          <Lock className="h-3.5 w-3.5" /> <span>Teacher is presenting — student drawing is paused</span>
         </div>
       )}
       {notice && (

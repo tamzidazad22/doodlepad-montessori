@@ -13,6 +13,7 @@ import {
   Building,
   Bookmark,
   Copy as CopyIcon,
+  Palette,
   PenLine,
   Mic,
   PenTool,
@@ -760,7 +761,7 @@ export default function StudentAssignmentDrawer({
                                 : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
                             }`}
                           >
-                            {bg.id === 'blank' ? '🎨 Blank Canvas' : `📄 ${bg.title}`}
+                            {bg.id === 'blank' ? <><Palette className="h-3.5 w-3.5" /> Blank Slate</> : <><FileText className="h-3.5 w-3.5" /> {bg.title}</>}
                           </button>
                         ))}
                       </div>

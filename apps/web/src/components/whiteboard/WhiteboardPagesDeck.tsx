@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
-import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, Copy, Film, Plus, Trash2, X } from 'lucide-react'
+import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, Copy, FileText, Film, Plus, ScrollText, Trash2, X } from 'lucide-react'
 import type { BoardObject } from '@/lib/whiteboard'
 
 export type WhiteboardPage = {
@@ -189,11 +189,11 @@ export function WhiteboardPageNavigation({
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--line)] bg-white p-2 shadow-2xs" aria-label="Whiteboard page controls">
       <div className="inline-flex rounded-lg border border-[var(--line)] bg-[var(--bg-soft)] p-0.5" role="group" aria-label="Page view mode">
-        <button type="button" onClick={() => onViewModeChange('single')} aria-pressed={viewMode === 'single'} className={`rounded-md px-2.5 py-1.5 text-xs font-semibold ${viewMode === 'single' ? 'bg-white text-[var(--navy)] shadow-sm' : 'text-slate-500'}`}>
-          📄 Single Page
+        <button type="button" onClick={() => onViewModeChange('single')} aria-pressed={viewMode === 'single'} className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-semibold ${viewMode === 'single' ? 'bg-white text-[var(--navy)] shadow-sm' : 'text-slate-500'}`}>
+          <FileText className="h-3.5 w-3.5" /> <span>Single Page</span>
         </button>
-        <button type="button" onClick={() => onViewModeChange('vertical_scroll')} aria-pressed={viewMode === 'vertical_scroll'} className={`rounded-md px-2.5 py-1.5 text-xs font-semibold ${viewMode === 'vertical_scroll' ? 'bg-white text-[var(--navy)] shadow-sm' : 'text-slate-500'}`}>
-          📜 Vertical Scroll
+        <button type="button" onClick={() => onViewModeChange('vertical_scroll')} aria-pressed={viewMode === 'vertical_scroll'} className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-semibold ${viewMode === 'vertical_scroll' ? 'bg-white text-[var(--navy)] shadow-sm' : 'text-slate-500'}`}>
+          <ScrollText className="h-3.5 w-3.5" /> <span>Vertical Scroll</span>
         </button>
       </div>
       <div className="flex flex-wrap items-center gap-2">

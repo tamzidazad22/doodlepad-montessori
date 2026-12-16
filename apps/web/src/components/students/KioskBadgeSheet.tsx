@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { IdCard, Printer, RefreshCw, X } from 'lucide-react'
+import { IdCard, Printer, QrCode, RefreshCw, X } from 'lucide-react'
 import { buildKioskBadge, formatStudentCode, type KioskStudent } from '@/lib/kiosk-badges'
 
 // Prints cut-out classroom-tablet login cards for young learners (ages 3–8): each card shows the
@@ -271,8 +271,8 @@ export default function KioskBadgeSheet({
           onClick={() => setIsOpen(true)}
           className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--line)] bg-white px-3.5 py-2 text-sm font-semibold text-[var(--navy)] shadow-sm transition-colors hover:bg-[var(--bg-soft)]"
         >
-          <IdCard className="h-4 w-4 text-[var(--emerald-dark)]" />
-          🪪 Student sign-in cards
+          <QrCode className="h-3.5 w-3.5" />
+          <span>Print Badges</span>
         </button>
       )}
 
