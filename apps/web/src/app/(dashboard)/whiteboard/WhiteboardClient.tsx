@@ -61,6 +61,7 @@ import {
 import { SHARED_UNAVAILABLE_MESSAGE, firstNameOf } from '@/lib/whiteboard-shared'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
+import { FolderTabs } from '@/components/ui/FolderTabs'
 import WhiteboardTopBar from '@/components/whiteboard/WhiteboardTopBar'
 import { FloatingToolDock, FloatingPageNav, FloatingZoomCapsule } from '@/components/whiteboard/WhiteboardFloatingDocks'
 
@@ -2172,73 +2173,107 @@ function Studio({
         'h-[max(24rem,calc(100dvh-2rem))] sm:h-[max(24rem,calc(100dvh-3rem))] lg:h-[max(24rem,calc(100dvh-4rem))]',
       activeTab === 'canvas' && view === 'split' && 'xl:h-[max(24rem,calc(100dvh-4rem))]',
     )}>
-      <WhiteboardTopBar
-        boardTitle={boardTitle}
-        onTitleChange={(title) => {
-          const nextTitle = title.trim() || defaultBoardTitle
-          setBoardTitle(nextTitle)
-          boardTitleRef.current = nextTitle
-          dirty.current = true
-        }}
-        onNewBoard={handleNewBoard}
-        classes={classes.length ? classes : [klass]}
-        selectedClass={klass}
-        sessions={classSessions}
-        selectedSession={session}
-        onSelectClass={(id) => onSelectClass?.(id)}
-        onSelectSession={(id) => onSelectSession?.(id)}
-        view={view}
-        onViewChange={changeTeacherView}
-        sharedUnavailable={sharedUnavailable}
-        students={klass.students}
-        meeting={meeting}
-        meetingLoading={meetingLoading}
-        meetingUnavailable={!effectiveSessionId}
-        broadcasting={broadcasting}
-        onStartMeeting={() => {
-          if (meeting?.meet_url) void handleMeetingAction('start', meeting.meet_url)
-          else openMeetingModal()
-        }}
-        onJoinMeeting={() => {
-          if (meeting?.meet_url) window.open(meeting.meet_url, '_blank', 'noopener,noreferrer')
-        }}
-        onEndMeeting={() => void handleMeetingAction('end')}
-        onOpenMeetingModal={() => openMeetingModal()}
-        onToggleBroadcast={() => {
-          const next = !broadcasting
-          setBroadcasting(next)
-          dirty.current = true
-          void putBoard('teacher', null, hist.present, template, false, next)
-        }}
-        onPushToSlates={() => setPushModalOpen(true)}
-        onSaveToSession={saveToSession}
-        saveToSessionDisabled={busy || !session}
-        classroomMode={classroomMode}
-        template={template}
-        templates={BOARD_TEMPLATES}
-        onTemplateChange={(id) => {
-          const nextTemplate = id as BoardTemplate
-          dirty.current = true
-          setTemplate(nextTemplate)
-          void putBoard('teacher', null, hist.present, nextTemplate, ready, broadcasting, templatePrompts, backgroundUrl)
-        }}
-        onCustomizePrompts={template === 'sentence_frame' ? () => setShowPromptModal(true) : undefined}
-        onThemePrompt={() => setShowThemeModal(true)}
-        onUploadBackground={() => bgFileInputRef.current?.click()}
-        onUploadPdf={() => openAddPage('upload')}
-        backgroundUrl={backgroundUrl}
-        onRemoveBackground={() => {
-          handleBackgroundChange(null)
-          void putBoard('teacher', null, hist.present, template, ready, broadcasting, templatePrompts, null)
-        }}
-        onExportPng={() => download('png')}
-        onExportJson={() => download('json')}
-        onExportNewWindow={handleOpenNewWindow}
-        saveLabel={saveLabel}
-        activeTab={activeTab}
-        onTabChange={setActiveTab}
-        boardCount={myBoards.length}
-      />
+      <div className="mb-2 flex items-end justify-between border-b border-slate-200/90">
+        <FolderTabs
+          className="border-b-0"
+          tabs={[
+            { id: 'canvas', label: 'Canvas' },
+            {
+              id: 'boards',
+              label: 'Boards',
+              badge: myBoards.length > 0 ? (
+                <span className="ml-1 inline-flex items-center justify-center rounded-full bg-[var(--emerald)] px-1.5 py-0.5 text-[10px] font-bold text-white">
+                  {myBoards.length}
+                </span>
+              ) : undefined,
+            },
+          ]}
+          activeTab={activeTab}
+          onChange={(tab) => setActiveTab(tab as 'canvas' | 'boards')}
+          accentColor="emerald"
+          size="sm"
+          ariaLabel="Whiteboard views"
+        />
+        <div className="pb-1.5">
+          <Button
+            type="button"
+            variant="default"
+            size="sm"
+            onClick={handleNewBoard}
+            className="gap-1.5 shadow-2xs font-bold text-xs h-8"
+            title="New Board"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            <span>New Board</span>
+          </Button>
+        </div>
+      </div>
+      {activeTab === 'canvas' && (
+        <WhiteboardTopBar
+          boardTitle={boardTitle}
+          onTitleChange={(title) => {
+            const nextTitle = title.trim() || defaultBoardTitle
+            setBoardTitle(nextTitle)
+            boardTitleRef.current = nextTitle
+            dirty.current = true
+          }}
+          classes={classes.length ? classes : [klass]}
+          selectedClass={klass}
+          sessions={classSessions}
+          selectedSession={session}
+          onSelectClass={(id) => onSelectClass?.(id)}
+          onSelectSession={(id) => onSelectSession?.(id)}
+          view={view}
+          onViewChange={changeTeacherView}
+          sharedUnavailable={sharedUnavailable}
+          students={klass.students}
+          meeting={meeting}
+          meetingLoading={meetingLoading}
+          meetingUnavailable={!effectiveSessionId}
+          broadcasting={broadcasting}
+          onStartMeeting={() => {
+            if (meeting?.meet_url) void handleMeetingAction('start', meeting.meet_url)
+            else openMeetingModal()
+          }}
+          onJoinMeeting={() => {
+            if (meeting?.meet_url) window.open(meeting.meet_url, '_blank', 'noopener,noreferrer')
+          }}
+          onEndMeeting={() => void handleMeetingAction('end')}
+          onOpenMeetingModal={() => openMeetingModal()}
+          onToggleBroadcast={() => {
+            const next = !broadcasting
+            setBroadcasting(next)
+            dirty.current = true
+            void putBoard('teacher', null, hist.present, template, false, next)
+          }}
+          onPushToSlates={() => setPushModalOpen(true)}
+          onSaveToSession={saveToSession}
+          saveToSessionDisabled={busy || !session}
+          classroomMode={classroomMode}
+          template={template}
+          templates={BOARD_TEMPLATES}
+          onTemplateChange={(id) => {
+            const nextTemplate = id as BoardTemplate
+            dirty.current = true
+            setTemplate(nextTemplate)
+            void putBoard('teacher', null, hist.present, nextTemplate, ready, broadcasting, templatePrompts, backgroundUrl)
+          }}
+          onCustomizePrompts={template === 'sentence_frame' ? () => setShowPromptModal(true) : undefined}
+          onThemePrompt={() => setShowThemeModal(true)}
+          onUploadBackground={() => bgFileInputRef.current?.click()}
+          onUploadPdf={() => openAddPage('upload')}
+          backgroundUrl={backgroundUrl}
+          onRemoveBackground={() => {
+            handleBackgroundChange(null)
+            void putBoard('teacher', null, hist.present, template, ready, broadcasting, templatePrompts, null)
+          }}
+          onExportPng={() => download('png')}
+          onExportJson={() => download('json')}
+          onExportNewWindow={handleOpenNewWindow}
+          saveLabel={saveLabel}
+          activeTab={activeTab}
+        />
+      )}
       <input
         ref={bgFileInputRef}
         type="file"

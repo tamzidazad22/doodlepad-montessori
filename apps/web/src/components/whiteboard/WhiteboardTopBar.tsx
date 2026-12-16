@@ -12,7 +12,6 @@ import {
   LayoutGrid,
   Pencil,
   PenTool,
-  Plus,
   Presentation,
   Radio,
   Save,
@@ -26,7 +25,6 @@ import { PARTICIPANT_COLORS, studentInitials } from '@/lib/whiteboard'
 export type TopBarProps = {
   boardTitle: string
   onTitleChange: (title: string) => void
-  onNewBoard: () => void
   classes: { id: string; name: string; students: { id: string; name: string }[] }[]
   selectedClass: { id: string; name: string; students: { id: string; name: string }[] }
   sessions: { id: string; class_id: string; title: string; starts_at: string }[]
@@ -64,8 +62,6 @@ export type TopBarProps = {
   onExportNewWindow: () => void
   saveLabel: string
   activeTab: 'canvas' | 'boards'
-  onTabChange: (tab: 'canvas' | 'boards') => void
-  boardCount: number
 }
 
 const field = 'h-8 rounded-lg border border-[var(--line)] bg-white px-2 text-xs text-[var(--navy)]'
@@ -132,33 +128,7 @@ export default function WhiteboardTopBar(p: TopBarProps) {
     <div className="relative z-20 flex h-12 shrink-0 items-center gap-1 border-b border-[var(--line)] bg-white px-1 sm:gap-2 sm:px-3">
       {/* ── LEFT SIDE ── */}
       <div className="flex min-w-0 flex-1 items-center gap-1 sm:gap-2">
-        {/* 1. Tab switcher */}
-        <div className="inline-flex items-center rounded-lg border border-[var(--line)] bg-[var(--bg-soft)] p-0.5 shrink-0">
-          <button
-            type="button"
-            onClick={() => p.onTabChange('canvas')}
-            className={`rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${
-              isCanvas ? 'bg-white text-[var(--navy)] shadow-sm font-bold' : 'text-slate-500 hover:text-slate-700'
-            }`}
-          >
-            Canvas
-          </button>
-          <button
-            type="button"
-            onClick={() => p.onTabChange('boards')}
-            className={`rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${
-              !isCanvas ? 'bg-white text-[var(--navy)] shadow-sm font-bold' : 'text-slate-500 hover:text-slate-700'
-            }`}
-          >
-            Boards{p.boardCount > 0 && (
-              <span className="ml-1 inline-flex items-center justify-center rounded-full bg-[var(--emerald)] px-1.5 py-0.5 text-[10px] font-bold text-white leading-none">
-                {p.boardCount}
-              </span>
-            )}
-          </button>
-        </div>
-
-        {/* 2. Board Title (canvas tab only) */}
+        {/* 1. Board Title (canvas tab only) */}
         {isCanvas && (
           editing ? (
             <input
@@ -189,18 +159,7 @@ export default function WhiteboardTopBar(p: TopBarProps) {
           )
         )}
 
-        {/* 3. New Board */}
-        <button
-          type="button"
-          onClick={p.onNewBoard}
-          className={`${topBtn} shrink-0`}
-          title="New Board"
-        >
-          <Plus className="h-3.5 w-3.5" />
-          <span className="hidden sm:inline">New Board</span>
-        </button>
-
-        {/* 4. Unified Classroom Capsule (Pattern 2) */}
+        {/* 2. Unified Classroom Capsule (Pattern 2) */}
         {isCanvas && (
           <div ref={capsule.ref} className="shrink-0 sm:relative">
             <button
@@ -281,6 +240,18 @@ export default function WhiteboardTopBar(p: TopBarProps) {
             )}
           </div>
         )}
+
+        {/* 3. Broadcasting status */}
+        {isCanvas && p.broadcasting && (
+          <div
+            className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300 bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-800 shadow-2xs"
+            title="Board is currently broadcasting live to student slates"
+          >
+            <Radio className="h-3.5 w-3.5 animate-pulse text-emerald-600" />
+            <span className="h-2 w-2 rounded-full bg-emerald-500 animate-ping" />
+            <span className="text-[11px] font-semibold">Broadcasting</span>
+          </div>
+        )}
       </div>
 
       {/* ── RIGHT SIDE ── */}
@@ -312,12 +283,16 @@ export default function WhiteboardTopBar(p: TopBarProps) {
             <button
               type="button"
               onClick={liveClass.toggle}
-              className={`${topBtn} ${p.meeting?.active ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : ''}`}
+              className={`${topBtn} ${p.meeting?.active || p.broadcasting ? 'border-emerald-300 bg-emerald-50 text-emerald-800' : ''}`}
               aria-expanded={liveClass.open}
               aria-haspopup="dialog"
               aria-label="Live Class"
             >
-              {p.meeting?.active && <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500 shrink-0" />}
+              {p.broadcasting ? (
+                <Radio className="h-3.5 w-3.5 shrink-0 animate-pulse text-emerald-600" />
+              ) : p.meeting?.active ? (
+                <span className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-emerald-500" />
+              ) : null}
               <Video className="h-3.5 w-3.5" />
               <span className="hidden md:inline">{p.meeting?.active ? 'Live' : 'Live Class'}</span>
               <ChevronDown className="hidden h-3 w-3 opacity-60 sm:block" />
@@ -474,14 +449,13 @@ export default function WhiteboardTopBar(p: TopBarProps) {
             <button
               type="button"
               onClick={exportMenu.toggle}
-              className={topBtn}
+              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--line)] bg-white text-slate-700 shadow-2xs transition-colors hover:bg-[var(--bg-soft)]"
               aria-expanded={exportMenu.open}
               aria-haspopup="menu"
-              aria-label="Export"
+              aria-label="Export board"
+              title="Export board"
             >
-              <Download className="h-3.5 w-3.5" />
-              <span className="hidden md:inline">Export</span>
-              <ChevronDown className="hidden h-3 w-3 opacity-60 sm:block" />
+              <Download className="h-4 w-4" />
             </button>
 
             {exportMenu.open && (
