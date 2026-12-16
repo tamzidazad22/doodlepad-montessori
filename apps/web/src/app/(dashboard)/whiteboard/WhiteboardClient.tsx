@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import { ArrowLeft, Calendar, Check, CheckCircle2, ChevronDown, ChevronUp, Columns2, Copy, Download, ExternalLink, FileText, Focus, Folder, Image as ImageIcon, LayoutGrid, Link2, MessageSquarePlus, Minimize2, Paperclip, Pencil, PenTool, Plus, Presentation, Radio, Save, Search, Send, Trash2, Upload, User, Users, Video, X } from 'lucide-react'
+import { ArrowLeft, Calendar, Check, ChevronDown, ChevronUp, Copy, Download, ExternalLink, Focus, Folder, MessageSquarePlus, Minimize2, Paperclip, Plus, Search, Send, Trash2, User, Users, Video, X } from 'lucide-react'
 import BoardCanvas, { MiniBoard, exportBoardPng, processImageFile, uid, type ToolId } from '@/components/whiteboard/WhiteboardCanvas'
 import SharedBoardPanel from '@/components/whiteboard/SharedBoardPanel'
 import WhiteboardToolbar from '@/components/whiteboard/WhiteboardToolbar'
@@ -27,7 +27,6 @@ import {
   BOARD_COLORS,
   BOARD_TEMPLATES,
   LIVE_POLL_MS,
-  PARTICIPANT_COLORS,
   STATUS_LABEL,
   STICKY_NOTE_COLORS,
   THEME_STARTERS,
@@ -61,8 +60,9 @@ import {
 } from '@/lib/whiteboard'
 import { SHARED_UNAVAILABLE_MESSAGE, firstNameOf } from '@/lib/whiteboard-shared'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { FolderTabs } from '@/components/ui/FolderTabs'
 import { Button } from '@/components/ui/button'
+import WhiteboardTopBar from '@/components/whiteboard/WhiteboardTopBar'
+import { FloatingToolDock, FloatingPageNav, FloatingZoomCapsule } from '@/components/whiteboard/WhiteboardFloatingDocks'
 
 export type WhiteboardClass = { id: string; name: string; students: { id: string; name: string }[] }
 export type WhiteboardSession = { id: string; class_id: string; title: string; starts_at: string }
@@ -301,54 +301,6 @@ function Studio({
   const [unavailable, setUnavailable] = useState(false)
   const [disabledReason, setDisabledReason] = useState<string | null>(null)
   const [saveState, setSaveState] = useState<'local' | 'saving' | 'saved'>('local')
-  const [exportOpen, setExportOpen] = useState(false)
-  const [isDrawerCollapsed, setIsDrawerCollapsed] = useState(false)
-  const settingsOpen = !isDrawerCollapsed
-  const setSettingsOpen = useCallback((valOrFn: boolean | ((prev: boolean) => boolean)) => {
-    setIsDrawerCollapsed((prev) => {
-      const nextOpen = typeof valOrFn === 'function' ? valOrFn(!prev) : valOrFn
-      return !nextOpen
-    })
-  }, [])
-
-  // View ▾ dropdown state & ref
-  const [viewDropdownOpen, setViewDropdownOpen] = useState(false)
-  const viewDropdownRef = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    if (!viewDropdownOpen) return
-    const handleClickOutside = (e: MouseEvent) => {
-      if (viewDropdownRef.current && !viewDropdownRef.current.contains(e.target as Node)) {
-        setViewDropdownOpen(false)
-      }
-    }
-    document.addEventListener('mousedown', handleClickOutside)
-    return () => document.removeEventListener('mousedown', handleClickOutside)
-  }, [viewDropdownOpen])
-
-  // Export ▾ dropdown ref & click-outside / Escape listener
-  const exportDropdownRef = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    if (!exportOpen) return
-    const handleClickOutside = (e: MouseEvent) => {
-      if (exportDropdownRef.current && !exportDropdownRef.current.contains(e.target as Node)) {
-        setExportOpen(false)
-      }
-    }
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setExportOpen(false)
-      }
-    }
-    document.addEventListener('mousedown', handleClickOutside)
-    document.addEventListener('keydown', handleKeyDown)
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside)
-      document.removeEventListener('keydown', handleKeyDown)
-    }
-  }, [exportOpen])
-
   // Background image state & ref
   const [backgroundUrl, setBackgroundUrl] = useState<string | null>(null)
   const backgroundUrlRef = useRef<string | null>(null)
@@ -375,30 +327,6 @@ function Studio({
   const [addPageModalOpen, setAddPageModalOpen] = useState(false)
   const [addPageModalInitialTab, setAddPageModalInitialTab] = useState<'blank' | 'upload'>('blank')
   const [pushSelection, setPushSelection] = useState<PushPageSelection>('all')
-
-  // Upload dropdown state & ref (Background Image vs Document / Files)
-  const [uploadDropdownOpen, setUploadDropdownOpen] = useState(false)
-  const uploadDropdownRef = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    if (!uploadDropdownOpen) return
-    const handleClickOutside = (e: MouseEvent) => {
-      if (uploadDropdownRef.current && !uploadDropdownRef.current.contains(e.target as Node)) {
-        setUploadDropdownOpen(false)
-      }
-    }
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setUploadDropdownOpen(false)
-      }
-    }
-    document.addEventListener('mousedown', handleClickOutside)
-    document.addEventListener('keydown', handleKeyDown)
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside)
-      document.removeEventListener('keydown', handleKeyDown)
-    }
-  }, [uploadDropdownOpen])
 
   const handleBackgroundChange = useCallback((url: string | null) => {
     setBackgroundUrl(url)
@@ -566,8 +494,6 @@ function Studio({
   // Board title + inline editing
   const defaultBoardTitle = session ? sessionHeading(session, klass.name) : `Class board - ${klass.name}`
   const [boardTitle, setBoardTitle] = useState(defaultBoardTitle)
-  const [isTitleEditing, setIsTitleEditing] = useState(false)
-  const [titleDraft, setTitleDraft] = useState(defaultBoardTitle)
   const boardTitleRef = useRef(defaultBoardTitle)
   useEffect(() => { boardTitleRef.current = boardTitle }, [boardTitle])
 
@@ -1341,7 +1267,6 @@ function Studio({
     const freshTitle = `New Board - ${new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`
     setBoardTitle(freshTitle)
     boardTitleRef.current = freshTitle
-    setTitleDraft(freshTitle)
     const initialPage: WhiteboardPage = { id: 'page-1', title: 'Page 1', objects: [], backgroundUrl: null, width: 1600, height: 900 }
     setDeckPages([initialPage])
     deckPagesRef.current = [initialPage]
@@ -1412,7 +1337,6 @@ function Studio({
     }
     setBoardTitle(b.title)
     boardTitleRef.current = b.title
-    setTitleDraft(b.title)
     dirty.current = true
     setActiveTab('canvas')
   }
@@ -1439,7 +1363,6 @@ function Studio({
     onSelectSession?.(targetSession.id)
     setBoardTitle(prepTitle)
     boardTitleRef.current = prepTitle
-    setTitleDraft(prepTitle)
     setHist(createHistory([]))
     setTemplate('blank')
     setTemplatePrompts(['I notice', 'I wonder', 'Because'])
@@ -2045,54 +1968,23 @@ function Studio({
   type ClassroomMode = 'slates' | 'collaborative'
   const classroomMode: ClassroomMode = view === 'shared' ? 'collaborative' : 'slates'
 
-  const classroomTabs: {
-    id: View
-    label: string
-    title: string
-    icon: typeof Presentation
-    iconColor?: string
-    disabled?: boolean
-  }[] = [
-    {
-      id: 'board',
-      label: 'Teacher Board',
-      title: 'Teacher Board · Individual Slates (Private Desks)',
-      icon: Presentation,
-      iconColor: 'text-[var(--emerald)]',
-    },
-    {
-      id: 'grid',
-      label: 'Student Grid View',
-      title: 'Student Grid View · Individual Slates',
-      icon: LayoutGrid,
-      iconColor: 'text-[var(--emerald)]',
-    },
-    {
-      id: 'split',
-      label: 'Split Screen',
-      title: 'Split Screen · Teacher & Student',
-      icon: Columns2,
-      iconColor: 'text-[var(--emerald)]',
-    },
-    {
-      id: 'shared',
-      label: 'Collaborative Canvas',
-      title: sharedUnavailable ? SHARED_UNAVAILABLE_MESSAGE : 'Collaborative Canvas · Everyone works together',
-      icon: Users,
-      iconColor: 'text-indigo-600',
-      disabled: sharedUnavailable,
-    },
-  ]
-  const currentTab = classroomTabs.find((t) => (t.id === 'shared' ? view === 'shared' : view === t.id)) ?? classroomTabs[0]
-  const CurrentTabIcon = currentTab.icon
+  function changeTeacherView(next: View) {
+    setView(next)
+    if (next !== 'shared') setLastIndividualView(next)
+  }
+
+  function openAddPage(tab: 'blank' | 'upload') {
+    setAddPageModalInitialTab(tab)
+    setAddPageModalOpen(true)
+  }
+
   const teacherCanvas = (
     <div
       ref={canvasWrapperRef}
-      className={
-        isFullscreen
-          ? 'fixed inset-0 z-[100] flex flex-col bg-[var(--bg,#f8fafc)] p-3 sm:p-4 space-y-2 overflow-hidden'
-          : 'space-y-2'
-      }
+      className={cn(
+        '@container flex min-h-0 min-w-0 flex-1 flex-col gap-2',
+        isFullscreen && 'fixed inset-0 z-[100] overflow-hidden bg-[var(--bg,#f8fafc)] p-3 sm:p-4',
+      )}
     >
       {isFullscreen && (
         <div className="flex items-center justify-between rounded-xl border border-[var(--line)] bg-white px-3 py-1.5 text-xs">
@@ -2115,20 +2007,6 @@ function Studio({
           </button>
         </div>
       )}
-      <WhiteboardToolbar {...mainTools} />
-      <WhiteboardPageNavigation
-        pages={deckPages}
-        activePageIndex={activePageIndex}
-        viewMode={deckViewMode}
-        filmstripOpen={filmstripOpen}
-        onViewModeChange={setDeckViewMode}
-        onPageChange={handleSwitchPage}
-        onToggleFilmstrip={() => setFilmstripOpen((o) => !o)}
-        onAddPage={() => {
-          setAddPageModalInitialTab('blank')
-          setAddPageModalOpen(true)
-        }}
-      />
       <WhiteboardFilmstrip
         pages={deckPages}
         activePageIndex={activePageIndex}
@@ -2137,100 +2015,111 @@ function Studio({
         onMove={handleMovePage}
         onDuplicate={handleDuplicatePage}
         onDelete={handleDeletePage}
-        onAddPage={() => {
-          setAddPageModalInitialTab('blank')
-          setAddPageModalOpen(true)
-        }}
+        onAddPage={() => openAddPage('blank')}
       />
-      {deckViewMode === 'single' ? (
-        <BoardCanvas
-          objects={hist.present}
-          template={template}
-          templatePrompts={templatePrompts}
-          backgroundUrl={backgroundUrl ?? undefined}
-          onBackgroundChange={handleBackgroundChange}
-          tool={tool}
-          onSelectTool={setTool}
-          color={color}
-          width={width}
-          zoom={zoom}
-          onZoomChange={setZoom}
-          onChange={onChange}
-          selectedId={selectedId}
-          onSelectId={setSelectedId}
-          className={isFullscreen ? 'flex-1 min-h-0' : undefined}
-        />
-      ) : (
-        <div className="space-y-4 max-h-[80vh] overflow-y-auto pr-1">
-          {deckPages.map((page, idx) => {
-            const isActive = idx === activePageIndex
-            return (
-              <div
-                key={page.id}
-                className={`rounded-xl border bg-white p-3 shadow-2xs transition-colors ${
-                  isActive ? 'border-[var(--emerald)] ring-2 ring-[var(--emerald-tint)]' : 'border-[var(--line)]'
-                }`}
-              >
-                <div className="mb-2 flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <span className="rounded-md bg-[var(--bg-soft)] px-2 py-0.5 text-xs font-bold text-[var(--navy)]">
-                      Page {idx + 1} of {deckPages.length}
-                    </span>
-                    <span className="text-xs font-semibold text-slate-700">{page.title || `Page ${idx + 1}`}</span>
+      <div className="relative flex-1 min-h-0 w-full overflow-hidden">
+        {deckViewMode === 'single' ? (
+          <BoardCanvas
+            objects={hist.present}
+            template={template}
+            templatePrompts={templatePrompts}
+            backgroundUrl={backgroundUrl ?? undefined}
+            onBackgroundChange={handleBackgroundChange}
+            tool={tool}
+            onSelectTool={setTool}
+            color={color}
+            width={width}
+            zoom={zoom}
+            onZoomChange={setZoom}
+            onChange={onChange}
+            selectedId={selectedId}
+            onSelectId={setSelectedId}
+            className="absolute inset-0 h-full"
+          />
+        ) : (
+          <div className="h-full space-y-4 overflow-y-auto pr-1">
+            {deckPages.map((page, idx) => {
+              const isActive = idx === activePageIndex
+              return (
+                <div
+                  key={page.id}
+                  className={`rounded-xl border bg-white p-3 shadow-2xs transition-colors ${
+                    isActive ? 'border-[var(--emerald)] ring-2 ring-[var(--emerald-tint)]' : 'border-[var(--line)]'
+                  }`}
+                >
+                  <div className="mb-2 flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <span className="rounded-md bg-[var(--bg-soft)] px-2 py-0.5 text-xs font-bold text-[var(--navy)]">
+                        Page {idx + 1} of {deckPages.length}
+                      </span>
+                      <span className="text-xs font-semibold text-slate-700">{page.title || `Page ${idx + 1}`}</span>
+                    </div>
+                    {!isActive && (
+                      <button
+                        type="button"
+                        onClick={() => handleSwitchPage(idx)}
+                        className="rounded-md border border-[var(--line)] bg-white px-2.5 py-1 text-xs font-semibold text-[var(--navy)] hover:bg-[var(--bg-soft)] shadow-2xs"
+                      >
+                        Focus / Edit Page
+                      </button>
+                    )}
                   </div>
-                  {!isActive && (
-                    <button
-                      type="button"
-                      onClick={() => handleSwitchPage(idx)}
-                      className="rounded-md border border-[var(--line)] bg-white px-2.5 py-1 text-xs font-semibold text-[var(--navy)] hover:bg-[var(--bg-soft)] shadow-2xs"
-                    >
-                      Focus / Edit Page
-                    </button>
-                  )}
-                </div>
-                {isActive ? (
-                  <BoardCanvas
-                    objects={hist.present}
-                    template={template}
-                    templatePrompts={templatePrompts}
-                    backgroundUrl={backgroundUrl ?? undefined}
-                    onBackgroundChange={handleBackgroundChange}
-                    tool={tool}
-                    onSelectTool={setTool}
-                    color={color}
-                    width={width}
-                    zoom={zoom}
-                    onZoomChange={setZoom}
-                    onChange={onChange}
-                    selectedId={selectedId}
-                    onSelectId={setSelectedId}
-                  />
-                ) : (
-                  <div
-                    role="button"
-                    tabIndex={0}
-                    onClick={() => handleSwitchPage(idx)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        handleSwitchPage(idx)
-                      }
-                    }}
-                    className="cursor-pointer aspect-video w-full rounded-lg border border-[var(--line)] bg-white overflow-hidden"
-                  >
-                    <MiniBoard
+                  {isActive ? (
+                    <BoardCanvas
+                      objects={hist.present}
                       template={template}
                       templatePrompts={templatePrompts}
-                      backgroundUrl={page.backgroundUrl ?? undefined}
-                      layers={[page.objects]}
-                      label={`${page.title || `Page ${idx + 1}`} preview`}
+                      backgroundUrl={backgroundUrl ?? undefined}
+                      onBackgroundChange={handleBackgroundChange}
+                      tool={tool}
+                      onSelectTool={setTool}
+                      color={color}
+                      width={width}
+                      zoom={zoom}
+                      onZoomChange={setZoom}
+                      onChange={onChange}
+                      selectedId={selectedId}
+                      onSelectId={setSelectedId}
                     />
-                  </div>
-                )}
-              </div>
-            )
-          })}
-        </div>
-      )}
+                  ) : (
+                    <div
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => handleSwitchPage(idx)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          handleSwitchPage(idx)
+                        }
+                      }}
+                      className="cursor-pointer aspect-video w-full rounded-lg border border-[var(--line)] bg-white overflow-hidden"
+                    >
+                      <MiniBoard
+                        template={template}
+                        templatePrompts={templatePrompts}
+                        backgroundUrl={page.backgroundUrl ?? undefined}
+                        layers={[page.objects]}
+                        label={`${page.title || `Page ${idx + 1}`} preview`}
+                      />
+                    </div>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+        )}
+        <FloatingToolDock {...mainTools} />
+        <FloatingPageNav
+          pages={deckPages}
+          activePageIndex={activePageIndex}
+          viewMode={deckViewMode}
+          filmstripOpen={filmstripOpen}
+          onViewModeChange={setDeckViewMode}
+          onPageChange={handleSwitchPage}
+          onToggleFilmstrip={() => setFilmstripOpen((open) => !open)}
+          onAddPage={() => openAddPage('blank')}
+        />
+        <FloatingZoomCapsule zoom={zoom} setZoom={setZoom} isFullscreen={isFullscreen} onToggleFullscreen={toggleFullscreen} />
+      </div>
     </div>
   )
   const tile = (s: { id: string; name: string }) => {
@@ -2277,106 +2166,92 @@ function Studio({
   }
 
   return (
-    <div className="space-y-4">
-      {/* Level 1: Top-Level Experience Tabs */}
-      <div className="border-b border-[var(--line)] pb-3">
-        <FolderTabs
-          tabs={[
-            { id: 'canvas', label: 'Live Canvas' },
-            {
-              id: 'boards',
-              label: 'Saved Boards',
-              badge: myBoards.length > 0 ? (
-                <span className="ml-1 inline-flex items-center justify-center rounded-full bg-[var(--emerald)] px-1.5 py-0.5 text-[10px] font-bold text-white">
-                  {myBoards.length}
-                </span>
-              ) : undefined,
-            },
-          ]}
-          activeTab={activeTab}
-          onChange={(t) => setActiveTab(t as 'canvas' | 'boards')}
-          accentColor="emerald"
-          size="sm"
-          ariaLabel="Whiteboard views"
-        />
-      </div>
+    <div className={cn(
+      'flex min-h-0 min-w-0 flex-col',
+      activeTab === 'canvas' && view === 'board' &&
+        'h-[max(24rem,calc(100dvh-2rem))] sm:h-[max(24rem,calc(100dvh-3rem))] lg:h-[max(24rem,calc(100dvh-4rem))]',
+      activeTab === 'canvas' && view === 'split' && 'xl:h-[max(24rem,calc(100dvh-4rem))]',
+    )}>
+      <WhiteboardTopBar
+        boardTitle={boardTitle}
+        onTitleChange={(title) => {
+          const nextTitle = title.trim() || defaultBoardTitle
+          setBoardTitle(nextTitle)
+          boardTitleRef.current = nextTitle
+          dirty.current = true
+        }}
+        onNewBoard={handleNewBoard}
+        classes={classes.length ? classes : [klass]}
+        selectedClass={klass}
+        sessions={classSessions}
+        selectedSession={session}
+        onSelectClass={(id) => onSelectClass?.(id)}
+        onSelectSession={(id) => onSelectSession?.(id)}
+        view={view}
+        onViewChange={changeTeacherView}
+        sharedUnavailable={sharedUnavailable}
+        students={klass.students}
+        meeting={meeting}
+        meetingLoading={meetingLoading}
+        meetingUnavailable={!effectiveSessionId}
+        broadcasting={broadcasting}
+        onStartMeeting={() => {
+          if (meeting?.meet_url) void handleMeetingAction('start', meeting.meet_url)
+          else openMeetingModal()
+        }}
+        onJoinMeeting={() => {
+          if (meeting?.meet_url) window.open(meeting.meet_url, '_blank', 'noopener,noreferrer')
+        }}
+        onEndMeeting={() => void handleMeetingAction('end')}
+        onOpenMeetingModal={() => openMeetingModal()}
+        onToggleBroadcast={() => {
+          const next = !broadcasting
+          setBroadcasting(next)
+          dirty.current = true
+          void putBoard('teacher', null, hist.present, template, false, next)
+        }}
+        onPushToSlates={() => setPushModalOpen(true)}
+        onSaveToSession={saveToSession}
+        saveToSessionDisabled={busy || !session}
+        classroomMode={classroomMode}
+        template={template}
+        templates={BOARD_TEMPLATES}
+        onTemplateChange={(id) => {
+          const nextTemplate = id as BoardTemplate
+          dirty.current = true
+          setTemplate(nextTemplate)
+          void putBoard('teacher', null, hist.present, nextTemplate, ready, broadcasting, templatePrompts, backgroundUrl)
+        }}
+        onCustomizePrompts={template === 'sentence_frame' ? () => setShowPromptModal(true) : undefined}
+        onThemePrompt={() => setShowThemeModal(true)}
+        onUploadBackground={() => bgFileInputRef.current?.click()}
+        onUploadPdf={() => openAddPage('upload')}
+        backgroundUrl={backgroundUrl}
+        onRemoveBackground={() => {
+          handleBackgroundChange(null)
+          void putBoard('teacher', null, hist.present, template, ready, broadcasting, templatePrompts, null)
+        }}
+        onExportPng={() => download('png')}
+        onExportJson={() => download('json')}
+        onExportNewWindow={handleOpenNewWindow}
+        saveLabel={saveLabel}
+        activeTab={activeTab}
+        onTabChange={setActiveTab}
+        boardCount={myBoards.length}
+      />
+      <input
+        ref={bgFileInputRef}
+        type="file"
+        accept="image/*"
+        className="hidden"
+        onChange={handleBackgroundUpload}
+      />
 
-      {/* Level 2: Board Title / Gallery Heading & New Board Action */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="min-w-0 flex-1">
-          {activeTab === 'boards' ? (
-            <div className="flex items-center gap-2">
-              <h1 className="text-2xl font-bold text-[var(--navy)]" data-testid="whiteboard-heading">
-                Saved Boards
-              </h1>
-              {myBoards.length > 0 && (
-                <span className="rounded-full bg-[var(--bg-soft)] px-2.5 py-0.5 text-xs font-semibold text-slate-600">
-                  {myBoards.length} {myBoards.length === 1 ? 'board' : 'boards'}
-                </span>
-              )}
-            </div>
-          ) : isTitleEditing ? (
-            <input
-              autoFocus
-              onFocus={(e) => e.target.select()}
-              className="text-2xl font-bold text-[var(--navy)] border-b-2 border-[var(--emerald)] bg-transparent outline-none w-full max-w-xl"
-              value={titleDraft}
-              onChange={(e) => setTitleDraft(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  const v = titleDraft.trim() || defaultBoardTitle
-                  setBoardTitle(v)
-                  boardTitleRef.current = v
-                  dirty.current = true
-                  setIsTitleEditing(false)
-                }
-                if (e.key === 'Escape') {
-                  setTitleDraft(boardTitle)
-                  setIsTitleEditing(false)
-                }
-              }}
-              onBlur={() => {
-                const v = titleDraft.trim() || defaultBoardTitle
-                setBoardTitle(v)
-                boardTitleRef.current = v
-                dirty.current = true
-                setIsTitleEditing(false)
-              }}
-              maxLength={120}
-              data-testid="whiteboard-heading"
-            />
-          ) : (
-            <div className="flex items-center gap-2 group">
-              <h1
-                className="text-2xl font-bold text-[var(--navy)] cursor-pointer"
-                data-testid="whiteboard-heading"
-                onClick={() => {
-                  setTitleDraft(boardTitle)
-                  setIsTitleEditing(true)
-                }}
-                title="Click to edit board title"
-              >
-                {boardTitle}
-              </h1>
-              <button
-                type="button"
-                onClick={() => {
-                  setTitleDraft(boardTitle)
-                  setIsTitleEditing(true)
-                }}
-                className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-slate-500 hover:text-[var(--navy)] hover:bg-slate-100 border border-transparent hover:border-slate-200 transition-colors"
-                aria-label="Edit board title"
-                title="Click to rename board"
-              >
-                <Pencil className="h-3.5 w-3.5" />
-                <span>Rename</span>
-              </button>
-            </div>
-          )}
-        </div>
-
-        <div className="flex items-center gap-2">
-          {activeTab === 'boards' && (
+      {/* When on the Saved Boards tab: Renders ONLY the Saved Boards gallery */}
+      {activeTab === 'boards' && (
+        <div className="space-y-4 pt-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h1 className="text-2xl font-bold text-[var(--navy)]" data-testid="whiteboard-heading">Saved Boards</h1>
             <Button
               type="button"
               variant="outline"
@@ -2387,27 +2262,6 @@ function Studio({
               <Calendar className="h-4 w-4 text-indigo-600" />
               <span>Prep for Session</span>
             </Button>
-          )}
-          <Button
-            type="button"
-            variant="default"
-            size="sm"
-            onClick={handleNewBoard}
-            className="gap-1.5 shadow-2xs font-bold"
-          >
-            <Plus className="h-4 w-4" />
-            <span>New Board</span>
-          </Button>
-        </div>
-      </div>
-
-      {/* When on the Saved Boards tab: Renders ONLY the Saved Boards gallery */}
-      {activeTab === 'boards' && (
-        <div className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-sm text-slate-500">
-              Saved whiteboards and snapshots for {klass.name}
-            </p>
           </div>
 
           {/* Segmented scope toggle: My Boards | Team Library */}
@@ -2728,426 +2582,6 @@ function Studio({
             </p>
           )}
 
-          {/* Level 3: Consolidated Drawer */}
-          <div className="relative rounded-xl border border-[var(--line)] bg-white p-2.5 pr-12 shadow-2xs space-y-2.5">
-            {/* Fixed Row 1 (Selectors) */}
-            <div className="flex flex-wrap items-center gap-2">
-              {/* 1. View ▾ Dropdown */}
-              <div className="relative" ref={viewDropdownRef}>
-                <button
-                  type="button"
-                  onClick={() => setViewDropdownOpen((prev) => !prev)}
-                  aria-expanded={viewDropdownOpen}
-                  aria-haspopup="listbox"
-                  className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[var(--line)] bg-white px-3 text-xs font-semibold text-[var(--navy)] hover:bg-[var(--bg-soft)] transition-colors shadow-2xs"
-                  title="Switch classroom view"
-                >
-                  <CurrentTabIcon className={`h-3.5 w-3.5 ${currentTab.iconColor ?? ''}`} />
-                  <span>{currentTab.label}</span>
-                  <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
-                </button>
-
-                {viewDropdownOpen && (
-                  <div
-                    role="tablist"
-                    aria-label="Classroom mode"
-                    className="absolute left-0 top-full mt-1.5 z-50 min-w-[240px] rounded-xl border border-[var(--line)] bg-white p-1 shadow-lg space-y-0.5"
-                  >
-                    {classroomTabs.map((t) => {
-                      const active = t.id === 'shared' ? view === 'shared' : view === t.id
-                      const Icon = t.icon
-                      return (
-                        <button
-                          key={t.id}
-                          type="button"
-                          role="tab"
-                          aria-selected={active}
-                          disabled={t.disabled}
-                          title={t.title}
-                          onClick={() => {
-                            if (t.id === 'shared') {
-                              if (view !== 'shared') setView('shared')
-                            } else {
-                              setView(t.id)
-                              setLastIndividualView(t.id)
-                            }
-                            setViewDropdownOpen(false)
-                          }}
-                          className={`w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-semibold transition-colors text-left disabled:cursor-not-allowed disabled:opacity-50 ${
-                            active
-                              ? 'bg-[var(--bg-soft)] text-[var(--navy)] font-bold'
-                              : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
-                          }`}
-                        >
-                          <Icon className={`h-4 w-4 shrink-0 ${t.iconColor ?? ''}`} />
-                          <div className="flex-1 min-w-0">
-                            <div>{t.label}</div>
-                            <div className="text-[10px] font-normal text-slate-400 truncate">{t.title}</div>
-                          </div>
-                          {active && <span className="h-1.5 w-1.5 rounded-full bg-[var(--emerald)] shrink-0" />}
-                        </button>
-                      )
-                    })}
-                  </div>
-                )}
-              </div>
-
-              {/* 2. Class Dropdown - MUST ALWAYS RENDER in position 2 across ALL schools */}
-              <label className="text-xs font-semibold text-slate-600">
-                <span className="sr-only">Class</span>
-                <select
-                  className={field}
-                  value={klass.id}
-                  onChange={(e) => onSelectClass?.(e.target.value)}
-                  disabled={classes.length <= 1}
-                  title={classes.length <= 1 ? `Class: ${klass.name || 'Default'}` : 'Select Class'}
-                >
-                  {classes.length > 0 ? (
-                    classes.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        Class: {c.name}
-                      </option>
-                    ))
-                  ) : (
-                    <option value={klass.id}>
-                      Class: {klass.name || 'Default'}
-                    </option>
-                  )}
-                </select>
-              </label>
-
-              {/* 3. Session Dropdown */}
-              <label className="text-xs font-semibold text-slate-600">
-                <span className="sr-only">Session</span>
-                <select
-                  className={field}
-                  value={session?.id ?? ''}
-                  onChange={(e) => onSelectSession?.(e.target.value)}
-                  title="Select Session"
-                >
-                  <option value="">Session: No session (class board)</option>
-                  {classSessions.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      Session: {dateLabel(s.starts_at)} - {s.title}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
-
-            {/* Fixed Row 2 (Actions) */}
-            {settingsOpen && (
-              <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                {/* 1. Online session controls */}
-                {isTeacher && (
-                  !meeting?.active ? (
-                    <div className="inline-flex items-center rounded-lg border border-[var(--line)] bg-white shadow-2xs overflow-hidden">
-                      <button
-                        type="button"
-                        disabled={meetingLoading || (!session && !targetSession)}
-                        onClick={() => {
-                          if (meeting?.meet_url) {
-                            void handleMeetingAction('start', meeting.meet_url)
-                          } else {
-                            openMeetingModal()
-                          }
-                        }}
-                        title={
-                          meeting?.meet_url
-                            ? `Start Online Session (${meeting.meet_url})`
-                            : !session && targetSession
-                            ? `Start online session for ${targetSession.title}`
-                            : !session
-                            ? 'No sessions scheduled for this class'
-                            : 'Start Online Session'
-                        }
-                        className="inline-flex h-9 items-center gap-1.5 px-3 text-xs font-semibold text-slate-700 hover:bg-[var(--bg-soft)] transition-colors disabled:opacity-50"
-                      >
-                        <Video className="h-3.5 w-3.5" />
-                        Start Online Session
-                        {meeting?.meet_url && (
-                          <span className="inline-flex items-center gap-1 rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700 border border-emerald-200 ml-0.5">
-                            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                            Linked
-                          </span>
-                        )}
-                      </button>
-                      <button
-                        type="button"
-                        disabled={meetingLoading || (!session && !targetSession)}
-                        onClick={() => openMeetingModal()}
-                        title={meeting?.meet_url ? `Session meeting URL: ${meeting.meet_url} (click to view/edit)` : 'Set custom meeting URL'}
-                        aria-label={meeting?.meet_url ? `Session meeting URL: ${meeting.meet_url}` : 'Set custom meeting URL'}
-                        className={`inline-flex h-9 w-8 items-center justify-center border-l border-[var(--line)] transition-colors disabled:opacity-50 ${meeting?.meet_url ? 'text-emerald-600 bg-emerald-50/40 hover:bg-emerald-100' : 'text-slate-500 hover:text-slate-800 hover:bg-[var(--bg-soft)]'}`}
-                      >
-                        <Link2 className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  ) : (
-                    <div className="inline-flex items-center rounded-lg border border-emerald-200 bg-emerald-50 shadow-2xs overflow-hidden">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (meeting.meet_url) {
-                            window.open(meeting.meet_url, '_blank', 'noopener,noreferrer')
-                          }
-                        }}
-                        title="Join Online Session (opens in new window)"
-                        className="inline-flex h-9 items-center gap-1.5 px-3 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 transition-colors"
-                      >
-                        <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" />
-                        <Video className="h-3.5 w-3.5" />
-                        Live: Join
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => openMeetingModal()}
-                        title="Update meeting URL"
-                        aria-label="Update meeting URL"
-                        className="inline-flex h-9 w-8 items-center justify-center border-l border-emerald-200 text-emerald-600 hover:bg-emerald-100 transition-colors"
-                      >
-                        <Link2 className="h-3.5 w-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        disabled={meetingLoading}
-                        onClick={() => void handleMeetingAction('end')}
-                        title="End Online Session"
-                        aria-label="End Online Session"
-                        className="inline-flex h-9 items-center gap-1 border-l border-emerald-200 px-2.5 text-xs font-medium text-emerald-700 hover:bg-red-50 hover:text-red-700 transition-colors disabled:opacity-50"
-                      >
-                        <X className="h-3.5 w-3.5" />
-                        <span className="hidden sm:inline">End</span>
-                      </button>
-                    </div>
-                  )
-                )}
-
-                {/* 2. Broadcast Board */}
-                {classroomMode === 'slates' && (
-                  <button
-                    type="button"
-                    aria-pressed={broadcasting}
-                    onClick={() => {
-                      const next = !broadcasting
-                      setBroadcasting(next)
-                      dirty.current = true
-                      void putBoard('teacher', null, hist.present, template, false, next)
-                    }}
-                    className={`inline-flex h-9 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold ${
-                      broadcasting
-                        ? 'border-[var(--emerald)] bg-[var(--emerald-tint)] text-[var(--emerald-dark)]'
-                        : 'border-[var(--line)] bg-white text-slate-600 hover:bg-[var(--bg-soft)]'
-                    }`}
-                  >
-                    <Presentation className="h-3.5 w-3.5" />
-                    {broadcasting ? 'Broadcasting' : 'Broadcast Board'}
-                  </button>
-                )}
-
-                {classroomMode === 'slates' && (
-                  <button
-                    type="button"
-                    onClick={() => setPushModalOpen(true)}
-                    title="Push this template, background, and drawing to all student slates"
-                    className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[var(--line)] bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-[var(--bg-soft)] transition-colors shadow-2xs"
-                  >
-                    <Send className="h-3.5 w-3.5 text-indigo-600" />
-                    <span>Push to Slates</span>
-                  </button>
-                )}
-
-                {/* 3. Save to Session */}
-                {classroomMode === 'slates' && (
-                  <button
-                    type="button"
-                    className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--line)] bg-white text-slate-600 hover:text-slate-900 hover:bg-[var(--bg-soft)] transition-colors shadow-2xs shrink-0 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white disabled:hover:text-slate-600"
-                    onClick={saveToSession}
-                    disabled={busy || !session}
-                    title={!session ? 'Select a session in the dropdown above to save' : 'Save to Session'}
-                    aria-label="Save to Session"
-                  >
-                    <Save className="h-4 w-4 text-slate-700" />
-                    <span className="sr-only">Save to Session</span>
-                  </button>
-                )}
-              </div>
-            )}
-
-            {/* Collapsible Icon: Pinned to bottom-right corner of Level 3 */}
-            <button
-              type="button"
-              onClick={() => setSettingsOpen((open) => !open)}
-              className="absolute bottom-2.5 right-2.5 inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--line)] bg-white text-slate-500 hover:bg-[var(--bg-soft)] hover:text-slate-800 transition-colors shadow-2xs"
-              aria-expanded={settingsOpen}
-              title={settingsOpen ? 'Hide Settings' : 'Show Settings'}
-            >
-              {settingsOpen ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
-              <span className="sr-only">{settingsOpen ? 'Hide Settings' : 'Show Settings'}</span>
-            </button>
-          </div>
-
-          {/* Tier 2: Activity + utilities (individual slates only) */}
-          {settingsOpen && classroomMode === 'slates' && (
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-                <label className="flex items-center gap-2 text-xs font-semibold text-slate-600">
-                  Template:
-                  <select
-                    className={`${field} cursor-pointer`}
-                    value={template}
-                    onChange={(e) => {
-                      const nextTpl = e.target.value as BoardTemplate
-                      dirty.current = true
-                      setTemplate(nextTpl)
-                      void putBoard(isTeacher ? 'teacher' : 'student', isTeacher ? null : (self?.id ?? null), hist.present, nextTpl, ready, isTeacher ? broadcasting : undefined, templatePrompts, backgroundUrl)
-                    }}
-                  >
-                    {BOARD_TEMPLATES.map((t) => (
-                      <option key={t.id} value={t.id}>{t.label}</option>
-                    ))}
-                  </select>
-                </label>
-                {template === 'sentence_frame' && isTeacher && (
-                  <button
-                    type="button"
-                    className={secondary}
-                    onClick={() => setShowPromptModal(true)}
-                    title="Customize sentence starters / prompts"
-                  >
-                    Set prompts
-                  </button>
-                )}
-                <button
-                  type="button"
-                  className={secondary}
-                  onClick={() => setShowThemeModal(true)}
-                >
-                  <PenTool className="h-3.5 w-3.5" /> <span>Theme Prompt</span>
-                </button>
-
-                {/* Level 4: Background Image Upload / Remove */}
-                <input
-                  ref={bgFileInputRef}
-                  type="file"
-                  accept="image/*"
-                  className="hidden"
-                  onChange={handleBackgroundUpload}
-                />
-                <div ref={uploadDropdownRef} className="relative z-30">
-                  <button
-                    type="button"
-                    className={secondary}
-                    onClick={() => setUploadDropdownOpen((o) => !o)}
-                    title="Upload background image or document"
-                    aria-expanded={uploadDropdownOpen}
-                    aria-haspopup="menu"
-                  >
-                    <Upload className="h-3.5 w-3.5" />
-                    <span>Upload</span>
-                    <ChevronDown className="h-3 w-3 opacity-60" />
-                  </button>
-                  {uploadDropdownOpen && (
-                    <div
-                      className="absolute left-0 top-full mt-1.5 w-64 rounded-xl border border-[var(--line)] bg-white p-1.5 shadow-xl"
-                      role="menu"
-                    >
-                      <button
-                        type="button"
-                        className="flex w-full flex-col rounded-lg px-3 py-2 text-left transition hover:bg-[var(--bg-soft)]"
-                        onClick={() => {
-                          setUploadDropdownOpen(false)
-                          bgFileInputRef.current?.click()
-                        }}
-                        role="menuitem"
-                      >
-                        <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--navy)]"><ImageIcon className="h-4 w-4 text-slate-500" /> Upload Background Image</span>
-                        <span className="text-[11px] text-slate-500">Apply image to active canvas</span>
-                      </button>
-                      <button
-                        type="button"
-                        className="flex w-full flex-col rounded-lg px-3 py-2 text-left transition hover:bg-[var(--bg-soft)]"
-                        onClick={() => {
-                          setUploadDropdownOpen(false)
-                          setAddPageModalInitialTab('upload')
-                          setAddPageModalOpen(true)
-                        }}
-                        role="menuitem"
-                      >
-                        <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--navy)]"><FileText className="h-4 w-4 text-slate-500" /> Upload Worksheet PDF</span>
-                        <span className="text-[11px] text-slate-500">Import multi-page PDF or slides</span>
-                      </button>
-                    </div>
-                  )}
-                </div>
-                {backgroundUrl && (
-                  <button
-                    type="button"
-                    className={`${secondary} text-red-600 hover:border-red-300`}
-                    onClick={() => {
-                      setBackgroundUrl(null)
-                      backgroundUrlRef.current = null
-                      setDeckPages((prev) =>
-                        prev.map((p, idx) =>
-                          idx === activePageIndexRef.current ? { ...p, backgroundUrl: null } : p
-                        )
-                      )
-                      dirty.current = true
-                      void putBoard(isTeacher ? 'teacher' : 'student', isTeacher ? null : (self?.id ?? null), hist.present, template, ready, isTeacher ? broadcasting : undefined, templatePrompts, null)
-                    }}
-                    title="Remove background image"
-                  >
-                    <X className="h-3.5 w-3.5" />
-                    <span>Remove Background</span>
-                  </button>
-                )}
-              </div>
-
-              <div className="flex items-center gap-3">
-                <span className="text-xs text-slate-500">{saveLabel}</span>
-                <div ref={exportDropdownRef} className="relative z-30">
-                  <button
-                    type="button"
-                    className={secondary}
-                    onClick={() => setExportOpen((o) => !o)}
-                    aria-expanded={exportOpen}
-                  >
-                    <Download className="h-3.5 w-3.5" />
-                    Export <ChevronDown className="h-3.5 w-3.5" />
-                  </button>
-                  {exportOpen && (
-                    <div className="absolute right-0 top-full z-50 mt-1 w-36 rounded-lg border border-[var(--line)] bg-white py-1 shadow-xl">
-                      <button
-                        type="button"
-                        className="flex w-full items-center gap-2 px-3 py-2 text-xs font-medium text-[var(--navy)] hover:bg-[var(--bg-soft)]"
-                        onClick={() => { handleOpenNewWindow(); setExportOpen(false) }}
-                      >
-                        <ExternalLink className="h-3.5 w-3.5" />
-                        New window
-                      </button>
-                      <button
-                        type="button"
-                        className="flex w-full items-center gap-2 px-3 py-2 text-xs font-medium text-[var(--navy)] hover:bg-[var(--bg-soft)]"
-                        onClick={() => { download('png'); setExportOpen(false) }}
-                      >
-                        <Download className="h-3.5 w-3.5" />
-                        PNG
-                      </button>
-                      <button
-                        type="button"
-                        className="flex w-full items-center gap-2 px-3 py-2 text-xs font-medium text-[var(--navy)] hover:bg-[var(--bg-soft)]"
-                        onClick={() => { download('json'); setExportOpen(false) }}
-                      >
-                        <Download className="h-3.5 w-3.5" />
-                        JSON
-                      </button>
-                    </div>
-                  )}
-                </div>
-              </div>
-            </div>
-          )}
-
           {sharedUnavailable && <p role="status" className="text-xs text-slate-500">{SHARED_UNAVAILABLE_MESSAGE}</p>}
       {message && (
         <div className="flex flex-wrap items-center gap-3">
@@ -3225,50 +2659,6 @@ function Studio({
         </div>
       )}
 
-      {settingsOpen && classroomMode === 'slates' && view === 'board' && klass.students.length > 0 && (
-        <div className="flex items-center gap-3" aria-label="Participants">
-          <div className="flex -space-x-1.5">
-            {klass.students.slice(0, 5).map((s, i) => {
-              const avatarColor = PARTICIPANT_COLORS[i % PARTICIPANT_COLORS.length]
-              return (
-                <span
-                  key={s.id}
-                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 border-white text-[9px] font-bold text-white"
-                  style={{ background: avatarColor }}
-                  title={s.name}
-                >
-                  {studentInitials(s.name)}
-                </span>
-              )
-            })}
-            {klass.students.length > 5 && (
-              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 border-white bg-slate-200 text-[9px] font-bold text-slate-600">
-                +{klass.students.length - 5}
-              </span>
-            )}
-          </div>
-          <span className="text-xs font-medium text-[var(--navy)]">
-            👥 {klass.students.length} student{klass.students.length !== 1 ? 's' : ''}
-          </span>
-          {klass.students.filter((s) => studentBoards[s.id]?.status === 'drawing').length > 0 && (
-            <span className="flex items-center gap-1 text-xs text-[var(--emerald-dark)]">
-              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[var(--emerald)]" />
-              {klass.students.filter((s) => studentBoards[s.id]?.status === 'drawing').length} drawing
-            </span>
-          )}
-          <button
-            type="button"
-            className="text-xs font-medium text-[var(--navy)] underline-offset-2 hover:underline"
-            onClick={() => {
-              setView('grid')
-              setLastIndividualView('grid')
-            }}
-          >
-            View grid →
-          </button>
-        </div>
-      )}
-
       {classroomMode === 'slates' && view === 'board' && teacherCanvas}
 
       {classroomMode === 'collaborative' && (
@@ -3304,9 +2694,9 @@ function Studio({
       )}
 
       {classroomMode === 'slates' && view === 'split' && (
-        <div className="grid gap-3 xl:grid-cols-2">
+        <div className="grid min-h-0 flex-1 grid-rows-[minmax(22rem,50dvh)_auto] gap-3 xl:grid-cols-2 xl:grid-rows-[minmax(0,1fr)]">
           {teacherCanvas}
-          <div className="space-y-2">
+          <div className="space-y-2 xl:overflow-y-auto">
             <label className="flex items-center gap-2 text-xs font-semibold text-slate-600">
               Student
               <select className={field} value={splitStudentId} onChange={(e) => setSplitStudentId(e.target.value)}>
