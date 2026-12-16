@@ -349,13 +349,27 @@ function Studio({
   const handleBackgroundUpload = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
     if (!file) return
-    const reader = new FileReader()
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        handleBackgroundChange(reader.result)
+    const img = new Image()
+    img.onload = () => {
+      const MAX_W = 1600
+      const MAX_H = 900
+      let w = img.naturalWidth
+      let h = img.naturalHeight
+      if (w > MAX_W || h > MAX_H) {
+        const scale = Math.min(MAX_W / w, MAX_H / h)
+        w = Math.round(w * scale)
+        h = Math.round(h * scale)
       }
+      const canvas = document.createElement('canvas')
+      canvas.width = w
+      canvas.height = h
+      const ctx = canvas.getContext('2d')
+      if (!ctx) return
+      ctx.drawImage(img, 0, 0, w, h)
+      handleBackgroundChange(canvas.toDataURL('image/jpeg', 0.85))
+      URL.revokeObjectURL(img.src)
     }
-    reader.readAsDataURL(file)
+    img.src = URL.createObjectURL(file)
     e.target.value = ''
   }, [handleBackgroundChange])
   const [studentControlsOpen, setStudentControlsOpen] = useState(true)
@@ -862,11 +876,19 @@ function Studio({
             }
             setPushedNotification('Teacher pushed updated activity material to your slate.')
           } else {
+            if (autosaveTimer.current) {
+              clearTimeout(autosaveTimer.current)
+              autosaveTimer.current = undefined
+            }
+            dirty.current = false
             if (mine.template) setTemplate(mine.template)
             if (mine.templatePrompts && mine.templatePrompts.length > 0) setTemplatePrompts(mine.templatePrompts)
             if (mine.backgroundUrl) {
               setBackgroundUrl(mine.backgroundUrl)
               backgroundUrlRef.current = mine.backgroundUrl
+            } else {
+              setBackgroundUrl(null)
+              backgroundUrlRef.current = null
             }
             const pushed = mine.objects || []
             if (pushed.length > 0) {
@@ -1237,6 +1259,30 @@ function Studio({
               ready: false,
               updatedAt: nowStr,
               status: deriveStudentStatus({ updatedAt: nowStr, ready: false }),
+            }
+          }
+          return next
+        })
+      } else {
+        setStudentBoards((prev) => {
+          const next = { ...prev }
+          const nowStr = new Date().toISOString()
+          for (const sId of selectedPushStudentIds) {
+            const existing = next[sId]
+            const existingObjects = existing?.doc?.objects ?? []
+            const existingIds = new Set(existingObjects.map((o: { id: string }) => o.id))
+            const newObjects = hist.present.filter((o: { id: string }) => !existingIds.has(o.id))
+            next[sId] = {
+              doc: {
+                ...(existing?.doc ?? createEmptyBoard(template, templatePrompts, undefined, backgroundUrl ?? undefined)),
+                backgroundUrl: backgroundUrl ?? undefined,
+                objects: [...existingObjects, ...newObjects],
+                pushed_at: nowStr,
+                push_mode: 'merge',
+              },
+              ready: existing?.ready ?? false,
+              updatedAt: nowStr,
+              status: deriveStudentStatus({ updatedAt: nowStr, ready: existing?.ready ?? false }),
             }
           }
           return next
@@ -1737,7 +1783,7 @@ function Studio({
           <span className="min-w-0 flex-1 truncate text-sm font-semibold text-[var(--navy)]">{s.name}</span>
           <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${statusTone[status]}`}>{STATUS_LABEL[status]}</span>
         </div>
-        <MiniBoard template={sb?.doc.template ?? 'blank'} templatePrompts={sb?.doc.templatePrompts} layers={layersFor(s.id)} label={`${s.name}'s board`} />
+        <MiniBoard template={sb?.doc.template ?? 'blank'} templatePrompts={sb?.doc.templatePrompts} backgroundUrl={sb?.doc.backgroundUrl ?? undefined} layers={layersFor(s.id)} label={`${s.name}'s board`} />
         <div className="flex flex-wrap gap-2">
           <button type="button" className={secondary} onClick={() => openFocus(s.id)}>
             <Focus className="h-3.5 w-3.5" />
@@ -2794,6 +2840,7 @@ function Studio({
             objects={fbHist.present}
             underlay={[studentBoards[focusStudent.id]?.doc.objects ?? []]}
             template={studentBoards[focusStudent.id]?.doc.template ?? 'blank'}
+            backgroundUrl={studentBoards[focusStudent.id]?.doc.backgroundUrl ?? undefined}
             tool={tool}
             onSelectTool={setTool}
             color={color}
