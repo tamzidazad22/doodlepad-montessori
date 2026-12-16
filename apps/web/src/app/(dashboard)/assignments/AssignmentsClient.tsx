@@ -2319,12 +2319,6 @@ export default function AssignmentsClient({
                 <h2 className="text-base font-bold text-slate-900">
                   {editingAssignment ? 'Edit Assignment' : 'New Assignment'}
                 </h2>
-                {builderAssignmentType === 'real_time_collab' && (
-                  <span className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-900">
-                    <Zap className="h-3 w-3 fill-amber-500 text-amber-600" />
-                    Real-Time Collab
-                  </span>
-                )}
               </div>
               <button
                 type="button"
