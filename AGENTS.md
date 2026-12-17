@@ -89,3 +89,20 @@ Before committing, bump the version consistently across all three locations:
 3. `apps/web/src/lib/version.ts` → `export const APP_VERSION = "<new>"` (displayed in UI)
 
 Use patch for bug fixes, minor for new features, major for breaking changes. The `apps/web/tests/version.test.mjs` test will fail CI if any of the three are out of sync.
+
+## Platform Environment & School Provisioning Rules
+
+1. **Production Domain & URLs**:
+   - The official production domain is strictly `school.doodlepad.ai`.
+   - Never reference raw Vercel preview URLs (e.g. `*.vercel.app`) or raw deployment hashes in user communications, testing guides, or documentation.
+
+2. **School Provisioning (No Public Self-Serve Signups)**:
+   - Self-serve school registration (`/signup`) is deprecated and removed.
+   - All schools and organizations are created, provisioned, and configured exclusively by platform administrators through the Platform Admin panel (`school.doodlepad.ai/admin/schools`).
+
+3. **Active Client Record (Giving Gardens of Indiana)**:
+   - School ID: `d8457f50-a9c3-5e6c-ac1d-dbb0ae68b838`
+   - Operator Account: `admin@givinggardens.demo`
+   - Demo Teachers: `teacher1@givinggardens.demo`, `teacher2@givinggardens.demo`, `teacher3@givinggardens.demo`
+   - Direct Admin Link: `https://school.doodlepad.ai/admin/schools/d8457f50-a9c3-5e6c-ac1d-dbb0ae68b838`
+
