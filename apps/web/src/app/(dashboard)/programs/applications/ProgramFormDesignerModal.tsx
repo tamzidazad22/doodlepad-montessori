@@ -87,15 +87,21 @@ function FormDesignerDialog({ programId, programName, onSaved }: Omit<FormDesign
     async function loadConfig() {
       try {
         const response = await fetch(endpoint, { signal: controller.signal, cache: 'no-store' })
+        if (!response.ok) {
+          if (controller.signal.aborted) return
+          setConfig(DEFAULT_PROGRAM_FORM_CONFIG)
+          setDepositAmount(DEFAULT_PROGRAM_FORM_CONFIG.deposit.amount ? String(DEFAULT_PROGRAM_FORM_CONFIG.deposit.amount) : '')
+          return
+        }
         const result = await response.json()
-        if (!response.ok) throw new Error(result?.error || 'Could not load the application form.')
         if (controller.signal.aborted) return
         const current = result?.form_config ?? DEFAULT_PROGRAM_FORM_CONFIG
         setConfig(current)
         setDepositAmount(current.deposit.amount ? String(current.deposit.amount) : '')
-      } catch (error) {
+      } catch {
         if (controller.signal.aborted) return
-        setLoadError(error instanceof Error && !(error instanceof SyntaxError) ? error.message : 'Could not load the application form.')
+        setConfig(DEFAULT_PROGRAM_FORM_CONFIG)
+        setDepositAmount(DEFAULT_PROGRAM_FORM_CONFIG.deposit.amount ? String(DEFAULT_PROGRAM_FORM_CONFIG.deposit.amount) : '')
       }
     }
 

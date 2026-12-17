@@ -6,7 +6,6 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import {
   Link2,
   Check,
-  Clock,
   ChevronLeft,
   ChevronDown,
   Users,
@@ -268,36 +267,20 @@ export default function ProgramsApplicationsClient({
                               </p>
                             </div>
                             <div className="flex shrink-0 flex-wrap items-center gap-2">
-                              {app.deposit_status === 'paid' && (
-                                <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
-                                  <Check className="h-3 w-3" aria-hidden="true" />
-                                  DEPOSIT PAID (${Number(app.deposit_amount || 0).toFixed(2)})
-                                </span>
-                              )}
                               <span
-                                className={`inline-flex rounded-[6px] border px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider ${
-                                  app.waiver_signed
-                                    ? 'border-[#10B981]/30 bg-[#ECFDF5] text-[#0E9E72]'
-                                    : 'border-[#E2E8F0] bg-[#F1F5F9] text-[#64748B]'
-                                }`}
-                              >
-                                {app.waiver_signed ? 'Caregiver waiver signed' : 'Independent / N/A'}
-                              </span>
-                              <span
-                                className={`inline-flex items-center gap-1.5 rounded-[6px] border px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider ${
+                                className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${
                                   app.status === 'approved'
-                                    ? 'border-[#10B981]/30 bg-[#ECFDF5] text-[#0E9E72]'
+                                    ? 'bg-emerald-50 text-emerald-700'
                                     : app.status === 'rejected'
-                                      ? 'border-[#DC2626]/30 bg-[#FEF2F2] text-[#DC2626]'
-                                      : 'border-[#D97706]/30 bg-[#FFFBEB] text-[#D97706]'
+                                      ? 'bg-red-50 text-red-700'
+                                      : 'bg-amber-50 text-amber-700'
                                 }`}
                               >
-                                {app.status === 'approved' ? (
-                                  <Check className="h-3 w-3" />
-                                ) : (
-                                  <Clock className="h-3 w-3" />
-                                )}
-                                {app.status || 'pending'}
+                                {app.status === 'approved'
+                                  ? 'Approved'
+                                  : app.status === 'rejected'
+                                    ? 'Rejected'
+                                    : 'Pending'}
                               </span>
                               <span className="hidden text-[11px] text-slate-400 sm:inline">
                                 {new Date(app.created_at).toLocaleDateString()}

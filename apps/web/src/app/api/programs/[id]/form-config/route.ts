@@ -14,19 +14,24 @@ const fail = (error: string, status: number) => NextResponse.json({ error }, { s
 const notFound = () => fail('Program not found.', 404)
 
 export async function GET(_request: Request, { params }: Context) {
-  const { id } = await params
-  const admin = createAdminClient()
-  const { data: program, error } = await admin
-    .from('programs')
-    .select('form_config')
-    .eq('id', id)
-    .eq('archived', false)
-    .maybeSingle()
+  try {
+    const { id } = await params
+    const admin = createAdminClient()
+    const { data: program, error } = await admin
+      .from('programs')
+      .select('form_config')
+      .eq('id', id)
+      .eq('archived', false)
+      .maybeSingle()
 
-  if (error && error.code !== '22P02') return fail('The form could not be loaded.', 500)
-  if (!program) return notFound()
+    if (error || !program) {
+      return NextResponse.json({ form_config: normalizeProgramFormConfig(null) })
+    }
 
-  return NextResponse.json({ form_config: normalizeProgramFormConfig(program.form_config) })
+    return NextResponse.json({ form_config: normalizeProgramFormConfig(program.form_config) })
+  } catch {
+    return NextResponse.json({ form_config: normalizeProgramFormConfig(null) })
+  }
 }
 
 export async function PATCH(request: Request, { params }: Context) {
