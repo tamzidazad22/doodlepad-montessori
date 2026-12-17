@@ -1,5 +1,5 @@
 import { redirect } from 'next/navigation'
-import { getClassesContext } from '@/lib/classes-server'
+import { getClassesContext, isMultiProgramEnabled } from '@/lib/classes-server'
 import type { SchoolClass, Program } from '@/lib/classes'
 import type { CurriculumPlan, Subject } from '@/lib/curriculum'
 import ClassesClient from './ClassesClient'
@@ -126,7 +126,7 @@ export async function ClassesContent({ compact = false }: { compact?: boolean })
   }
   const schoolGrades = ('grades' in gradesRes ? gradesRes.grades : []).map((g) => g.name)
   const visibility = normalizeModuleVisibility(school.data?.module_visibility)
-  const multiProgramEnabled = Boolean(school.data?.multi_program)
+  const multiProgramEnabled = isMultiProgramEnabled(school.data)
 
   let programs: Program[] = []
   if (multiProgramEnabled) {

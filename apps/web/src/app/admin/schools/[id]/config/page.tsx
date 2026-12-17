@@ -2,7 +2,9 @@ import { Suspense } from 'react'
 import { notFound, redirect } from 'next/navigation'
 import { requirePlatformAdmin } from '@/lib/admin-access'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { detectArchetype, normalizeModuleVisibility } from '@/lib/modules'
+import { detectArchetype } from '@/lib/modules'
+import { schoolConfigVisibility } from '@/lib/module-config'
+import { isMissingColumn } from '@/lib/admission-access'
 import { BrandLoader } from '@/components/brand/BrandLoader'
 import SchoolConfigClient from './SchoolConfigClient'
 
@@ -16,17 +18,21 @@ export default async function SchoolConfigPage({ params }: { params: Promise<{ i
   }
 
   const { id } = await params
-  const { data: school } = await createAdminClient()
+  const admin = createAdminClient()
+  const schoolResult = await admin
     .from('schools')
-    .select('id, name, philosophy, module_visibility, time_zone')
+    .select('id, name, philosophy, module_visibility, time_zone, multi_program')
     .eq('id', id)
     .maybeSingle()
+  const school = isMissingColumn(schoolResult.error)
+    ? (await admin.from('schools').select('id, name, philosophy, module_visibility, time_zone').eq('id', id).maybeSingle()).data
+    : schoolResult.data
   if (!school) notFound()
 
   const actorEmail = access.user.email ?? null
   const actorRole = access.role
 
-  const visibility = normalizeModuleVisibility(school.module_visibility)
+  const visibility = schoolConfigVisibility(school)
   return (
     <Suspense
       fallback={

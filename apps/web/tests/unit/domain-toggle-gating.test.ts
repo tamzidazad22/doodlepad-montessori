@@ -38,7 +38,8 @@ test('Enable All on a domain turns everything on again', () => {
 test('save payload has schoolId, trimmed name, philosophy and module_visibility', () => {
   const vis = m.ARCHETYPE_PRESETS.microschool
   const payload = c.buildSchoolConfigPayload({ schoolId: 's1', name: '  Oak  ', philosophy: ' Classical ', visibility: vis })
-  assert.deepEqual(Object.keys(payload).sort(), ['module_visibility', 'name', 'philosophy', 'schoolId'])
+  assert.deepEqual(Object.keys(payload).sort(), ['module_visibility', 'multi_program', 'name', 'philosophy', 'schoolId'])
+  assert.equal(payload.multi_program, false)
   assert.equal(payload.schoolId, 's1')
   assert.equal(payload.name, 'Oak')
   assert.equal(payload.philosophy, 'Classical')

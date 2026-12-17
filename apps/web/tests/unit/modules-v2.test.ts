@@ -20,9 +20,9 @@ const subKeys: string[] = SUBMODULE_DEFINITIONS.map((s: { key: string }) => s.ke
 const sub = (key: string) => SUBMODULE_DEFINITIONS.find((s: { key: string }) => s.key === key)
 
 test('taxonomy counts and unique keys', () => {
-  assert.equal(DOMAINS.length, 6)
-  assert.equal(MODULE_DEFINITIONS.length, 22)
-  assert.equal(SUBMODULE_DEFINITIONS.length, 46)
+  assert.equal(DOMAINS.length, 7)
+  assert.equal(MODULE_DEFINITIONS.length, 25)
+  assert.equal(SUBMODULE_DEFINITIONS.length, 53)
   for (const list of [DOMAINS, MODULE_DEFINITIONS, SUBMODULE_DEFINITIONS]) {
     const keys = list.map((x: { key: string }) => x.key)
     assert.equal(new Set(keys).size, keys.length)
@@ -66,6 +66,8 @@ test('documented dependency chains', () => {
     'payroll.wages_compensation': ['staff.timeclock_timesheets'],
     'payroll.external_export': ['payroll.wages_compensation'],
     'copilot.automated_actions': ['copilot.assistant'],
+    'multi_program.cohort_scoping': ['multi_program.programs_catalog'],
+    'multi_program.program_applications': ['multi_program.programs_catalog'],
   }
   for (const s of SUBMODULE_DEFINITIONS) assert.deepEqual(s.dependencies, expected[s.key] ?? [], s.key)
 })
@@ -104,7 +106,23 @@ test('legacy DB record keeps legacy booleans and expands submodules', () => {
   // core submodules default on
   for (const k of ['students.directory', 'safety.evacuation_manifest', 'staff.directory_roles', 'payroll.external_export', 'newsletters.distribution', 'settings.branding_terminology', 'roles.access_control'])
     assert.equal(out[k], true, k)
-  assert.equal(subKeys.filter((k) => typeof out[k] === 'boolean').length, 46)
+  assert.equal(subKeys.filter((k) => typeof out[k] === 'boolean').length, subKeys.length)
+})
+
+test('multi-program capabilities are opt-in for legacy schools and every preset', () => {
+  const programKeys = subKeys.filter((key) => key.startsWith('multi_program.'))
+  assert.equal(programKeys.length, 7)
+  const legacy = normalizeModuleVisibility(LEGACY_DB)
+  for (const key of programKeys) {
+    assert.equal(legacy[key], false, key)
+    for (const preset of Object.values(ARCHETYPE_PRESETS) as Array<Record<string, unknown>>) {
+      assert.equal(preset[key], false, key)
+    }
+    assert.equal(normalizeModuleVisibility({ ...LEGACY_DB, [key]: true })[key], true, key)
+    assert.equal(normalizeModuleVisibility({ ...LEGACY_DB, [key]: false })[key], false, key)
+  }
+  const scoped = normalizeModuleVisibility({ ...LEGACY_DB, 'multi_program.cohort_scoping': true })
+  assert.equal(scoped['multi_program.programs_catalog'], true)
 })
 
 test('every legacy boolean combination round-trips (when consistent)', () => {
@@ -186,7 +204,7 @@ test('normalization is idempotent', () => {
   }
 })
 
-test('presets: all 46 keys, legacy booleans unchanged, consistent with defaultPresets', () => {
+test('presets include all submodule keys and keep legacy booleans unchanged', () => {
   const expectedLegacy: Record<string, Record<string, boolean>> = {
     microschool: {
       portfolios: true, curriculum: true, gradebook: false, daily_care: false, health_safety: true, attendance: true,

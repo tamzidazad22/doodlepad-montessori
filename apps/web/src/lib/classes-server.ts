@@ -5,6 +5,18 @@ import { getUserRole, isOperatorRole } from '@/lib/auth/roles'
 import { isSuperAdmin } from '@/lib/admin-access'
 import { getPrimarySchoolIdForUser } from '@/lib/school-context'
 import { isMissingColumn } from '@/lib/admission-access'
+import type { ModuleVisibility } from '@/lib/modules'
+
+export function isMultiProgramEnabled(school?: {
+  multi_program?: boolean | null
+  module_visibility?: Partial<ModuleVisibility> | null
+} | null): boolean {
+  return Boolean(
+    school?.multi_program ||
+    school?.module_visibility?.['multi_program.cohort_scoping'] ||
+    school?.module_visibility?.['multi_program.programs_catalog']
+  )
+}
 
 export const CLASS_SELECT_COLUMNS =
   'id, name, grouping, grade_notes, archived, student_ids, guide_ids, assignments, custom_subjects, materials, program_id, version, updated_at'

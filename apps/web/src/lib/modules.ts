@@ -37,12 +37,12 @@ export const ALL_MODULE_KEYS: ModuleKey[] = [
 ]
 
 // ---------------------------------------------------------------------------
-// 3-tier capability taxonomy: Domain -> Module -> Submodule (6 domains / 21 modules / 40 submodules as listed in the spec).
+// 3-tier capability taxonomy: Domain -> Module -> Submodule.
 // The legacy 12 `ModuleKey` booleans remain the stored/consumed contract;
 // submodules are an additive layer that is dual-read by normalizeModuleVisibility.
 // ---------------------------------------------------------------------------
 
-export type DomainKey = 'admissions' | 'academics' | 'operations' | 'finance' | 'community' | 'administration'
+export type DomainKey = 'admissions' | 'academics' | 'operations' | 'finance' | 'community' | 'administration' | 'multi_program'
 
 export type ModuleDefinitionKey =
   | 'students_families' | 'enrolment_pipeline' | 'forms_waivers'
@@ -51,6 +51,7 @@ export type ModuleDefinitionKey =
   | 'tuition_billing' | 'vouchers_esa' | 'staff_teachers' | 'payroll_compensation'
   | 'communication_messages' | 'newsletters' | 'feed'
   | 'settings' | 'roles' | 'copilot'
+  | 'program_structure' | 'program_enrolment' | 'program_billing'
 
 export type SubmoduleKey =
   | 'students.directory' | 'students.family_linking'
@@ -77,6 +78,13 @@ export type SubmoduleKey =
   | 'copilot.assistant' | 'copilot.automated_actions'
   | 'curriculum.parent_education'
   | 'curriculum.montessori'
+  | 'multi_program.programs_catalog'
+  | 'multi_program.cohort_scoping'
+  | 'multi_program.program_applications'
+  | 'multi_program.dropin_guest_checkout'
+  | 'multi_program.caregiver_attendance'
+  | 'multi_program.camp_deposits'
+  | 'multi_program.work_trade_credits'
   // Capability aliases
   | 'admissions.inquiries_waitlist'
   | 'admissions.registration_contracts'
@@ -116,6 +124,7 @@ export const DOMAINS: DomainDefinition[] = [
   { key: 'finance', name: 'Finance & Staff' },
   { key: 'community', name: 'Community & Communications' },
   { key: 'administration', name: 'Administration & Governance' },
+  { key: 'multi_program', name: 'Multi-Program Campus Operations' },
 ]
 
 export const MODULE_DEFINITIONS: ModuleDefinition[] = [
@@ -141,6 +150,9 @@ export const MODULE_DEFINITIONS: ModuleDefinition[] = [
   { key: 'settings', name: 'School Settings', domain: 'administration' },
   { key: 'roles', name: 'Roles & Permissions', domain: 'administration' },
   { key: 'copilot', name: 'AI School Copilot', domain: 'administration' },
+  { key: 'program_structure', name: 'Program Structure & Hierarchy', domain: 'multi_program' },
+  { key: 'program_enrolment', name: 'Multi-Program Enrollment & Admissions', domain: 'multi_program' },
+  { key: 'program_billing', name: 'Multi-Program Tuition & Financial Aid', domain: 'multi_program' },
 ]
 
 export const ALL_PRESETS: PresetArchetype[] = ['microschool', 'hybrid_microschool', 'childcare', 'elementary']
@@ -224,6 +236,62 @@ export const SUBMODULE_DEFINITIONS: SubmoduleDefinition[] = [
   sub('roles.access_control', 'roles', 'Role Access Control', 'Control what each staff role can see and do.'),
   sub('copilot.assistant', 'copilot', 'AI School Assistant', 'Conversational AI copilot drawer for lesson planning, parent message drafting, policy Q&A, and quick school queries.'),
   sub('copilot.automated_actions', 'copilot', 'Autonomous School Actions', 'Copilot-executed operations and automated drafting (e.g. running multi-step enrollment workflows, generating starter activity packs).', ['copilot.assistant']),
+  sub(
+    'multi_program.programs_catalog',
+    'program_structure',
+    'Programs & Campus Catalog',
+    'Define named programs (Wild Willow, Farm & Forest, etc.), age bands, and meeting locations',
+    [],
+    [],
+  ),
+  sub(
+    'multi_program.cohort_scoping',
+    'program_structure',
+    'Program-Scoped Classes & Rosters',
+    'Scope classes, cohorts, and student rosters to individual programs',
+    ['multi_program.programs_catalog'],
+    [],
+  ),
+  sub(
+    'multi_program.program_applications',
+    'program_enrolment',
+    'Program-Specific Public Applications',
+    'Distinct public application and registration links per program',
+    ['multi_program.programs_catalog'],
+    [],
+  ),
+  sub(
+    'multi_program.dropin_guest_checkout',
+    'program_enrolment',
+    '1-Page Guest Checkout',
+    'Quick guest checkout for adult evening workshops and drop-in community tickets',
+    [],
+    [],
+  ),
+  sub(
+    'multi_program.caregiver_attendance',
+    'program_enrolment',
+    'Attending Adult Roster',
+    'Capture attending caregiver/parent name & liability waiver for parent-child cohorts (Little Willows)',
+    [],
+    [],
+  ),
+  sub(
+    'multi_program.camp_deposits',
+    'program_billing',
+    'Camp Deposits & Scheduled Balance Billing',
+    '$14 non-refundable camp deposit with scheduled balance invoicing',
+    [],
+    [],
+  ),
+  sub(
+    'multi_program.work_trade_credits',
+    'program_billing',
+    'Work-Trade Credits & Grant Tiers',
+    '$10/hr volunteer work-trade credit invoice line items & DEKKO foundation financial aid tiers',
+    [],
+    [],
+  ),
 ]
 
 export const ALL_SUBMODULE_KEYS: SubmoduleKey[] = SUBMODULE_DEFINITIONS.map((s) => s.key)
@@ -264,11 +332,8 @@ export function resolveSubmoduleDependencies(selectedKeys: SubmoduleKey[]): Subm
 /**
  * Which submodules each legacy boolean controls.
  *
- * Submodules with NO legacy parent (students.*, enrolment.*, safety.*, staff.*, payroll.*,
- * newsletters.*, settings.*, roles.*) are "core": legacy records have no switch for them, so they
- * default ON when expanding a legacy record. This is deliberately conservative: nothing an existing
- * school could use today disappears (safety.* previously lived with attendance/health). Their
- * state only changes when a record explicitly carries the submodule key.
+ * Legacy records have no switch for core submodules without a legacy parent, so those default ON.
+ * Opt-in submodules with no default presets (such as multi_program.*) default OFF.
  */
 export const LEGACY_MODULE_SUBMODULES: Record<ModuleKey, SubmoduleKey[]> = {
   portfolios: ['portfolios.living_portfolios', 'portfolios.narrative_reports'],
@@ -494,8 +559,8 @@ export function detectArchetype(visibility: ModuleVisibility): SchoolArchetype {
 /**
  * Dual-read normalization.
  *
- * - Legacy-only record: each legacy boolean expands to its mapped submodules; core submodules
- *   (no legacy parent) default on.
+ * - Legacy-only record: each legacy boolean expands to its mapped submodules. Core submodules
+ *   default on and opt-in submodules with no default presets default off.
  * - Record with submodule keys: explicit submodule booleans win, missing ones fall back to the
  *   legacy-expanded value. Legacy booleans are then written back (true iff any mapped child is on).
  *
