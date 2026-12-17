@@ -61,6 +61,11 @@ export default async function ProgramsApplicationsPage(props: PageProps) {
     caregiver_phone: string | null
     waiver_signed: boolean
     waiver_signed_at: string | null
+    form_responses: Record<string, unknown> | null
+    deposit_amount: number
+    deposit_status: string
+    payment_reference: string | null
+    paid_at: string | null
     status: string
     created_at: string
   }> = []
@@ -68,7 +73,7 @@ export default async function ProgramsApplicationsPage(props: PageProps) {
   try {
     const { data } = await admin
       .from('program_applications')
-      .select('id, program_id, child_name, child_age, caregiver_name, caregiver_relationship, caregiver_email, caregiver_phone, waiver_signed, waiver_signed_at, status, created_at')
+      .select('id, program_id, child_name, child_age, caregiver_name, caregiver_relationship, caregiver_email, caregiver_phone, waiver_signed, waiver_signed_at, form_responses, deposit_amount, deposit_status, payment_reference, paid_at, status, created_at')
       .eq('school_id', schoolId)
       .order('created_at', { ascending: false })
     if (data) applications = data
@@ -95,6 +100,11 @@ export default async function ProgramsApplicationsPage(props: PageProps) {
         caregiver_phone: '(317) 555-0142',
         waiver_signed: true,
         waiver_signed_at: '2026-12-10T14:30:00Z',
+        form_responses: { grade: 'Grade 1', allergies: 'None', emergency_contact: { name: 'Mateo Reyes', phone: '(317) 555-0160' } },
+        deposit_amount: 50,
+        deposit_status: 'paid',
+        payment_reference: 'dp_dep_demo001',
+        paid_at: '2026-12-08T09:15:00Z',
         status: 'approved',
         created_at: '2026-12-08T09:15:00Z',
       },
@@ -109,6 +119,11 @@ export default async function ProgramsApplicationsPage(props: PageProps) {
         caregiver_phone: '(317) 555-0218',
         waiver_signed: true,
         waiver_signed_at: '2026-12-12T10:00:00Z',
+        form_responses: { birthdate: '2022-03-18', medications: 'None' },
+        deposit_amount: 0,
+        deposit_status: 'none',
+        payment_reference: null,
+        paid_at: null,
         status: 'pending',
         created_at: '2026-12-11T16:45:00Z',
       },
@@ -123,6 +138,11 @@ export default async function ProgramsApplicationsPage(props: PageProps) {
         caregiver_phone: '(463) 555-0087',
         waiver_signed: false,
         waiver_signed_at: null,
+        form_responses: {},
+        deposit_amount: 50,
+        deposit_status: 'pending',
+        payment_reference: null,
+        paid_at: null,
         status: 'pending',
         created_at: '2026-12-13T08:20:00Z',
       },
@@ -137,6 +157,11 @@ export default async function ProgramsApplicationsPage(props: PageProps) {
         caregiver_phone: '(317) 555-0331',
         waiver_signed: true,
         waiver_signed_at: '2026-12-14T11:15:00Z',
+        form_responses: { grade: 'Grade 2', medical_consent: true },
+        deposit_amount: 50,
+        deposit_status: 'paid',
+        payment_reference: 'dp_dep_demo004',
+        paid_at: '2026-12-13T14:30:00Z',
         status: 'approved',
         created_at: '2026-12-13T14:30:00Z',
       },
@@ -151,6 +176,11 @@ export default async function ProgramsApplicationsPage(props: PageProps) {
         caregiver_phone: '(463) 555-0199',
         waiver_signed: true,
         waiver_signed_at: '2026-12-15T09:00:00Z',
+        form_responses: { birthdate: '2021-07-02', allergies: 'Seasonal pollen allergy' },
+        deposit_amount: 0,
+        deposit_status: 'none',
+        payment_reference: null,
+        paid_at: null,
         status: 'pending',
         created_at: '2026-12-14T17:00:00Z',
       },

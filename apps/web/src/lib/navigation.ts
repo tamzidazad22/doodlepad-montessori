@@ -84,7 +84,11 @@ export function navigationSection(role: UserRole, path: string, tab = ''): strin
     ) {
       return 'curriculum'
     }
-    if (matchesPath(path, '/parents')) return tab === 'announcements' ? 'announcements' : 'messages'
+    if (matchesPath(path, '/parents')) {
+      if (tab === 'announcements') return 'announcements'
+      if (tab === 'directory') return 'directory'
+      return 'messages'
+    }
     if (matchesPath(path, '/billing')) return 'billing'
     if (matchesPath(path, '/staff')) return tab === 'timesheets' ? 'timesheets' : 'staff'
     if (matchesPath(path, '/payroll')) return 'payroll'
@@ -97,6 +101,8 @@ export function navigationSection(role: UserRole, path: string, tab = ''): strin
   if (role === 'teacher_guide') {
     if (matchesPath(path, '/programs/content')) return 'program-content'
     if (matchesPath(path, '/programs')) return 'programs'
+    if (matchesPath(path, '/classes/room-log')) return 'room-log'
+    if (path.includes('/daily-feed')) return 'feed'
     if (
       matchesPath(path, '/teacher-classes') ||
       matchesPath(path, '/classes') ||
@@ -155,6 +161,7 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
           links: [
             { href: '/parents', label: 'Messages', section: 'messages', icon: 'messages', module: 'communication' },
             { href: '/parents?tab=announcements', label: 'Announcements', section: 'announcements', icon: 'announcements', module: 'communication' },
+            { href: '/parents?tab=directory', label: 'Directory', section: 'directory', icon: 'community', module: 'communication' },
             { href: '/newsletters', label: 'Broadcasts', section: 'newsletters', icon: 'newsletters', module: 'communication', submodule: 'newsletters.distribution', alternateSubmodule: 'newsletters.block_editor' },
           ],
         },
@@ -222,6 +229,7 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
           links: [
             { href: '/parents', label: 'Messages', section: 'messages', icon: 'messages', module: 'communication' },
             { href: '/parents?tab=announcements', label: 'Announcements', section: 'announcements', icon: 'announcements', module: 'communication' },
+            { href: '/parents?tab=directory', label: 'Directory', section: 'directory', icon: 'community', module: 'communication' },
             { href: '/newsletters', label: 'Broadcasts', section: 'newsletters', icon: 'newsletters', module: 'communication', submodule: 'newsletters.distribution', alternateSubmodule: 'newsletters.block_editor' },
           ],
         },
@@ -291,6 +299,7 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
         links: [
           { href: '/parents', label: 'Messages', section: 'messages', icon: 'messages', module: 'communication' },
           { href: '/parents?tab=announcements', label: 'Announcements', section: 'announcements', icon: 'announcements', module: 'communication' },
+          { href: '/parents?tab=directory', label: 'Directory', section: 'directory', icon: 'community', module: 'communication' },
           { href: '/newsletters', label: 'Broadcasts', section: 'newsletters', icon: 'newsletters', module: 'communication', submodule: 'newsletters.distribution', alternateSubmodule: 'newsletters.block_editor' },
         ],
       },
@@ -356,7 +365,7 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
           { href: '/teacher-home', label: 'Today', section: 'today', icon: 'home' },
           { href: '/programs/content', label: 'Cohort Content', section: 'program-content', icon: 'curriculum', submodule: 'multi_program.cohort_scoping' },
           { href: '/classes/room-log', label: 'Room Log', section: 'room-log', icon: 'feed', module: 'daily_care', submodule: 'daily_care.infant_toddler_routines' },
-          { href: '/parents/feed', label: 'Classroom Moments', section: 'feed', icon: 'feed', module: 'feed', submodule: 'feed.classroom_moments' },
+          { href: '/classes', label: 'Classroom Moments', section: 'feed', icon: 'feed', module: 'feed', submodule: 'feed.classroom_moments' },
           { href: '/staff?tab=timesheets', label: 'Timesheets', section: 'timesheets', icon: 'timesheets', submodule: 'staff.timeclock_timesheets' },
         ],
       },
@@ -393,7 +402,7 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
         groupTitle: 'My Learners',
         links: [
           { href: '/classes', label: 'My Classes', section: 'classes', icon: 'classes' },
-          { href: '/parents/feed', label: 'Classroom Moments', section: 'feed', icon: 'feed', module: 'feed', submodule: 'feed.classroom_moments' },
+          { href: '/classes', label: 'Classroom Moments', section: 'feed', icon: 'feed', module: 'feed', submodule: 'feed.classroom_moments' },
           { href: '/teacher-progress', label: 'Student Progress', section: 'progress', icon: 'progress', module: 'portfolios', alternateModule: 'gradebook' },
           ...(archetype === 'hybrid_microschool'
             ? [{ href: '/gradebook', label: 'Gradebook', section: 'gradebook', icon: 'progress', module: 'gradebook' as const, submodule: 'gradebook.academic_grading' as const, alternateSubmodule: 'gradebook.report_cards' as const }]
@@ -565,7 +574,7 @@ export function workspaceNavigation(
         { href: '/enrolment', label: 'Enrollment', section: 'enrolment' },
       ]
     }
-    if (section === 'announcements' || section === 'messages' || section === 'forms') {
+    if (section === 'announcements' || section === 'messages' || section === 'directory' || section === 'forms') {
       links = [
         { href: '/parents', label: 'Messages', section: 'messages', module: 'communication' },
         { href: '/parents?tab=announcements', label: 'Announcements', section: 'announcements', module: 'communication' },
@@ -598,3 +607,6 @@ export function workspaceLinkActive(href: string, path: string, tab: string) {
     return path === base && tab === (query ? new URLSearchParams(query).get('tab') : '')
   return matchesPath(path, base)
 }
+
+export const getPrimaryNavGroups = primaryNavigation
+export const getActiveNavigationState = navigationSection

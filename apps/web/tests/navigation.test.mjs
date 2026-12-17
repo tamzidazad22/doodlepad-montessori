@@ -29,6 +29,7 @@ test('operator has grouped navigation sections', () => {
       'Profile',
       'Messages',
       'Announcements',
+      'Directory',
       'Broadcasts',
       'Families',
       'Students',
@@ -36,7 +37,8 @@ test('operator has grouped navigation sections', () => {
       'Forms',
       'Programs & Cohorts',
       'Admissions & Registration',
-      'Deposits & Aid',
+      'Tuition, Aid & Grants',
+      'Content Studio',
       'Classes',
       'Schedule',
       'Curriculum',
@@ -107,7 +109,7 @@ test('teacher navigation excludes school administration', () => {
   )
   assert.deepEqual(
     groups.flatMap((g) => g.links).map((l) => l.label),
-    ["Today's Hub", 'Sessions Calendar', 'Weekly Theme', 'Whiteboard', 'Assignments', 'Timesheets', 'My Classes', 'Classroom Moments', 'Student Progress', 'Messages'],
+    ["Today's Hub", 'Cohort Content', 'Sessions Calendar', 'Weekly Theme', 'Whiteboard', 'Assignments', 'Timesheets', 'My Classes', 'Classroom Moments', 'Student Progress', 'Messages'],
   )
 })
 
@@ -177,15 +179,18 @@ test('attendance tab appears in people workspace when attendance module is enabl
   assert.equal(n.navigationSection('operator', '/attendance'), 'attendance')
 })
 
-test('operator Communication group has separate Messages, Announcements and Newsletters with their own icons', () => {
+test('operator Communication group has separate Messages, Announcements, Directory and Newsletters with their own icons', () => {
   for (const arch of ['microschool', 'childcare', 'elementary', 'hybrid_microschool']) {
     const comm = n.primaryNavigation('operator', arch).find((g) => g.groupTitle === 'Communication')
     assert.deepEqual(comm.links.map((l) => [l.label, l.href, l.section]), [
       ['Messages', '/parents', 'messages'],
       ['Announcements', '/parents?tab=announcements', 'announcements'],
+      ['Directory', '/parents?tab=directory', 'directory'],
       ['Broadcasts', '/newsletters', 'newsletters'],
     ])
-    assert.equal(new Set(comm.links.map((l) => l.icon)).size, 3)
+    assert.equal(new Set(comm.links.map((l) => l.icon)).size, 4)
   }
   assert.equal(n.navigationSection('operator', '/newsletters', ''), 'newsletters')
+  assert.equal(n.navigationSection('operator', '/parents', 'directory'), 'directory')
+  assert.equal(n.getActiveNavigationState('operator', '/parents', 'directory'), 'directory')
 })

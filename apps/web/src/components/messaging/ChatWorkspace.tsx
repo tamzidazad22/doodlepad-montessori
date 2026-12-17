@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
+import { useRouter, useSearchParams } from 'next/navigation'
 import {
   MessageSquare,
   Plus,
@@ -65,6 +65,8 @@ interface Props {
   view?: 'messages' | 'announcements'
   /** Where the announcements view lives; used with `view`. */
   announcementsHref?: string
+  /** Optional top navigation tabs slot rendered beneath the header. */
+  topNavSlot?: React.ReactNode
 }
 
 const ROLE_META: Record<ParticipantRole, { label: string; dot: string; badge: string }> = {
@@ -185,8 +187,10 @@ export default function ChatWorkspace({
   subtitle,
   view,
   announcementsHref,
+  topNavSlot,
 }: Props) {
   const router = useRouter()
+  const searchParams = useSearchParams()
   const [localTab, setTab] = useState<'messages' | 'announcements'>('messages')
   const tab = view ?? localTab
   const openAnnouncements = () =>
@@ -255,6 +259,20 @@ export default function ChatWorkspace({
         setConversations(data.conversations || [])
         setRecipients(data.recipients || [])
         setMe(data.me || null)
+
+        const toParam = searchParams?.get('to')
+        if (toParam && (data.recipients || []).length > 0) {
+          const match = (data.recipients as ParticipantSummary[]).find(
+            (r) =>
+              r.id === toParam ||
+              r.id.toLowerCase() === toParam.toLowerCase() ||
+              (r.subtitle && r.subtitle.toLowerCase().includes(toParam.toLowerCase())),
+          )
+          if (match) {
+            setShowNew(true)
+            setNewRecipient(match.id)
+          }
+        }
       }
     } catch {
       // keep whatever is shown
@@ -747,6 +765,8 @@ export default function ChatWorkspace({
         </h1>
         {subtitle && <p className="mt-0.5 text-sm text-[var(--slate)]">{subtitle}</p>}
       </div>
+
+      {topNavSlot}
 
       {/* Tabs: real conversations and the school broadcast announcements. */}
       {!view && (

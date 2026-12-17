@@ -6,6 +6,7 @@ import {
 } from '@/lib/program-caregiver'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getSchoolProfile } from '@/lib/school-profile'
+import { normalizeProgramFormConfig } from '@/lib/program-form-builder'
 import ProgramApplyForm from './ProgramApplyForm'
 
 export const metadata = {
@@ -23,7 +24,7 @@ export default async function ProgramApplyPage({
 
   const { data: program } = await admin
     .from('programs')
-    .select('id, school_id, name, age_band, description, meeting_location')
+    .select('id, school_id, name, age_band, description, meeting_location, form_config')
     .eq('id', id)
     .eq('archived', false)
     .maybeSingle()
@@ -60,6 +61,7 @@ export default async function ProgramApplyPage({
           meetingLocation={program.meeting_location}
           schoolName={school.name}
           caregiverAttendanceRequired={caregiverAttendanceRequired}
+          formConfig={normalizeProgramFormConfig(program.form_config)}
         />
       </div>
 

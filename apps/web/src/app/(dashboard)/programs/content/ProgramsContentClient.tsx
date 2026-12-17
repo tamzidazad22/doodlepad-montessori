@@ -5,23 +5,17 @@ import { useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import {
   ChevronLeft,
-  BookOpen,
-  TreePine,
-  Backpack,
-  Megaphone,
+  ArrowLeft,
   Plus,
   Trash2,
   Save,
-  Clock,
-  Users,
   CheckCircle2,
-  Calendar,
-  Sparkles,
-  Layers,
   ChevronDown,
   ChevronUp,
 } from 'lucide-react'
 import type { Program, SchoolClass } from '@/lib/classes'
+
+type BlockTab = 'lessons' | 'activities' | 'materials' | 'bulletin'
 
 export interface TeacherOption {
   id: string
@@ -36,6 +30,7 @@ interface Props {
   programs: Program[]
   initialClasses: SchoolClass[]
   teachers: TeacherOption[]
+  isTeacher?: boolean
 }
 
 export interface BlockActivity {
@@ -213,6 +208,7 @@ export default function ProgramsContentClient({
   programs,
   initialClasses,
   teachers,
+  isTeacher = false,
 }: Props) {
   const searchParams = useSearchParams()
   const initialProgramId = searchParams.get('program') || programs[0]?.id || ''
@@ -223,6 +219,7 @@ export default function ProgramsContentClient({
   const [expandedBlocks, setExpandedBlocks] = useState<Record<string, boolean>>({
     'block-1-woodland': true,
   })
+  const [activeBlockTabs, setActiveBlockTabs] = useState<Record<string, BlockTab>>({})
 
   // Selected program
   const selectedProgram = useMemo(
@@ -427,55 +424,52 @@ export default function ProgramsContentClient({
   }
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6 pb-12 font-[var(--font-jakarta)]">
+    <div className="mx-auto max-w-5xl space-y-4 pb-12 font-[var(--font-jakarta)]">
       {/* Header */}
-      <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div className="space-y-1.5">
-          <Link
-            href="/programs"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 transition-colors hover:text-[var(--navy)]"
-          >
-            <ChevronLeft className="h-3.5 w-3.5" />
-            Campus programs
-          </Link>
-          <div className="flex items-center gap-2.5">
-            <h1 className="text-2xl font-bold tracking-tight text-[#0F172A]">
-              Learning blocks &amp; schedules
-            </h1>
-            <span className="rounded-[6px] border border-[#10B981]/30 bg-[#ECFDF5] px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider text-[#0E9E72]">
-              Session studio
-            </span>
-          </div>
-          <p className="max-w-2xl text-sm text-[#64748B]">
-            Centralized curriculum sessions, outdoor stations, gear checklists, and family bulletins for{' '}
-            <strong className="text-[#0F172A]">{schoolName}</strong>.
-          </p>
+      <header className="flex items-center justify-between gap-4">
+        <div className="flex items-center gap-3">
+          {isTeacher ? (
+            <Link
+              href="/teacher-home"
+              className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-[#0F172A]"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              Teacher Hub
+            </Link>
+          ) : (
+            <Link
+              href="/programs"
+              className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-[#0F172A]"
+            >
+              <ChevronLeft className="h-3.5 w-3.5" />
+              Campus programs
+            </Link>
+          )}
+          <span className="text-slate-300">/</span>
+          <h1 className="text-lg font-bold text-[#0F172A]">Cohort Content</h1>
         </div>
 
         <button
           type="button"
           onClick={handleSave}
-          className={`inline-flex items-center gap-2 rounded-[7px] border-2 border-[#0F172A] px-4 py-2 text-sm font-bold shadow-[3px_3px_0_#0F172A] transition-all hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[5px_5px_0_#0F172A] active:translate-x-0 active:translate-y-0 active:shadow-none ${
+          className={`inline-flex items-center gap-1.5 rounded-[6px] border border-[#0F172A] px-3 py-1.5 text-xs font-semibold transition-all ${
             saved
-              ? 'bg-[#10B981] text-[#0F172A] hover:bg-[#0E9E72] hover:text-white'
-              : 'bg-[#0F172A] text-white hover:bg-[#1B2A4A]'
+              ? 'bg-[#10B981] text-white border-[#10B981]'
+              : 'bg-[#0F172A] text-white hover:bg-slate-800'
           }`}
         >
-          {saved ? <CheckCircle2 className="h-4 w-4" /> : <Save className="h-4 w-4" />}
-          {saved ? 'Saved changes!' : 'Save changes'}
+          {saved ? <CheckCircle2 className="h-3.5 w-3.5" /> : <Save className="h-3.5 w-3.5" />}
+          {saved ? 'Saved' : 'Save'}
         </button>
       </header>
 
-      {/* Program & Cohort Selectors */}
-      <div className="flex flex-wrap items-end gap-4 rounded-[12px] border border-slate-200 bg-white p-4 shadow-sm">
-        <div className="space-y-1.5">
-          <label className="block text-xs font-bold uppercase tracking-wider text-[#64748B]">
-            Program
-          </label>
+      {/* Top Bar: Selector + Add Block */}
+      <div className="flex items-center justify-between gap-3 rounded-[8px] border border-slate-200 bg-white p-2.5">
+        <div className="flex items-center gap-2">
           <select
             value={selectedProgramId}
             onChange={(e) => setSelectedProgramId(e.target.value)}
-            className="rounded-[7px] border border-[#CBD5E1] bg-white px-3.5 py-2 text-sm font-bold text-[#0F172A] outline-none transition focus:border-[#0F172A] focus:ring-2 focus:ring-[#10B981]"
+            className="rounded-[5px] border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-[#0F172A] outline-none transition focus:border-slate-400 focus:bg-white"
           >
             {programs.map((p) => (
               <option key={p.id} value={p.id}>
@@ -483,16 +477,11 @@ export default function ProgramsContentClient({
               </option>
             ))}
           </select>
-        </div>
 
-        <div className="space-y-1.5 min-w-[220px]">
-          <label className="block text-xs font-bold uppercase tracking-wider text-[#64748B]">
-            Cohort / Class
-          </label>
           <select
             value={selectedCohortId}
             onChange={(e) => setSelectedCohortId(e.target.value)}
-            className="w-full rounded-[7px] border border-[#CBD5E1] bg-white px-3.5 py-2 text-sm font-bold text-[#0F172A] outline-none transition focus:border-[#0F172A] focus:ring-2 focus:ring-[#10B981]"
+            className="rounded-[5px] border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-[#0F172A] outline-none transition focus:border-slate-400 focus:bg-white"
           >
             {matchingCohorts.map((c) => (
               <option key={c.id} value={c.id}>
@@ -502,194 +491,158 @@ export default function ProgramsContentClient({
           </select>
         </div>
 
-        {selectedCohort && (
-          <div className="flex items-center gap-2 pb-2 text-xs text-[#64748B]">
-            <span className="h-1.5 w-1.5 rounded-[1px] bg-[#10B981]" />
-            <span>
-              Scoping content for <strong className="text-[#0F172A]">{selectedCohort.name}</strong>{' '}
-              in <strong className="text-[#0F172A]">{selectedProgram?.name}</strong>
-            </span>
-          </div>
-        )}
+        <button
+          type="button"
+          onClick={addBlock}
+          className="inline-flex items-center gap-1 rounded-[5px] bg-[#0F172A] px-2.5 py-1.5 text-xs font-semibold text-white transition hover:bg-slate-800"
+        >
+          <Plus className="h-3.5 w-3.5" />
+          Add block
+        </button>
       </div>
 
-      {/* Cohort Overview & Schedule Card */}
-      <section className="rounded-[12px] border border-slate-200 bg-white p-5 shadow-sm">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-          <div className="space-y-2">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 rounded-[6px] border border-[#CBD5E1] bg-[#F1F5F9] px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider text-[#0F172A]">
-                <Layers className="h-3 w-3" />
-                {selectedProgram?.name || 'Nature Program'}
-              </span>
-              <h2 className="text-lg font-bold text-[#0F172A]">
-                {selectedCohort?.name || 'Cohort Content'}
-              </h2>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 pt-1 text-xs text-[var(--slate)]">
-              <div className="flex items-center gap-1.5 font-medium">
-                <Clock className="h-3.5 w-3.5 text-emerald-600" />
-                <span className="font-semibold text-[var(--navy)]">Schedule:</span>
-                <span>{cohortSchedule}</span>
-              </div>
-
-              <div className="flex items-center gap-1.5 font-medium">
-                <Users className="h-3.5 w-3.5 text-blue-600" />
-                <span className="font-semibold text-[var(--navy)]">Guide(s):</span>
-                <span>{assignedGuides.join(', ')}</span>
-              </div>
-
-              <div className="flex items-center gap-1.5 font-medium">
-                <Sparkles className="h-3.5 w-3.5 text-amber-600" />
-                <span className="font-semibold text-[var(--navy)]">Enrolled:</span>
-                <span className="font-bold text-[var(--navy)]">{enrolledCount} learners</span>
-              </div>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={addBlock}
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-[7px] border-2 border-[#0F172A] bg-[#0F172A] px-3.5 py-2 text-xs font-bold text-white shadow-[3px_3px_0_#0F172A] transition-all hover:-translate-x-0.5 hover:-translate-y-0.5 hover:bg-[#1B2A4A] hover:shadow-[5px_5px_0_#0F172A]"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            Add learning block
-          </button>
-        </div>
-      </section>
-
-      {/* Learning Blocks Section */}
-      <section className="space-y-4">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <BookOpen className="h-4 w-4 text-[var(--navy)]" />
-            <h2 className="text-sm font-bold uppercase tracking-wider text-[var(--navy)]">
-              Cohort Learning Blocks ({blocks.length})
-            </h2>
-          </div>
-          <span className="text-xs text-[var(--slate)]">
-            Auto-saves locally · Click 'Save Changes' to commit
-          </span>
-        </div>
-
+      {/* Blocks List */}
+      <div className="space-y-3">
         {blocks.map((block, index) => {
           const isExpanded = expandedBlocks[block.id] ?? true
+          const activeTab = activeBlockTabs[block.id] || 'lessons'
+
           return (
             <div
               key={block.id}
-              className="overflow-hidden rounded-[12px] border border-slate-200 bg-white shadow-sm transition-all hover:border-slate-300"
+              className="overflow-hidden rounded-[8px] border border-slate-200 bg-white"
             >
               {/* Block Header */}
-              <div className="flex items-center justify-between gap-3 border-b border-[#E2E8F0] bg-[#F8FAFC] px-5 py-3.5">
-                <div className="flex flex-1 flex-wrap items-center gap-3">
-                  <span className="inline-flex h-6 w-6 items-center justify-center rounded-[6px] bg-[#0F172A] text-xs font-bold text-white">
-                    {index + 1}
-                  </span>
+              <div className="flex items-center justify-between gap-3 bg-slate-50 px-3.5 py-2">
+                <div className="flex flex-1 items-center gap-2">
+                  <span className="text-xs font-bold text-slate-400">{index + 1}</span>
                   <input
                     value={block.title}
                     onChange={(e) => updateBlock(block.id, { title: e.target.value })}
-                    placeholder="Block Title (e.g. Winter Woodland Ecology)"
-                    className="flex-1 min-w-[200px] bg-transparent text-sm font-bold text-[var(--navy)] outline-none border-b border-transparent focus:border-emerald-500 pb-0.5"
+                    placeholder="Block title..."
+                    className="flex-1 bg-transparent text-xs font-bold text-[#0F172A] outline-none"
                   />
-                  <div className="flex items-center gap-1.5 text-xs text-slate-500">
-                    <Calendar className="h-3.5 w-3.5 text-slate-400" />
-                    <input
-                      value={block.scheduleDate}
-                      onChange={(e) => updateBlock(block.id, { scheduleDate: e.target.value })}
-                      placeholder="Schedule / Session date"
-                      className="bg-transparent text-xs text-[var(--navy)] outline-none border-b border-transparent focus:border-emerald-500 pb-0.5 w-60"
-                    />
-                  </div>
+                  <input
+                    value={block.scheduleDate}
+                    onChange={(e) => updateBlock(block.id, { scheduleDate: e.target.value })}
+                    placeholder="Schedule / date..."
+                    className="hidden sm:block bg-transparent text-xs text-slate-500 outline-none w-44"
+                  />
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-1">
                   <button
                     type="button"
                     onClick={() => toggleExpand(block.id)}
-                    className="rounded-md p-1.5 text-slate-400 transition-colors hover:bg-slate-200/60 hover:text-[var(--navy)]"
-                    aria-label={isExpanded ? 'Collapse block' : 'Expand block'}
+                    className="p-1 text-slate-400 hover:text-slate-600"
                   >
-                    {isExpanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+                    {isExpanded ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
                   </button>
                   <button
                     type="button"
                     onClick={() => removeBlock(block.id)}
-                    className="rounded-md p-1.5 text-slate-400 transition-colors hover:bg-red-50 hover:text-red-600"
-                    title="Delete Learning Block"
+                    className="p-1 text-slate-400 hover:text-red-600"
                   >
-                    <Trash2 className="h-4 w-4" />
+                    <Trash2 className="h-3.5 w-3.5" />
                   </button>
                 </div>
               </div>
 
-              {/* Collapsible Block Body */}
               {isExpanded && (
-                <div className="space-y-6 p-5">
-                  {/* Core Lessons & Focus Notes */}
-                  <div className="grid gap-4 sm:grid-cols-2">
-                    <div className="space-y-1.5">
-                      <label className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-600">
-                        <BookOpen className="h-3.5 w-3.5 text-blue-600" />
-                        Core Lessons &amp; Key Concepts
-                      </label>
+                <div>
+                  {/* Clean Minimal Sub-Tabs */}
+                  <div className="flex items-center border-b border-slate-100 px-3 text-xs">
+                    <button
+                      type="button"
+                      onClick={() => setActiveBlockTabs((prev) => ({ ...prev, [block.id]: 'lessons' }))}
+                      className={`border-b-2 px-3 py-2 font-medium transition-colors ${
+                        activeTab === 'lessons'
+                          ? 'border-[#0F172A] text-[#0F172A] font-semibold'
+                          : 'border-transparent text-slate-400 hover:text-slate-700'
+                      }`}
+                    >
+                      Lessons
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setActiveBlockTabs((prev) => ({ ...prev, [block.id]: 'activities' }))}
+                      className={`border-b-2 px-3 py-2 font-medium transition-colors ${
+                        activeTab === 'activities'
+                          ? 'border-[#0F172A] text-[#0F172A] font-semibold'
+                          : 'border-transparent text-slate-400 hover:text-slate-700'
+                      }`}
+                    >
+                      Activities ({block.activities.length})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setActiveBlockTabs((prev) => ({ ...prev, [block.id]: 'materials' }))}
+                      className={`border-b-2 px-3 py-2 font-medium transition-colors ${
+                        activeTab === 'materials'
+                          ? 'border-[#0F172A] text-[#0F172A] font-semibold'
+                          : 'border-transparent text-slate-400 hover:text-slate-700'
+                      }`}
+                    >
+                      Materials ({block.materials.length})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setActiveBlockTabs((prev) => ({ ...prev, [block.id]: 'bulletin' }))}
+                      className={`border-b-2 px-3 py-2 font-medium transition-colors ${
+                        activeTab === 'bulletin'
+                          ? 'border-[#0F172A] text-[#0F172A] font-semibold'
+                          : 'border-transparent text-slate-400 hover:text-slate-700'
+                      }`}
+                    >
+                      Bulletin
+                    </button>
+                  </div>
+
+                  {/* Tab Body */}
+                  {activeTab === 'lessons' && (
+                    <div className="grid gap-3 p-3.5 sm:grid-cols-2">
                       <textarea
                         value={block.coreLessons}
                         onChange={(e) => updateBlock(block.id, { coreLessons: e.target.value })}
                         rows={3}
-                        placeholder="Key lessons, seasonal science principles, and unit goals..."
-                        className="w-full rounded-[7px] border border-[var(--line)] p-2.5 text-xs leading-relaxed text-[var(--navy)] outline-none transition focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500"
+                        placeholder="Core lessons..."
+                        className="w-full rounded-[5px] border border-slate-200 p-2.5 text-xs text-[#0F172A] outline-none focus:border-slate-400"
                       />
-                    </div>
-
-                    <div className="space-y-1.5">
-                      <label className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-600">
-                        <Sparkles className="h-3.5 w-3.5 text-amber-600" />
-                        Inquiry Questions &amp; Focus Notes
-                      </label>
                       <textarea
                         value={block.focusNotes}
                         onChange={(e) => updateBlock(block.id, { focusNotes: e.target.value })}
                         rows={3}
-                        placeholder="Guiding questions, observation prompts, and teacher focus..."
-                        className="w-full rounded-[7px] border border-[var(--line)] p-2.5 text-xs leading-relaxed text-[var(--navy)] outline-none transition focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500"
+                        placeholder="Inquiry questions..."
+                        className="w-full rounded-[5px] border border-slate-200 p-2.5 text-xs text-[#0F172A] outline-none focus:border-slate-400"
                       />
                     </div>
-                  </div>
+                  )}
 
-                  {/* Activities (Stations, Exploration, Circle) */}
-                  <div className="space-y-3 rounded-[10px] border border-slate-100 bg-slate-50/50 p-4">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <TreePine className="h-4 w-4 text-[var(--emerald-dark)]" />
-                        <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--navy)]">
-                          Block Activities &amp; Stations ({block.activities.length})
-                        </h3>
+                  {activeTab === 'activities' && (
+                    <div className="space-y-2 p-3.5">
+                      <div className="flex justify-end">
+                        <button
+                          type="button"
+                          onClick={() => addActivity(block.id)}
+                          className="inline-flex items-center gap-1 text-xs font-semibold text-slate-700 hover:text-[#0F172A]"
+                        >
+                          <Plus className="h-3.5 w-3.5" /> Add activity
+                        </button>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => addActivity(block.id)}
-                        className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 hover:text-emerald-800"
-                      >
-                        <Plus className="h-3.5 w-3.5" /> Add Activity
-                      </button>
-                    </div>
-
-                    <div className="space-y-2.5">
                       {block.activities.map((act) => (
                         <div
                           key={act.id}
-                          className="flex flex-col gap-2 rounded-[8px] border border-[var(--line)] bg-white p-3 shadow-2xs sm:flex-row sm:items-start"
+                          className="flex flex-col gap-2 rounded-[5px] border border-slate-100 bg-slate-50/50 p-2 sm:flex-row sm:items-start"
                         >
-                          <div className="flex-1 space-y-2">
+                          <div className="flex-1 space-y-1.5">
                             <div className="flex flex-wrap items-center gap-2">
                               <input
                                 value={act.title}
                                 onChange={(e) =>
                                   updateActivity(block.id, act.id, { title: e.target.value })
                                 }
-                                placeholder="Activity / Station Title"
-                                className="flex-1 min-w-[180px] rounded-[6px] border border-[var(--line)] px-2.5 py-1 text-xs font-bold text-[var(--navy)] outline-none focus:border-emerald-500"
+                                placeholder="Activity title..."
+                                className="flex-1 min-w-[140px] rounded-[4px] border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-[#0F172A] outline-none focus:border-slate-400"
                               />
                               <select
                                 value={act.type}
@@ -698,7 +651,7 @@ export default function ProgramsContentClient({
                                     type: e.target.value as BlockActivity['type'],
                                   })
                                 }
-                                className="rounded-[6px] border border-[var(--line)] bg-white px-2.5 py-1 text-xs font-semibold text-[var(--navy)] outline-none focus:border-emerald-500"
+                                className="rounded-[4px] border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-[#0F172A] outline-none focus:border-slate-400"
                               >
                                 {Object.entries(ACTIVITY_TYPE_LABELS).map(([k, label]) => (
                                   <option key={k} value={k}>
@@ -713,142 +666,116 @@ export default function ProgramsContentClient({
                                 updateActivity(block.id, act.id, { description: e.target.value })
                               }
                               rows={2}
-                              placeholder="Activity description, hands-on instructions, or safety precautions..."
-                              className="w-full rounded-[6px] border border-[var(--line)] px-2.5 py-1 text-xs text-[var(--navy)] outline-none focus:border-emerald-500"
+                              placeholder="Description..."
+                              className="w-full rounded-[4px] border border-slate-200 bg-white p-2 text-xs text-[#0F172A] outline-none focus:border-slate-400"
                             />
                           </div>
-
                           <button
                             type="button"
                             onClick={() => removeActivity(block.id, act.id)}
-                            className="self-end sm:self-start rounded p-1 text-slate-400 hover:bg-red-50 hover:text-red-600"
-                            title="Remove Activity"
+                            className="p-1 text-slate-400 hover:text-red-600"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                           </button>
                         </div>
                       ))}
                     </div>
-                  </div>
+                  )}
 
-                  {/* Required Gear & Materials Checklist */}
-                  <div className="space-y-3 rounded-[10px] border border-slate-100 bg-slate-50/50 p-4">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <Backpack className="h-4 w-4 text-blue-600" />
-                        <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--navy)]">
-                          Required Gear &amp; Materials Checklist ({block.materials.length})
-                        </h3>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => addMaterial(block.id)}
-                        className="inline-flex items-center gap-1 text-xs font-semibold text-blue-700 hover:text-blue-800"
-                      >
-                        <Plus className="h-3.5 w-3.5" /> Add Item
-                      </button>
-                    </div>
-
-                    <div className="grid gap-2 sm:grid-cols-2">
-                      {block.materials.map((mat) => (
-                        <div
-                          key={mat.id}
-                          className="flex items-center gap-2.5 rounded-[8px] border border-[var(--line)] bg-white px-3 py-2 shadow-2xs"
+                  {activeTab === 'materials' && (
+                    <div className="space-y-2 p-3.5">
+                      <div className="flex justify-end">
+                        <button
+                          type="button"
+                          onClick={() => addMaterial(block.id)}
+                          className="inline-flex items-center gap-1 text-xs font-semibold text-slate-700 hover:text-[#0F172A]"
                         >
-                          <input
-                            type="checkbox"
-                            checked={mat.required}
-                            onChange={(e) =>
-                              updateMaterial(block.id, mat.id, { required: e.target.checked })
-                            }
-                            className="h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
-                            title="Toggle required / optional"
-                          />
-                          <input
-                            value={mat.name}
-                            onChange={(e) =>
-                              updateMaterial(block.id, mat.id, { name: e.target.value })
-                            }
-                            placeholder="Gear or material item..."
-                            className="flex-1 bg-transparent text-xs text-[var(--navy)] outline-none"
-                          />
-                          <span
-                            className={`rounded px-1.5 py-0.5 text-[10px] font-bold uppercase ${
-                              mat.required
-                                ? 'bg-red-50 text-red-700 border border-red-200'
-                                : 'bg-slate-100 text-slate-600'
-                            }`}
-                          >
-                            {mat.required ? 'Required' : 'Optional'}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => removeMaterial(block.id, mat.id)}
-                            className="text-slate-400 hover:text-red-600"
-                            title="Remove Material"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-
-                  {/* Block Dispatch / Bulletin for families */}
-                  <div className="space-y-3 rounded-[10px] border border-amber-200/60 bg-amber-50/40 p-4">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <Megaphone className="h-4 w-4 text-amber-700" />
-                        <h3 className="text-xs font-bold uppercase tracking-wider text-amber-900">
-                          Block Dispatch / Family Bulletin
-                        </h3>
+                          <Plus className="h-3.5 w-3.5" /> Add material
+                        </button>
                       </div>
-                      <span className="text-[11px] font-medium text-amber-800">
-                        Shared with enrolled cohort families
-                      </span>
+                      <div className="grid gap-2 sm:grid-cols-2">
+                        {block.materials.map((mat) => (
+                          <div
+                            key={mat.id}
+                            className="flex items-center gap-2 rounded-[5px] border border-slate-100 bg-slate-50/50 px-2 py-1.5"
+                          >
+                            <input
+                              type="checkbox"
+                              checked={mat.required}
+                              onChange={(e) =>
+                                updateMaterial(block.id, mat.id, { required: e.target.checked })
+                              }
+                              className="h-3.5 w-3.5 rounded border-slate-300 text-slate-800 focus:ring-slate-400"
+                            />
+                            <input
+                              value={mat.name}
+                              onChange={(e) => updateMaterial(block.id, mat.id, { name: e.target.value })}
+                              placeholder="Item..."
+                              className="flex-1 bg-transparent text-xs text-[#0F172A] outline-none"
+                            />
+                            <span
+                              className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${
+                                mat.required ? 'bg-red-50 text-red-600' : 'bg-slate-100 text-slate-500'
+                              }`}
+                            >
+                              {mat.required ? 'Req' : 'Opt'}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => removeMaterial(block.id, mat.id)}
+                              className="text-slate-400 hover:text-red-600"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
                     </div>
+                  )}
 
-                    <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
-                      <input
-                        value={block.bulletin.title}
+                  {activeTab === 'bulletin' && (
+                    <div className="space-y-2 p-3.5">
+                      <div className="grid gap-2 sm:grid-cols-[1fr_auto]">
+                        <input
+                          value={block.bulletin.title}
+                          onChange={(e) =>
+                            updateBlock(block.id, {
+                              bulletin: { ...block.bulletin, title: e.target.value },
+                            })
+                          }
+                          placeholder="Bulletin title..."
+                          className="rounded-[5px] border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-[#0F172A] outline-none focus:border-slate-400"
+                        />
+                        <input
+                          type="date"
+                          value={block.bulletin.date}
+                          onChange={(e) =>
+                            updateBlock(block.id, {
+                              bulletin: { ...block.bulletin, date: e.target.value },
+                            })
+                          }
+                          className="rounded-[5px] border border-slate-200 bg-white px-2.5 py-1 text-xs text-[#0F172A] outline-none focus:border-slate-400"
+                        />
+                      </div>
+                      <textarea
+                        value={block.bulletin.body}
                         onChange={(e) =>
                           updateBlock(block.id, {
-                            bulletin: { ...block.bulletin, title: e.target.value },
+                            bulletin: { ...block.bulletin, body: e.target.value },
                           })
                         }
-                        placeholder="Bulletin Headline (e.g. Winter Session Kickoff)"
-                        className="rounded-[7px] border border-amber-200 bg-white px-3 py-1.5 text-xs font-bold text-[var(--navy)] outline-none focus:border-emerald-500"
-                      />
-                      <input
-                        type="date"
-                        value={block.bulletin.date}
-                        onChange={(e) =>
-                          updateBlock(block.id, {
-                            bulletin: { ...block.bulletin, date: e.target.value },
-                          })
-                        }
-                        className="rounded-[7px] border border-amber-200 bg-white px-3 py-1.5 text-xs text-[var(--navy)] outline-none focus:border-emerald-500"
+                        rows={2}
+                        placeholder="Bulletin message..."
+                        className="w-full rounded-[5px] border border-slate-200 bg-white p-2 text-xs text-[#0F172A] outline-none focus:border-slate-400"
                       />
                     </div>
-
-                    <textarea
-                      value={block.bulletin.body}
-                      onChange={(e) =>
-                        updateBlock(block.id, {
-                          bulletin: { ...block.bulletin, body: e.target.value },
-                        })
-                      }
-                      rows={3}
-                      placeholder="Family announcement text, outdoor gear reminders, and schedule notes..."
-                      className="w-full rounded-[7px] border border-amber-200 bg-white p-2.5 text-xs leading-relaxed text-[var(--navy)] outline-none focus:border-emerald-500"
-                    />
-                  </div>
+                  )}
                 </div>
               )}
             </div>
           )
         })}
-      </section>
+      </div>
     </div>
   )
 }

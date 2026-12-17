@@ -1,7 +1,7 @@
 'use client'
 
 import { useId, useState, type ChangeEvent, type FormEvent } from 'react'
-import { Plus, Trash2, Upload, X } from 'lucide-react'
+import { Plus, Trash2, Upload, X, ChevronDown, UserPlus, Database } from 'lucide-react'
 import {
   AUDIENCE_TAG_LABELS,
   parseExternalAudienceCsv,
@@ -76,7 +76,12 @@ export default function SubscribersAndSegmentsPanel({
   const [deletingId, setDeletingId] = useState<string | null>(null)
 
   const [showAddPanel, setShowAddPanel] = useState(false)
-  const [addMode, setAddMode] = useState<'single' | 'csv'>('single')
+  const [showAddMenu, setShowAddMenu] = useState(false)
+  const [addMode, setAddMode] = useState<'single' | 'csv' | 'database'>('single')
+  const [dbSelectedIds, setDbSelectedIds] = useState<string[]>([])
+  const [dbSearch, setDbSearch] = useState('')
+  const [dbTag, setDbTag] = useState<ExternalAudienceTag>('community')
+  const [importingDb, setImportingDb] = useState(false)
 
   const [showGroupForm, setShowGroupForm] = useState(false)
   const [groupName, setGroupName] = useState('')
@@ -209,7 +214,7 @@ export default function SubscribersAndSegmentsPanel({
                       : 'font-semibold text-[#64748B] hover:text-[#0F172A]'
                   }`}
                 >
-                  Single subscriber
+                  Single contact
                 </button>
                 <button
                   type="button"
@@ -223,6 +228,19 @@ export default function SubscribersAndSegmentsPanel({
                   }`}
                 >
                   Import CSV
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={addMode === 'database'}
+                  onClick={() => setAddMode('database')}
+                  className={`rounded-[5px] px-3 py-1.5 text-xs transition-all ${
+                    addMode === 'database'
+                      ? 'bg-white font-bold text-[#0F172A] shadow-sm'
+                      : 'font-semibold text-[#64748B] hover:text-[#0F172A]'
+                  }`}
+                >
+                  Pick from school database
                 </button>
               </div>
             </div>
@@ -284,10 +302,10 @@ export default function SubscribersAndSegmentsPanel({
                 </button>
               </form>
             </div>
-          ) : (
+          ) : addMode === 'csv' ? (
             <div className="mt-4">
               <p id={`${uid}-format`} className="text-xs text-[#64748B]">
-                Upload CSV with name, email, and tags.
+                Supports CSV exports with name, email, and optional tags.
               </p>
               <form className="mt-3 space-y-3" onSubmit={(e) => void importCsv(e)}>
                 <div
@@ -308,7 +326,7 @@ export default function SubscribersAndSegmentsPanel({
                 >
                   <Upload className="mx-auto h-5 w-5 text-[#64748B]" aria-hidden="true" />
                   <p className="mt-1.5 text-xs font-medium text-[#0F172A]">
-                    Drag and drop CSV here, or{' '}
+                    Drag and drop your contacts CSV here, or{' '}
                     <label className="cursor-pointer font-semibold text-[#0E9E72] underline underline-offset-2">
                       browse file
                       <input
@@ -335,7 +353,7 @@ export default function SubscribersAndSegmentsPanel({
                   />
                 </label>
                 <button type="submit" className={btnPrimary} disabled={reading || importing || !csvText.trim()}>
-                  {importing ? 'Importing...' : reading ? 'Reading CSV...' : 'Import & save contacts'}
+                  {importing ? 'Importing...' : reading ? 'Reading CSV...' : 'Import contacts CSV'}
                 </button>
                 {errors.length > 0 && (
                   <ul role="alert" className="space-y-1 rounded-[7px] border border-[#DC2626]/30 bg-[#FEF2F2] p-3 text-xs text-[#DC2626]">
@@ -345,6 +363,156 @@ export default function SubscribersAndSegmentsPanel({
                   </ul>
                 )}
               </form>
+            </div>
+          ) : (
+            <div className="mt-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <p className="text-xs text-[#64748B]">
+                  Check contacts from your school database to add them to an audience segment.
+                </p>
+                <div className="flex items-center gap-2">
+                  <label htmlFor={`${uid}-db-tag`} className="text-xs font-semibold text-[#0F172A]">
+                    Audience segment:
+                  </label>
+                  <select
+                    id={`${uid}-db-tag`}
+                    value={dbTag}
+                    onChange={(e) => setDbTag(e.target.value as ExternalAudienceTag)}
+                    className="rounded-[7px] border border-[#CBD5E1] bg-white px-3 py-1.5 text-xs font-bold text-[#0F172A] outline-none transition focus:border-[#0F172A] focus:ring-2 focus:ring-[#10B981]"
+                  >
+                    {VALID_AUDIENCE_TAGS.map((t) => (
+                      <option key={t} value={t}>
+                        {AUDIENCE_TAG_LABELS[t]}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              {(() => {
+                const q = dbSearch.trim().toLowerCase()
+                const filtered = q
+                  ? allContacts.filter(
+                      (c) =>
+                        c.name.toLowerCase().includes(q) ||
+                        c.email.toLowerCase().includes(q) ||
+                        c.category.toLowerCase().includes(q),
+                    )
+                  : allContacts
+
+                return (
+                  <div className="space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="relative flex-1">
+                        <input
+                          type="search"
+                          value={dbSearch}
+                          onChange={(e) => setDbSearch(e.target.value)}
+                          placeholder="Search database contacts by name or email..."
+                          aria-label="Search database contacts"
+                          className={field}
+                        />
+                      </div>
+                      {filtered.length > 0 && (
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const toAdd = filtered.map((c) => c.id)
+                              setDbSelectedIds((prev) => [...new Set([...prev, ...toAdd])])
+                            }}
+                            className="rounded-[6px] border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-[#0F172A] hover:bg-slate-100"
+                          >
+                            Select all ({filtered.length})
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const toRemove = new Set(filtered.map((c) => c.id))
+                              setDbSelectedIds((prev) => prev.filter((id) => !toRemove.has(id)))
+                            }}
+                            className="rounded-[6px] border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-100"
+                          >
+                            Deselect all
+                          </button>
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="max-h-60 overflow-y-auto rounded-[8px] border border-slate-200 bg-white divide-y divide-slate-100">
+                      {allContacts.length === 0 ? (
+                        <p className="px-3 py-4 text-xs text-slate-500">
+                          No database contacts found.
+                        </p>
+                      ) : filtered.length === 0 ? (
+                        <p className="px-3 py-4 text-xs text-slate-500">
+                          No contacts match &ldquo;{dbSearch}&rdquo;.
+                        </p>
+                      ) : (
+                        filtered.map((c) => {
+                          const checked = dbSelectedIds.includes(c.id)
+                          return (
+                            <label
+                              key={c.id}
+                              className="flex cursor-pointer items-center justify-between gap-3 px-3 py-2 text-xs hover:bg-slate-50"
+                            >
+                              <span className="flex min-w-0 items-center gap-2.5">
+                                <input
+                                  type="checkbox"
+                                  checked={checked}
+                                  onChange={() => {
+                                    setDbSelectedIds((prev) =>
+                                      prev.includes(c.id)
+                                        ? prev.filter((id) => id !== c.id)
+                                        : [...prev, c.id],
+                                    )
+                                  }}
+                                  className="h-4 w-4 shrink-0 rounded-[4px] border border-slate-300 text-[#10B981] focus:ring-[#10B981]"
+                                />
+                                <span className="truncate font-semibold text-[#0F172A]">{c.name}</span>
+                                <span className="truncate text-slate-500">&lt;{c.email}&gt;</span>
+                              </span>
+                              <span className="shrink-0 rounded-[4px] border border-slate-200 bg-[#F1F5F9] px-2 py-0.5 text-[11px] font-semibold text-[#475569]">
+                                {c.category}
+                              </span>
+                            </label>
+                          )
+                        })
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-3 pt-2">
+                      <button
+                        type="submit"
+                        disabled={importingDb || dbSelectedIds.length === 0}
+                        onClick={async () => {
+                          const selected = allContacts.filter((c) => dbSelectedIds.includes(c.id))
+                          if (selected.length === 0) return
+                          setImportingDb(true)
+                          const ok = await onBulkImport(
+                            selected.map((c) => ({
+                              name: c.name,
+                              email: c.email,
+                              tag: dbTag,
+                            })),
+                          )
+                          setImportingDb(false)
+                          if (ok) {
+                            setDbSelectedIds([])
+                            setShowAddPanel(false)
+                          }
+                        }}
+                        className={btnPrimary}
+                      >
+                        <Plus className="h-4 w-4" aria-hidden="true" />
+                        {importingDb
+                          ? 'Adding...'
+                          : `Add ${dbSelectedIds.length} contact${dbSelectedIds.length === 1 ? '' : 's'} to ${AUDIENCE_TAG_LABELS[dbTag]}`}
+                      </button>
+                    </div>
+                  </div>
+                )
+              })()}
             </div>
           )}
         </section>
@@ -380,14 +548,67 @@ export default function SubscribersAndSegmentsPanel({
                 ))}
               </select>
             </div>
-            <button
-              type="button"
-              onClick={() => setShowAddPanel((v) => !v)}
-              className={btnPrimary}
-            >
-              <Plus className="h-4 w-4" aria-hidden="true" />
-              Add
-            </button>
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setShowAddMenu((v) => !v)}
+                className={btnPrimary}
+                aria-expanded={showAddMenu}
+                aria-haspopup="menu"
+              >
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                <span>Add</span>
+                <ChevronDown className="h-3.5 w-3.5 text-white/80" aria-hidden="true" />
+              </button>
+
+              {showAddMenu && (
+                <>
+                  <div
+                    className="fixed inset-0 z-10"
+                    onClick={() => setShowAddMenu(false)}
+                    aria-hidden="true"
+                  />
+                  <div className="absolute right-0 top-full z-20 mt-1 w-56 rounded-[10px] border border-[#E2E8F0] bg-white p-1.5 shadow-lg">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAddMode('single')
+                        setShowAddPanel(true)
+                        setShowAddMenu(false)
+                      }}
+                      className="flex w-full items-center gap-2.5 rounded-[7px] px-3 py-2 text-left text-xs font-semibold text-[#0F172A] hover:bg-[#F1F5F9]"
+                    >
+                      <UserPlus className="h-4 w-4 text-[#10B981]" aria-hidden="true" />
+                      Single contact
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAddMode('csv')
+                        setShowAddPanel(true)
+                        setShowAddMenu(false)
+                      }}
+                      className="flex w-full items-center gap-2.5 rounded-[7px] px-3 py-2 text-left text-xs font-semibold text-[#0F172A] hover:bg-[#F1F5F9]"
+                    >
+                      <Upload className="h-4 w-4 text-[#10B981]" aria-hidden="true" />
+                      Import CSV
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAddMode('database')
+                        setShowAddPanel(true)
+                        setShowAddMenu(false)
+                      }}
+                      className="flex w-full items-center gap-2.5 rounded-[7px] px-3 py-2 text-left text-xs font-semibold text-[#0F172A] hover:bg-[#F1F5F9]"
+                    >
+                      <Database className="h-4 w-4 text-[#10B981]" aria-hidden="true" />
+                      Pick from school database
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
           </div>
         </div>
 

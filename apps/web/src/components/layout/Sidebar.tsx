@@ -78,6 +78,7 @@ const icons = {
   'policy-consents': ShieldCheck,
   account: Settings,
   family: Users,
+  community: Users,
   feed: Camera,
   activity: Camera,
   planning: BookOpen,

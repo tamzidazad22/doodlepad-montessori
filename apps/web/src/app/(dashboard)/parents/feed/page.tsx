@@ -1,3 +1,7 @@
+import { redirect } from 'next/navigation'
+import { createClient } from '@/lib/supabase/server'
+import { getUserRole, isOperatorRole } from '@/lib/auth/roles'
+import { getTeacherWorkspace } from '@/lib/portal-server'
 import { PortalPage } from '@/components/portal/PortalPage'
 import { getParentBase } from '@/lib/parent-portal-server'
 import { pickChild } from '@/lib/parent-view'
@@ -9,6 +13,27 @@ export default async function ParentDailyFeedPage({
 }: {
   searchParams: Promise<{ child?: string; date?: string }>
 }) {
+  const db = await createClient()
+  const {
+    data: { user },
+  } = await db.auth.getUser()
+
+  if (!user) redirect('/login')
+
+  const role = getUserRole(user)
+
+  if (role === 'teacher_guide') {
+    const workspace = await getTeacherWorkspace(user).catch(() => null)
+    if (workspace && workspace.classes.length > 0) {
+      redirect(`/classes/${workspace.classes[0].id}/daily-feed`)
+    }
+    redirect('/classes')
+  }
+
+  if (isOperatorRole(role)) {
+    redirect('/classes')
+  }
+
   const { child: childParam, date: dateParam } = await searchParams
   const base = await getParentBase()
   const selectedChildId = pickChild(childParam, base.children)
