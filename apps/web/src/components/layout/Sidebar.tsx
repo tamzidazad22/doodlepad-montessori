@@ -273,10 +273,73 @@ export function Sidebar({
   const titledGroups = groups.filter((g) => Boolean(g.groupTitle))
   const activeTitledGroup = titledGroups.find((g) => isGroupActive(g))?.groupTitle
 
-  const [selectedModule, setSelectedModule] = useState<string>(() => 'all')
-  const effectiveSelectedModule = titledGroups.some((g) => g.groupTitle === selectedModule)
-    ? selectedModule
-    : 'all'
+  const [selectedModule, setSelectedModule] = useState<string>(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        const stored = localStorage.getItem('doodlepad:sidebar-module')
+        if (stored === 'all') return 'all'
+        if (activeTitledGroup) return activeTitledGroup
+        if (stored && titledGroups.some((g) => g.groupTitle === stored)) {
+          return stored
+        }
+      } catch {
+        // Storage not available
+      }
+    }
+    return activeTitledGroup || 'all'
+  })
+
+  // Validate that selectedModule is 'all' or in titledGroups
+  const isSelectedModuleValid =
+    selectedModule === 'all' || titledGroups.some((g) => g.groupTitle === selectedModule)
+  const effectiveSelectedModule = isSelectedModuleValid ? selectedModule : 'all'
+
+  // Auto-sync selected module when route changes to another module
+  const lastLocationRef = useRef('')
+  useEffect(() => {
+    const currentLocation = `${path}:${section}`
+    if (lastLocationRef.current !== currentLocation) {
+      lastLocationRef.current = currentLocation
+      const activeGroup = titledGroups.find((g) => isGroupActive(g))
+      if (
+        activeGroup?.groupTitle &&
+        effectiveSelectedModule !== 'all' &&
+        effectiveSelectedModule !== activeGroup.groupTitle
+      ) {
+        setSelectedModule(activeGroup.groupTitle)
+        try {
+          localStorage.setItem('doodlepad:sidebar-module', activeGroup.groupTitle)
+        } catch {
+          // ignore
+        }
+      }
+    }
+  }, [path, section, titledGroups, effectiveSelectedModule])
+
+  const handleSelectModule = (mod: string) => {
+    setSelectedModule(mod)
+    try {
+      localStorage.setItem('doodlepad:sidebar-module', mod)
+    } catch {
+      // ignore
+    }
+    if (mod !== 'all') {
+      setExpandedSections((prev) => ({ ...prev, [mod]: true }))
+      const targetGroup = titledGroups.find((g) => g.groupTitle === mod)
+      const firstLink = targetGroup?.links[0]
+      if (firstLink?.href) {
+        router.push(firstLink.href)
+      }
+    }
+  }
+
+  const isFiltered = effectiveSelectedModule !== 'all'
+  const visibleGroups = isFiltered
+    ? [
+        ...groups.filter((g) => !g.groupTitle),
+        ...groups.filter((g) => g.groupTitle === effectiveSelectedModule),
+      ]
+    : groups
 
   const activeModuleTitle = effectiveSelectedModule === 'all' ? 'All Modules' : effectiveSelectedModule
   const ActiveModuleIcon = effectiveSelectedModule === 'all' ? Globe : getModuleIcon(effectiveSelectedModule)
@@ -296,21 +359,15 @@ export function Sidebar({
   const [expandedForLocation, setExpandedForLocation] = useState(navigationLocation)
   if (expandedForLocation !== navigationLocation) {
     setExpandedForLocation(navigationLocation)
-    if (selectedModule !== 'all' && selectedModule !== activeTitledGroup) {
-      setSelectedModule('all')
+    const activeGroup = groups.find((g) => isGroupActive(g))
+    if (activeGroup?.groupTitle) {
+      setExpandedSections((prev) => {
+        if (!prev[activeGroup.groupTitle!]) {
+          return { ...prev, [activeGroup.groupTitle!]: true }
+        }
+        return prev
+      })
     }
-    if (activeTitledGroup && !expandedSections[activeTitledGroup]) {
-      setExpandedSections((prev) => ({ ...prev, [activeTitledGroup]: true }))
-    }
-  }
-
-  const handleSelectModule = (mod: string) => {
-    setSelectedModule(mod)
-    if (mod === 'all') return
-
-    setExpandedSections((prev) => ({ ...prev, [mod]: true }))
-    const firstLink = titledGroups.find((g) => g.groupTitle === mod)?.links[0]
-    if (firstLink) router.push(firstLink.href)
   }
 
   const toggleSection = (key: string) => {
@@ -722,9 +779,19 @@ export function Sidebar({
             aria-label="Main sections"
             className="flex-1 space-y-1.5 overflow-y-auto px-3 py-3 scrollbar-none [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]"
           >
-          {groups.map((group, groupIdx) => {
+          {visibleGroups.map((group, groupIdx) => {
             const groupKey = group.groupTitle || `group-${groupIdx}`
             const hasTitle = Boolean(group.groupTitle)
+
+            if (isFiltered) {
+              return (
+                <div key={groupKey} className="space-y-1">
+                  <div className="space-y-1">
+                    {group.links.map((l) => renderNavLink(l, true))}
+                  </div>
+                </div>
+              )
+            }
 
             const isOpen = hasTitle ? Boolean(expandedSections[groupKey]) : true
             const sectionSlug = slugify(groupKey)

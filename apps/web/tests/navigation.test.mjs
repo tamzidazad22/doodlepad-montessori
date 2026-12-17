@@ -20,7 +20,7 @@ test('operator has grouped navigation sections', () => {
   const groups = n.primaryNavigation('operator')
   assert.deepEqual(
     groups.map((g) => g.groupTitle),
-    ['Overview', 'Communication', 'Students & Admissions', 'Learning & Studios', 'Finance', 'Administration'],
+    ['Overview', 'Communication', 'Students & Admissions', 'Campus Management', 'Learning & Studios', 'Finance', 'Administration'],
   )
   assert.deepEqual(
     groups.flatMap((g) => g.links).map((l) => l.label),
@@ -34,6 +34,9 @@ test('operator has grouped navigation sections', () => {
       'Students',
       'Enrollment',
       'Forms',
+      'Programs & Cohorts',
+      'Admissions & Registration',
+      'Deposits & Aid',
       'Classes',
       'Schedule',
       'Curriculum',
@@ -104,7 +107,7 @@ test('teacher navigation excludes school administration', () => {
   )
   assert.deepEqual(
     groups.flatMap((g) => g.links).map((l) => l.label),
-    ["Today's Hub", 'Sessions Calendar', 'Weekly Theme', 'Whiteboard', 'Assignments', 'My Classes', 'Student Progress', 'Messages'],
+    ["Today's Hub", 'Sessions Calendar', 'Weekly Theme', 'Whiteboard', 'Assignments', 'Timesheets', 'My Classes', 'Classroom Moments', 'Student Progress', 'Messages'],
   )
 })
 

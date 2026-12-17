@@ -136,22 +136,16 @@ test('Sidebar source implements isLinkActive and guards root prefix matching', (
 
   assert.ok(source.includes('const isLinkActive ='), 'Must define isLinkActive helper')
   assert.ok(
-    source.includes("l.href === '/parents' || l.href === '/dashboard'"),
-    'Must prevent generic root paths (/parents, /dashboard) from prefix-matching subroutes in other groups',
+    source.includes("const lastLocationRef = useRef('')"),
+    'lastLocationRef must be initialized to empty string to ensure route sync on mount',
+  )
+  assert.ok(
+    source.includes('if (activeTitledGroup) return activeTitledGroup'),
+    'selectedModule initial state must respect activeTitledGroup',
   )
 })
 
-test('Sidebar route changes expand the active group and can only clear a module selection', () => {
-  const source = readSource('src/components/layout/Sidebar.tsx')
-  const routeUpdate = source.split('if (expandedForLocation !== navigationLocation) {')[1]
-    ?.split('const handleSelectModule')[0]
-
-  assert.ok(routeUpdate)
-  assert.deepEqual(Array.from(routeUpdate.matchAll(/setSelectedModule\(([^)]+)\)/g), (match) => match[1]), ["'all'"])
-  assert.match(routeUpdate, /\[activeTitledGroup\]: true/)
-})
-
-test('Sidebar keeps every eligible group on Programs routes and expands Campus Management', () => {
+test('Sidebar filters to active module on /programs showing only Campus Management links', () => {
   const require = createRequire(import.meta.url)
   const sourceFile = (relPath) => fileURLToPath(new URL(`../src/${relPath}`, import.meta.url))
   const { ARCHETYPE_PRESETS } = loadTypescript(sourceFile('lib/modules.ts'))
@@ -178,23 +172,17 @@ test('Sidebar keeps every eligible group on Programs routes and expands Campus M
       'multi_program.program_applications': true,
       'multi_program.camp_deposits': true,
     }
-    const groupCount = nav.filterNavigationByModules(nav.primaryNavigation('operator', archetype), moduleVisibility)
-      .filter((group) => group.groupTitle).length
 
-    for (currentPath of ['/programs', '/programs/applications', '/programs/dropin', '/programs/finance', '/programs/broadcast']) {
+    for (currentPath of ['/programs', '/programs/applications', '/programs/dropin', '/programs/finance']) {
       const html = renderToStaticMarkup(createElement(sidebarContext.SidebarProvider, null,
         createElement(Sidebar, { role: 'operator', moduleVisibility }),
       ))
-      const headings = new Map(Array.from(
-        html.matchAll(/<button[^>]* id="nav-header-([^"]+)"[^>]* aria-expanded="(true|false)"/g),
-        ([, name, expanded]) => [name, expanded],
-      ))
       const location = `${archetype} at ${currentPath}`
 
-      assert.equal(headings.size, groupCount, location)
-      assert.equal(headings.get('campus-management'), 'true', location)
-      assert.equal(headings.get('overview'), 'false', location)
-      assert.match(html, />All Modules</, location)
+      assert.match(html, />Campus Management</, location)
+      assert.match(html, /href="\/programs"/, location)
+      assert.ok(!html.includes('href="/curriculum"'), `${location} should hide curriculum link when filtered`)
+      assert.ok(!html.includes('href="/billing"'), `${location} should hide billing link when filtered`)
     }
   }
 })

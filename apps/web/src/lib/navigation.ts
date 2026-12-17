@@ -100,6 +100,8 @@ export function navigationSection(role: UserRole, path: string, tab = ''): strin
       matchesPath(path, '/teacher-learners') ||
       matchesPath(path, '/learners')
     ) return 'classes'
+    if (matchesPath(path, '/parents/feed')) return 'feed'
+    if (matchesPath(path, '/staff')) return tab === 'timesheets' ? 'timesheets' : 'staff'
     if (matchesPath(path, '/teacher-progress')) return 'progress'
     if (matchesPath(path, '/gradebook')) return 'gradebook'
     if (matchesPath(path, '/whiteboard')) return 'whiteboard'
@@ -347,6 +349,14 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
         links: [
           { href: '/teacher-home', label: 'Today', section: 'today', icon: 'home' },
           { href: '/classes/room-log', label: 'Room Log', section: 'room-log', icon: 'feed', module: 'daily_care', submodule: 'daily_care.infant_toddler_routines' },
+          { href: '/parents/feed', label: 'Classroom Moments', section: 'feed', icon: 'feed', module: 'feed', submodule: 'feed.classroom_moments' },
+          { href: '/staff?tab=timesheets', label: 'Timesheets', section: 'timesheets', icon: 'timesheets', submodule: 'staff.timeclock_timesheets' },
+        ],
+      },
+      {
+        groupTitle: 'My Rooms',
+        links: [
+          { href: '/classes', label: 'My Rooms', section: 'classes', icon: 'classes' },
         ],
       },
       {
@@ -368,12 +378,14 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
           { href: '/weekly-theme', label: 'Weekly Theme', section: 'weekly-theme', icon: 'curriculum', module: 'curriculum', submodule: 'curriculum.weekly_themes' },
           { href: '/whiteboard', label: 'Whiteboard', section: 'whiteboard', icon: 'classes', module: 'curriculum', submodule: 'curriculum.whiteboard_studio' },
           { href: '/assignments', label: 'Assignments', section: 'assignments', icon: 'curriculum', module: 'curriculum', submodule: 'curriculum.assignments' },
+          { href: '/staff?tab=timesheets', label: 'Timesheets', section: 'timesheets', icon: 'timesheets', submodule: 'staff.timeclock_timesheets' },
         ],
       },
       {
         groupTitle: 'My Learners',
         links: [
-          { href: '/classes', label: 'My Classes', section: 'classes', icon: 'classes', module: 'scheduling', submodule: 'scheduling.timetables_routines', alternateSubmodule: 'scheduling.recurring_rooms' },
+          { href: '/classes', label: 'My Classes', section: 'classes', icon: 'classes' },
+          { href: '/parents/feed', label: 'Classroom Moments', section: 'feed', icon: 'feed', module: 'feed', submodule: 'feed.classroom_moments' },
           { href: '/teacher-progress', label: 'Student Progress', section: 'progress', icon: 'progress', module: 'portfolios', alternateModule: 'gradebook' },
           ...(archetype === 'hybrid_microschool'
             ? [{ href: '/gradebook', label: 'Gradebook', section: 'gradebook', icon: 'progress', module: 'gradebook' as const, submodule: 'gradebook.academic_grading' as const, alternateSubmodule: 'gradebook.report_cards' as const }]
