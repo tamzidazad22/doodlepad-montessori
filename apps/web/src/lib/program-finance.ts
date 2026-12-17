@@ -463,3 +463,290 @@ export function getStaffProgram(staffNameOrEmail: string | null | undefined): Ti
   return null
 }
 
+export function matchGivingGardensProgramId(
+  programs: Array<{ id: string; name: string }>,
+  targetName: string,
+): string {
+  const targetLower = targetName.toLowerCase().trim()
+  const found = programs.find((p) => {
+    const pName = p.name.toLowerCase().trim()
+    return pName === targetLower || pName.includes(targetLower) || targetLower.includes(pName)
+  })
+  if (found) return found.id
+
+  if (targetLower.includes('farm') || targetLower.includes('forest')) {
+    const match = programs.find((p) => /farm|forest/i.test(p.name))
+    if (match) return match.id
+    return 'farm-and-forest'
+  }
+  if (targetLower.includes('little') || (targetLower.includes('willow') && !targetLower.includes('wild'))) {
+    const match = programs.find((p) => /little/i.test(p.name))
+    if (match) return match.id
+    return 'little-willows'
+  }
+  if (targetLower.includes('wild')) {
+    const match = programs.find((p) => /wild/i.test(p.name))
+    if (match) return match.id
+    return 'wild-willow'
+  }
+  if (targetLower.includes('camp')) {
+    const match = programs.find((p) => /camp/i.test(p.name))
+    if (match) return match.id
+    return 'summer-camps'
+  }
+
+  return targetName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '')
+}
+
+export function getGivingGardensSeedRecords(
+  programs: Array<{ id: string; name: string }>,
+): ProgramFinanceRecord[] {
+  const farmForestId = matchGivingGardensProgramId(programs, 'Farm & Forest')
+  const littleWillowsId = matchGivingGardensProgramId(programs, 'Little Willows')
+  const wildWillowId = matchGivingGardensProgramId(programs, 'Wild Willow')
+  const summerCampId = matchGivingGardensProgramId(programs, 'Summer Camps')
+
+  return [
+    {
+      id: 'gg-rec-owen-brandt',
+      learnerName: 'Owen Brandt',
+      householdName: 'Brandt Family',
+      programId: farmForestId,
+      tuition: 850,
+      depositAmount: 14,
+      depositStatus: 'paid',
+      paymentLink: '',
+      aidTier: 'none',
+      workTradeEntries: [],
+    },
+    {
+      id: 'gg-rec-lila-brandt',
+      learnerName: 'Lila Brandt',
+      householdName: 'Brandt Family',
+      programId: littleWillowsId,
+      tuition: 650,
+      depositAmount: 14,
+      depositStatus: 'paid',
+      paymentLink: '',
+      aidTier: 'sibling_discount',
+      workTradeEntries: [],
+    },
+    {
+      id: 'gg-rec-jaylen-hollis',
+      learnerName: 'Jaylen Hollis',
+      householdName: 'Hollis Family',
+      programId: farmForestId,
+      tuition: 850,
+      depositAmount: 14,
+      depositStatus: 'pending',
+      paymentLink: '',
+      aidTier: 'none',
+      workTradeEntries: [],
+    },
+    {
+      id: 'gg-rec-nora-kowalski',
+      learnerName: 'Nora Kowalski',
+      householdName: 'Kowalski Family',
+      programId: farmForestId,
+      tuition: 850,
+      depositAmount: 14,
+      depositStatus: 'paid',
+      paymentLink: '',
+      aidTier: 'half_aid', // 50% DEKKO Foundation Grant
+      workTradeEntries: [],
+    },
+    {
+      id: 'gg-rec-henry-kowalski',
+      learnerName: 'Henry Kowalski',
+      householdName: 'Kowalski Family',
+      programId: farmForestId,
+      tuition: 850,
+      depositAmount: 14,
+      depositStatus: 'paid',
+      paymentLink: '',
+      aidTier: 'half_aid', // 50% DEKKO Foundation Grant
+      workTradeEntries: [],
+    },
+    {
+      id: 'gg-rec-violet-fischer',
+      learnerName: 'Violet Fischer',
+      householdName: 'Fischer Family',
+      programId: wildWillowId,
+      tuition: 750,
+      depositAmount: 14,
+      depositStatus: 'paid',
+      paymentLink: '',
+      aidTier: 'none',
+      workTradeEntries: [
+        {
+          id: 'work-fischer-hoop-house',
+          date: '2026-12-12',
+          description: 'Greenhouse prep & hoop house repair',
+          hours: 25,
+        },
+      ],
+    },
+    {
+      id: 'gg-rec-summer-camp-2026',
+      learnerName: 'Summer Nature Camp 2026 Deposit',
+      householdName: 'Giving Gardens Summer Camp',
+      programId: summerCampId,
+      tuition: 150,
+      depositAmount: 150,
+      depositStatus: 'paid',
+      paymentLink: '',
+      aidTier: 'none',
+      workTradeEntries: [],
+    },
+  ]
+}
+
+export interface CampusParentInvoice {
+  id: string
+  school_id: string | null
+  family_id?: string | null
+  title: string
+  description: string | null
+  amount: number
+  currency: string | null
+  due_date: string | null
+  period_start?: string | null
+  period_end?: string | null
+  credit_applied_amount?: number | null
+  status: 'sent' | 'paid' | 'void' | 'draft'
+  paid_at: string | null
+  offline_paid_amount?: number | null
+  payment_method?: string | null
+  receipt_url?: string | null
+  students?: { first_name: string; last_name: string } | null
+  line_items?: Array<{
+    id: string
+    description: string
+    amount: number
+    kind: 'tuition' | 'discount' | 'scholarship' | 'fee' | 'proration'
+  }> | null
+}
+
+export function createParentInvoicesFromCampusFinance(
+  records: ProgramFinanceRecord[],
+  programs: Array<{ id: string; name: string }>,
+  schoolId: string,
+  options?: {
+    parentEmail?: string | null
+    children?: Array<{ first_name: string; last_name: string }>
+  },
+): CampusParentInvoice[] {
+  const progMap = new Map(programs.map((p) => [p.id, p.name]))
+
+  // If specific children were passed, check if any match records
+  let filteredRecords = records
+  if (options?.children && options.children.length > 0) {
+    const childMatches = records.filter((r) =>
+      options.children!.some(
+        (c) =>
+          r.learnerName.toLowerCase().includes(c.first_name.toLowerCase()) &&
+          r.learnerName.toLowerCase().includes(c.last_name.toLowerCase()),
+      ),
+    )
+    if (childMatches.length > 0) {
+      filteredRecords = childMatches
+    }
+  }
+
+  return filteredRecords.map((record) => {
+    const programName = progMap.get(record.programId) || 'Giving Gardens Nature Program'
+    const detail = calculateProgramFinance(record, 10)
+    const nameParts = record.learnerName.split(' ')
+    const firstName = nameParts[0] || record.learnerName
+    const lastName = nameParts.slice(1).join(' ') || ''
+
+    const line_items: Array<{
+      id: string
+      description: string
+      amount: number
+      kind: 'tuition' | 'discount' | 'scholarship' | 'fee' | 'proration'
+    }> = [
+      {
+        id: `${record.id}-tuition`,
+        description: `${programName} Base Tuition`,
+        amount: record.tuition,
+        kind: 'tuition',
+      },
+    ]
+
+    if (detail.aidAmount > 0) {
+      let aidLabel = 'DEKKO Foundation Aid Grant'
+      if (record.aidTier === 'sibling_discount') {
+        aidLabel = 'Sibling Discount (10%)'
+      } else if (record.aidTier === 'half_aid' || record.aidTier === 'half') {
+        aidLabel = 'DEKKO 50% Foundation Grant'
+      } else if (record.aidTier === 'full') {
+        aidLabel = 'DEKKO 100% Full Foundation Award'
+      } else if (record.aidTier === 'quarter') {
+        aidLabel = 'Choice Voucher Co-Pay Subsidy (25%)'
+      }
+
+      line_items.push({
+        id: `${record.id}-aid`,
+        description: aidLabel,
+        amount: -detail.aidAmount,
+        kind: 'scholarship',
+      })
+    }
+
+    if (record.depositStatus === 'paid' && detail.depositCredit > 0) {
+      line_items.push({
+        id: `${record.id}-deposit`,
+        description: `Seat Deposit Paid Credit ($${record.depositAmount})`,
+        amount: -detail.depositCredit,
+        kind: 'discount',
+      })
+    }
+
+    if (detail.workTradeCredit > 0) {
+      line_items.push({
+        id: `${record.id}-worktrade`,
+        description: `Volunteer Work-Trade Credit (${detail.volunteerHours} hrs @ $10/hr)`,
+        amount: -detail.workTradeCredit,
+        kind: 'discount',
+      })
+    }
+
+    const isFullyPaid = detail.balanceDue <= 0
+    return {
+      id: `campus-inv-${record.id}`,
+      school_id: schoolId,
+      family_id: null,
+      title: `${programName} Tuition · ${record.learnerName}`,
+      description: `${programName} · Seat Deposit: ${
+        record.depositStatus === 'paid' ? 'Paid ($14.00)' : 'Pending ($14.00)'
+      }${
+        detail.aidAmount > 0
+          ? ` · ${
+              record.aidTier === 'sibling_discount'
+                ? 'Sibling Discount (10%)'
+                : 'DEKKO 50% Foundation Grant'
+            }`
+          : ''
+      }${detail.workTradeCredit > 0 ? ` · Work-Trade Credit (${detail.volunteerHours}h)` : ''}`,
+      amount: record.tuition,
+      currency: 'USD',
+      due_date: '2026-12-20',
+      period_start: '2026-12-01',
+      period_end: '2026-12-31',
+      credit_applied_amount: detail.aidAmount + detail.depositCredit + detail.workTradeCredit,
+      status: isFullyPaid ? 'paid' : 'sent',
+      paid_at: isFullyPaid ? '2026-12-01T12:00:00Z' : null,
+      offline_paid_amount: detail.depositCredit,
+      payment_method: record.depositStatus === 'paid' ? 'stripe' : null,
+      receipt_url: null,
+      students: {
+        first_name: firstName,
+        last_name: lastName,
+      },
+      line_items,
+    }
+  })
+}
+
+

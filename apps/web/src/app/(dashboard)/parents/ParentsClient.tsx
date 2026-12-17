@@ -635,24 +635,7 @@ export default function ParentsClient({ initialAnnouncements, classes, scope = '
                     <div className="flex flex-wrap gap-2 pt-1">
                       {classes.map((c) => {
                         const isSelected = form.selected_class_ids.includes(c.id)
-                        const availableCategories = useMemo(() => {
-    const set = new Set<string>()
-    for (const ann of announcements) {
-      const { category } = parseTitleAndCategory(ann.title)
-      if (category) set.add(category)
-    }
-    return Array.from(set)
-  }, [announcements])
-
-  const filteredAnnouncements = useMemo(() => {
-    if (selectedCategoryFilter === 'all') return announcements
-    return announcements.filter((ann) => {
-      const { category } = parseTitleAndCategory(ann.title)
-      return (category || 'General').toLowerCase() === selectedCategoryFilter.toLowerCase()
-    })
-  }, [announcements, selectedCategoryFilter])
-
-  return (
+                        return (
                           <button
                             key={c.id}
                             type="button"

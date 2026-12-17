@@ -24,7 +24,9 @@ import {
   EXTENDED_AID_TIERS,
   formatProgramMoney,
   generateGrantReportCsv,
+  getGivingGardensSeedRecords,
   GRANT_COMPETENCY_OUTCOMES,
+  matchGivingGardensProgramId,
   type AidTier,
   type ProgramFinanceRecord,
 } from '@/lib/program-finance'
@@ -99,138 +101,7 @@ export const PROGRAM_TUITION_SCHEDULES = [
   },
 ]
 
-export function matchGivingGardensProgramId(programs: Program[], targetName: string): string {
-  const targetLower = targetName.toLowerCase().trim()
-  const found = programs.find((p) => {
-    const pName = p.name.toLowerCase().trim()
-    return pName === targetLower || pName.includes(targetLower) || targetLower.includes(pName)
-  })
-  if (found) return found.id
 
-  if (targetLower.includes('farm') || targetLower.includes('forest')) {
-    const match = programs.find((p) => /farm|forest/i.test(p.name))
-    if (match) return match.id
-    return 'farm-and-forest'
-  }
-  if (targetLower.includes('little') || (targetLower.includes('willow') && !targetLower.includes('wild'))) {
-    const match = programs.find((p) => /little/i.test(p.name))
-    if (match) return match.id
-    return 'little-willows'
-  }
-  if (targetLower.includes('wild')) {
-    const match = programs.find((p) => /wild/i.test(p.name))
-    if (match) return match.id
-    return 'wild-willow'
-  }
-  if (targetLower.includes('camp')) {
-    const match = programs.find((p) => /camp/i.test(p.name))
-    if (match) return match.id
-    return 'summer-camps'
-  }
-
-  return targetName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '')
-}
-
-export function getGivingGardensSeedRecords(programs: Program[]): ProgramFinanceRecord[] {
-  const farmForestId = matchGivingGardensProgramId(programs, 'Farm & Forest')
-  const littleWillowsId = matchGivingGardensProgramId(programs, 'Little Willows')
-  const wildWillowId = matchGivingGardensProgramId(programs, 'Wild Willow')
-  const summerCampId = matchGivingGardensProgramId(programs, 'Summer Camps')
-
-  return [
-    {
-      id: 'gg-rec-owen-brandt',
-      learnerName: 'Owen Brandt',
-      householdName: 'Brandt Family',
-      programId: farmForestId,
-      tuition: 850,
-      depositAmount: 14,
-      depositStatus: 'paid',
-      paymentLink: '',
-      aidTier: 'none',
-      workTradeEntries: [],
-    },
-    {
-      id: 'gg-rec-lila-brandt',
-      learnerName: 'Lila Brandt',
-      householdName: 'Brandt Family',
-      programId: littleWillowsId,
-      tuition: 650,
-      depositAmount: 14,
-      depositStatus: 'paid',
-      paymentLink: '',
-      aidTier: 'sibling_discount',
-      workTradeEntries: [],
-    },
-    {
-      id: 'gg-rec-jaylen-hollis',
-      learnerName: 'Jaylen Hollis',
-      householdName: 'Hollis Family',
-      programId: farmForestId,
-      tuition: 850,
-      depositAmount: 14,
-      depositStatus: 'pending',
-      paymentLink: '',
-      aidTier: 'none',
-      workTradeEntries: [],
-    },
-    {
-      id: 'gg-rec-nora-kowalski',
-      learnerName: 'Nora Kowalski',
-      householdName: 'Kowalski Family',
-      programId: farmForestId,
-      tuition: 850,
-      depositAmount: 14,
-      depositStatus: 'paid',
-      paymentLink: '',
-      aidTier: 'half_aid', // 50% DEKKO Foundation Grant
-      workTradeEntries: [],
-    },
-    {
-      id: 'gg-rec-henry-kowalski',
-      learnerName: 'Henry Kowalski',
-      householdName: 'Kowalski Family',
-      programId: farmForestId,
-      tuition: 850,
-      depositAmount: 14,
-      depositStatus: 'paid',
-      paymentLink: '',
-      aidTier: 'half_aid', // 50% DEKKO Foundation Grant
-      workTradeEntries: [],
-    },
-    {
-      id: 'gg-rec-violet-fischer',
-      learnerName: 'Violet Fischer',
-      householdName: 'Fischer Family',
-      programId: wildWillowId,
-      tuition: 750,
-      depositAmount: 14,
-      depositStatus: 'paid',
-      paymentLink: '',
-      aidTier: 'none',
-      workTradeEntries: [
-        {
-          id: 'work-fischer-hoop-house',
-          date: '2026-12-12',
-          description: 'Greenhouse prep & hoop house repair',
-          hours: 25,
-        },
-      ],
-    },
-    {
-      id: 'gg-rec-summer-camp-2026',
-      learnerName: 'Summer Nature Camp 2026 Deposit',
-      householdName: 'Giving Gardens Summer Camp',
-      programId: summerCampId,
-      tuition: 150,
-      depositAmount: 150,
-      depositStatus: 'paid',
-      paymentLink: '',
-      aidTier: 'none',
-      workTradeEntries: [],
-    },
-  ]
-}
 
 export default function ProgramsFinanceClient({
   schoolId,
@@ -497,19 +368,6 @@ export default function ProgramsFinanceClient({
 
       {activeTab === 'ledger' && (
         <>
-          <div className="grid gap-3 sm:grid-cols-3">
-            {[
-              ['Outstanding balance', formatProgramMoney(totals.balance)],
-              ['Deposits collected', formatProgramMoney(totals.deposits)],
-              ['Aid & work-trade', formatProgramMoney(totals.aidAndCredits)],
-            ].map(([label, value]) => (
-              <div key={label} className="rounded-xl border border-[var(--line)] bg-white p-5 shadow-sm">
-                <p className="text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">{label}</p>
-                <p className="mt-2 text-2xl font-bold tracking-tight text-[var(--navy)]">{value}</p>
-              </div>
-            ))}
-          </div>
-
           <div className="grid gap-5 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.35fr)]">
             <section className="overflow-hidden rounded-xl border border-[var(--line)] bg-white shadow-sm">
               <div className="border-b border-slate-100 px-5 py-4">

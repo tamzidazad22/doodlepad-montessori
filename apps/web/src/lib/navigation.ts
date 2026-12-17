@@ -95,6 +95,8 @@ export function navigationSection(role: UserRole, path: string, tab = ''): strin
   }
 
   if (role === 'teacher_guide') {
+    if (matchesPath(path, '/programs/content')) return 'program-content'
+    if (matchesPath(path, '/programs')) return 'programs'
     if (
       matchesPath(path, '/teacher-classes') ||
       matchesPath(path, '/classes') ||
@@ -352,6 +354,7 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
         groupTitle: 'Care',
         links: [
           { href: '/teacher-home', label: 'Today', section: 'today', icon: 'home' },
+          { href: '/programs/content', label: 'Cohort Content', section: 'program-content', icon: 'curriculum', submodule: 'multi_program.cohort_scoping' },
           { href: '/classes/room-log', label: 'Room Log', section: 'room-log', icon: 'feed', module: 'daily_care', submodule: 'daily_care.infant_toddler_routines' },
           { href: '/parents/feed', label: 'Classroom Moments', section: 'feed', icon: 'feed', module: 'feed', submodule: 'feed.classroom_moments' },
           { href: '/staff?tab=timesheets', label: 'Timesheets', section: 'timesheets', icon: 'timesheets', submodule: 'staff.timeclock_timesheets' },
@@ -378,6 +381,7 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
         groupTitle: 'Today',
         links: [
           { href: '/teacher-home', label: "Today's Hub", section: 'today', icon: 'home' },
+          { href: '/programs/content', label: 'Cohort Content', section: 'program-content', icon: 'curriculum', submodule: 'multi_program.cohort_scoping' },
           { href: '/sessions', label: archetype === 'elementary' ? 'Bell Schedule' : 'Sessions Calendar', section: 'schedule', icon: 'schedule', module: 'scheduling', submodule: 'scheduling.timetables_routines', alternateSubmodule: 'scheduling.recurring_rooms' },
           { href: '/weekly-theme', label: 'Weekly Theme', section: 'weekly-theme', icon: 'curriculum', module: 'curriculum', submodule: 'curriculum.weekly_themes' },
           { href: '/whiteboard', label: 'Whiteboard', section: 'whiteboard', icon: 'classes', module: 'curriculum', submodule: 'curriculum.whiteboard_studio' },
