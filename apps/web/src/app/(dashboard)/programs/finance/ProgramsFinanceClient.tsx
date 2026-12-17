@@ -7,16 +7,22 @@ import {
   Check,
   ChevronLeft,
   Copy,
+  Download,
+  FileSpreadsheet,
   HandCoins,
   Plus,
   ReceiptText,
+  Sparkles,
   X,
 } from 'lucide-react'
 import type { Program } from '@/lib/classes'
 import {
   AID_TIERS,
+  calculateGrantReportSummary,
   calculateProgramFinance,
   formatProgramMoney,
+  generateGrantReportCsv,
+  GRANT_COMPETENCY_OUTCOMES,
   type AidTier,
   type ProgramFinanceRecord,
 } from '@/lib/program-finance'
@@ -55,6 +61,7 @@ export default function ProgramsFinanceClient({
   canManageDeposits,
   canManageAid,
 }: Props) {
+  const [activeTab, setActiveTab] = useState<'ledger' | 'grant_reports'>('ledger')
   const [records, setRecords] = useState<ProgramFinanceRecord[]>([])
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [showAddRecord, setShowAddRecord] = useState(false)
@@ -83,6 +90,31 @@ export default function ProgramsFinanceClient({
       ),
     [hourlyRate, records],
   )
+
+  const grantSummary = useMemo(
+    () => calculateGrantReportSummary(records, hourlyRate),
+    [records, hourlyRate],
+  )
+
+  const handleDownloadCsv = () => {
+    const csv = generateGrantReportCsv(records, {
+      schoolName,
+      hourlyRate,
+      timestamp: new Date().toISOString(),
+    })
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.setAttribute(
+      'download',
+      `dekko-grant-outcome-report-${new Date().toISOString().slice(0, 10)}.csv`,
+    )
+    document.body.appendChild(link)
+    link.click()
+    document.body.removeChild(link)
+    URL.revokeObjectURL(url)
+  }
 
   const selectedSummary = selectedRecord
     ? calculateProgramFinance(selectedRecord, hourlyRate)
@@ -186,328 +218,571 @@ export default function ProgramsFinanceClient({
             Campus programs
           </Link>
           <h1 className="text-2xl font-bold tracking-tight text-[var(--navy)]">
-            Deposits & Aid
+            {activeTab === 'grant_reports' ? '501(c)(3) Grant & Foundation Reports' : 'Deposits & Aid'}
           </h1>
           <p className="max-w-2xl text-sm text-[var(--slate)]">
-            Track seat deposits, volunteer credits, and tuition awards for {schoolName}.
+            {activeTab === 'grant_reports'
+              ? 'Generate aggregate outcome and financial aid distribution reports for the DEKKO Foundation and grantors.'
+              : `Track seat deposits, volunteer credits, and tuition awards for ${schoolName}.`}
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => setShowAddRecord(true)}
-          disabled={programs.length === 0}
-          className="inline-flex items-center justify-center gap-2 rounded-[7px] bg-[var(--navy)] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[var(--navy-hover)] disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          <Plus className="h-4 w-4" />
-          Add finance record
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {activeTab === 'grant_reports' ? (
+            <button
+              type="button"
+              onClick={handleDownloadCsv}
+              className="inline-flex items-center justify-center gap-2 rounded-[7px] bg-[var(--navy)] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[var(--navy-hover)]"
+            >
+              <Download className="h-4 w-4" />
+              Download Grant Report (CSV)
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setShowAddRecord(true)}
+              disabled={programs.length === 0}
+              className="inline-flex items-center justify-center gap-2 rounded-[7px] bg-[var(--navy)] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[var(--navy-hover)] disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <Plus className="h-4 w-4" />
+              Add finance record
+            </button>
+          )}
+        </div>
       </header>
 
-      <div className="grid gap-3 sm:grid-cols-3">
-        {[
-          ['Outstanding balance', formatProgramMoney(totals.balance)],
-          ['Deposits collected', formatProgramMoney(totals.deposits)],
-          ['Aid & work-trade', formatProgramMoney(totals.aidAndCredits)],
-        ].map(([label, value]) => (
-          <div key={label} className="rounded-xl border border-[var(--line)] bg-white p-5 shadow-sm">
-            <p className="text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">{label}</p>
-            <p className="mt-2 text-2xl font-bold tracking-tight text-[var(--navy)]">{value}</p>
-          </div>
-        ))}
+      {/* Tabs */}
+      <div className="flex border-b border-[var(--line)]">
+        <button
+          type="button"
+          onClick={() => setActiveTab('ledger')}
+          className={`border-b-2 px-4 py-2.5 text-sm font-semibold transition-colors ${
+            activeTab === 'ledger'
+              ? 'border-[var(--navy)] text-[var(--navy)]'
+              : 'border-transparent text-slate-500 hover:text-slate-800'
+          }`}
+        >
+          Deposits &amp; Aid
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('grant_reports')}
+          className={`border-b-2 px-4 py-2.5 text-sm font-semibold transition-colors ${
+            activeTab === 'grant_reports'
+              ? 'border-[var(--navy)] text-[var(--navy)]'
+              : 'border-transparent text-slate-500 hover:text-slate-800'
+          }`}
+        >
+          Grant &amp; Foundation Reports
+        </button>
       </div>
 
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.35fr)]">
-        <section className="overflow-hidden rounded-xl border border-[var(--line)] bg-white shadow-sm">
-          <div className="border-b border-slate-100 px-5 py-4">
-            <h2 className="text-sm font-bold text-[var(--navy)]">Enrollment finances</h2>
-            <p className="mt-1 text-xs text-slate-500">Select a learner to manage their balance.</p>
+      {activeTab === 'ledger' && (
+        <>
+          <div className="grid gap-3 sm:grid-cols-3">
+            {[
+              ['Outstanding balance', formatProgramMoney(totals.balance)],
+              ['Deposits collected', formatProgramMoney(totals.deposits)],
+              ['Aid & work-trade', formatProgramMoney(totals.aidAndCredits)],
+            ].map(([label, value]) => (
+              <div key={label} className="rounded-xl border border-[var(--line)] bg-white p-5 shadow-sm">
+                <p className="text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">{label}</p>
+                <p className="mt-2 text-2xl font-bold tracking-tight text-[var(--navy)]">{value}</p>
+              </div>
+            ))}
           </div>
 
-          {records.length === 0 ? (
-            <div className="px-6 py-12 text-center">
-              <ReceiptText className="mx-auto h-6 w-6 text-slate-300" />
-              <p className="mt-3 text-sm font-semibold text-[var(--navy)]">No finance records yet</p>
-              <p className="mx-auto mt-1 max-w-xs text-xs leading-5 text-slate-500">
-                Add an enrolled learner to begin tracking their deposit and tuition balance.
-              </p>
-            </div>
-          ) : (
-            <div className="divide-y divide-slate-100">
-              {records.map((record) => {
-                const detail = calculateProgramFinance(record, hourlyRate)
-                const active = record.id === selectedId
-                return (
-                  <button
-                    key={record.id}
-                    type="button"
-                    onClick={() => setSelectedId(record.id)}
-                    className={`w-full px-5 py-4 text-left transition-colors ${
-                      active ? 'bg-emerald-50/70' : 'hover:bg-slate-50'
-                    }`}
-                  >
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-semibold text-[var(--navy)]">
-                          {record.learnerName}
-                        </p>
-                        <p className="mt-0.5 truncate text-xs text-slate-500">
-                          {programName(record.programId)} · {record.householdName}
-                        </p>
-                      </div>
-                      <p className="shrink-0 text-sm font-bold text-[var(--navy)]">
-                        {formatProgramMoney(detail.balanceDue)}
-                      </p>
-                    </div>
-                    {canManageDeposits && (
-                      <span
-                        className={`mt-2 inline-flex rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${
-                          record.depositStatus === 'paid'
-                            ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-                            : 'border-slate-200 bg-slate-50 text-slate-600'
+          <div className="grid gap-5 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.35fr)]">
+            <section className="overflow-hidden rounded-xl border border-[var(--line)] bg-white shadow-sm">
+              <div className="border-b border-slate-100 px-5 py-4">
+                <h2 className="text-sm font-bold text-[var(--navy)]">Enrollment finances</h2>
+                <p className="mt-1 text-xs text-slate-500">Select a learner to manage their balance.</p>
+              </div>
+
+              {records.length === 0 ? (
+                <div className="px-6 py-12 text-center">
+                  <ReceiptText className="mx-auto h-6 w-6 text-slate-300" />
+                  <p className="mt-3 text-sm font-semibold text-[var(--navy)]">No finance records yet</p>
+                  <p className="mx-auto mt-1 max-w-xs text-xs leading-5 text-slate-500">
+                    Add an enrolled learner to begin tracking their deposit and tuition balance.
+                  </p>
+                </div>
+              ) : (
+                <div className="divide-y divide-slate-100">
+                  {records.map((record) => {
+                    const detail = calculateProgramFinance(record, hourlyRate)
+                    const active = record.id === selectedId
+                    return (
+                      <button
+                        key={record.id}
+                        type="button"
+                        onClick={() => setSelectedId(record.id)}
+                        className={`w-full px-5 py-4 text-left transition-colors ${
+                          active ? 'bg-emerald-50/70' : 'hover:bg-slate-50'
                         }`}
                       >
-                        Deposit {record.depositStatus}
-                      </span>
-                    )}
-                  </button>
-                )
-              })}
-            </div>
-          )}
-        </section>
-
-        <section className="min-w-0 rounded-xl border border-[var(--line)] bg-white shadow-sm">
-          {!selectedRecord || !selectedSummary ? (
-            <div className="flex min-h-80 items-center justify-center p-8 text-center">
-              <div>
-                <HandCoins className="mx-auto h-6 w-6 text-slate-300" />
-                <p className="mt-3 text-sm font-semibold text-[var(--navy)]">Select a finance record</p>
-                <p className="mt-1 text-xs text-slate-500">Deposit, aid, and credit details appear here.</p>
-              </div>
-            </div>
-          ) : (
-            <div className="divide-y divide-slate-100">
-              <div className="flex flex-col gap-4 px-6 py-5 sm:flex-row sm:items-start sm:justify-between">
-                <div>
-                  <p className="text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">
-                    {programName(selectedRecord.programId)}
-                  </p>
-                  <h2 className="mt-1 text-lg font-bold text-[var(--navy)]">{selectedRecord.learnerName}</h2>
-                  <p className="text-xs text-slate-500">{selectedRecord.householdName}</p>
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-semibold text-[var(--navy)]">
+                              {record.learnerName}
+                            </p>
+                            <p className="mt-0.5 truncate text-xs text-slate-500">
+                              {programName(record.programId)} · {record.householdName}
+                            </p>
+                          </div>
+                          <p className="shrink-0 text-sm font-bold text-[var(--navy)]">
+                            {formatProgramMoney(detail.balanceDue)}
+                          </p>
+                        </div>
+                        {canManageDeposits && (
+                          <span
+                            className={`mt-2 inline-flex rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${
+                              record.depositStatus === 'paid'
+                                ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                                : 'border-slate-200 bg-slate-50 text-slate-600'
+                            }`}
+                          >
+                            Deposit {record.depositStatus}
+                          </span>
+                        )}
+                      </button>
+                    )
+                  })}
                 </div>
-                <div className="text-left sm:text-right">
-                  <p className="text-xs text-slate-500">Balance due</p>
-                  <p className="text-xl font-bold text-[var(--navy)]">
-                    {formatProgramMoney(selectedSummary.balanceDue)}
-                  </p>
-                </div>
-              </div>
+              )}
+            </section>
 
-              {canManageDeposits && (
-                <div className="space-y-4 px-6 py-5">
-                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <section className="min-w-0 rounded-xl border border-[var(--line)] bg-white shadow-sm">
+              {!selectedRecord || !selectedSummary ? (
+                <div className="flex min-h-80 items-center justify-center p-8 text-center">
+                  <div>
+                    <HandCoins className="mx-auto h-6 w-6 text-slate-300" />
+                    <p className="mt-3 text-sm font-semibold text-[var(--navy)]">Select a finance record</p>
+                    <p className="mt-1 text-xs text-slate-500">Deposit, aid, and credit details appear here.</p>
+                  </div>
+                </div>
+              ) : (
+                <div className="divide-y divide-slate-100">
+                  <div className="flex flex-col gap-4 px-6 py-5 sm:flex-row sm:items-start sm:justify-between">
                     <div>
-                      <h3 className="text-sm font-bold text-[var(--navy)]">Camp seat deposit</h3>
-                      <p className="mt-1 text-xs text-slate-500">
-                        {formatProgramMoney(selectedRecord.depositAmount)} · Non-refundable
+                      <p className="text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">
+                        {programName(selectedRecord.programId)}
+                      </p>
+                      <h2 className="mt-1 text-lg font-bold text-[var(--navy)]">{selectedRecord.learnerName}</h2>
+                      <p className="text-xs text-slate-500">{selectedRecord.householdName}</p>
+                    </div>
+                    <div className="text-left sm:text-right">
+                      <p className="text-xs text-slate-500">Balance due</p>
+                      <p className="text-xl font-bold text-[var(--navy)]">
+                        {formatProgramMoney(selectedSummary.balanceDue)}
                       </p>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        updateRecord(selectedRecord.id, {
-                          depositStatus: selectedRecord.depositStatus === 'paid' ? 'pending' : 'paid',
-                        })
-                      }
-                      className={`rounded-lg border px-3 py-2 text-xs font-semibold transition-colors ${
-                        selectedRecord.depositStatus === 'paid'
-                          ? 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-                          : 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
-                      }`}
-                    >
-                      {selectedRecord.depositStatus === 'paid' ? 'Mark pending' : 'Mark deposit paid'}
-                    </button>
-                  </div>
-                  <div className="space-y-1.5">
-                    <label htmlFor="payment-link" className="text-xs font-semibold text-[var(--navy)]">
-                      Payment link
-                    </label>
-                    <div className="flex gap-2">
-                      <input
-                        id="payment-link"
-                        type="url"
-                        value={selectedRecord.paymentLink}
-                        onChange={(event) =>
-                          updateRecord(selectedRecord.id, { paymentLink: event.target.value })
-                        }
-                        placeholder={`https://payments.example/${schoolId.slice(0, 8)}`}
-                        className="min-w-0 flex-1 rounded-[7px] border border-[var(--line)] px-3 py-2 text-sm text-[var(--navy)] outline-none transition focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500"
-                      />
-                      <button
-                        type="button"
-                        disabled={!selectedRecord.paymentLink}
-                        onClick={() => void copyPaymentLink(selectedRecord)}
-                        className="inline-flex items-center gap-1.5 rounded-[7px] border border-[var(--line)] bg-slate-50 px-3 text-xs font-semibold text-[var(--navy)] hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40"
-                      >
-                        {copiedId === selectedRecord.id ? (
-                          <Check className="h-3.5 w-3.5 text-emerald-600" />
-                        ) : (
-                          <Copy className="h-3.5 w-3.5" />
-                        )}
-                        {copiedId === selectedRecord.id ? 'Copied' : 'Copy'}
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {canManageAid && (
-                <>
-                  <div className="space-y-4 px-6 py-5">
-                    <div>
-                      <h3 className="text-sm font-bold text-[var(--navy)]">Foundation & voucher aid</h3>
-                      <p className="mt-1 text-xs text-slate-500">Apply one award tier to tuition.</p>
-                    </div>
-                    <select
-                      aria-label="Financial aid tier"
-                      value={selectedRecord.aidTier}
-                      onChange={(event) =>
-                        updateRecord(selectedRecord.id, { aidTier: event.target.value as AidTier })
-                      }
-                      className="w-full rounded-[7px] border border-[var(--line)] bg-white px-3 py-2 text-sm text-[var(--navy)] outline-none transition focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500"
-                    >
-                      {AID_TIERS.map((tier) => (
-                        <option key={tier.value} value={tier.value}>
-                          {tier.label} — {tier.description}
-                        </option>
-                      ))}
-                    </select>
-                    <div className="grid grid-cols-2 gap-3 text-xs">
-                      <div className="rounded-lg bg-slate-50 p-3">
-                        <p className="text-slate-500">Tuition</p>
-                        <p className="mt-1 font-bold text-[var(--navy)]">
-                          {formatProgramMoney(selectedRecord.tuition)}
-                        </p>
-                      </div>
-                      <div className="rounded-lg bg-emerald-50 p-3">
-                        <p className="text-emerald-700">Aid applied</p>
-                        <p className="mt-1 font-bold text-emerald-800">
-                          {formatProgramMoney(selectedSummary.aidAmount)}
-                        </p>
-                      </div>
-                    </div>
                   </div>
 
-                  <div className="space-y-4 px-6 py-5">
-                    <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-                      <div>
-                        <h3 className="text-sm font-bold text-[var(--navy)]">Work-trade volunteer credit</h3>
-                        <p className="mt-1 text-xs text-slate-500">
-                          {selectedSummary.volunteerHours} hours · {formatProgramMoney(selectedSummary.workTradeCredit)} invoice offset
-                        </p>
+                  {canManageDeposits && (
+                    <div className="space-y-4 px-6 py-5">
+                      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                        <div>
+                          <h3 className="text-sm font-bold text-[var(--navy)]">Camp seat deposit</h3>
+                          <p className="mt-1 text-xs text-slate-500">
+                            {formatProgramMoney(selectedRecord.depositAmount)} · Non-refundable
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateRecord(selectedRecord.id, {
+                              depositStatus: selectedRecord.depositStatus === 'paid' ? 'pending' : 'paid',
+                            })
+                          }
+                          className={`rounded-lg border px-3 py-2 text-xs font-semibold transition-colors ${
+                            selectedRecord.depositStatus === 'paid'
+                              ? 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                              : 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                          }`}
+                        >
+                          {selectedRecord.depositStatus === 'paid' ? 'Mark pending' : 'Mark deposit paid'}
+                        </button>
                       </div>
-                      <label className="flex items-center gap-2 text-xs font-medium text-slate-600">
-                        Hourly credit
-                        <span className="flex items-center rounded-[7px] border border-[var(--line)] bg-white px-2 py-1.5">
-                          $
+                      <div className="space-y-1.5">
+                        <label htmlFor="payment-link" className="text-xs font-semibold text-[var(--navy)]">
+                          Payment link
+                        </label>
+                        <div className="flex gap-2">
                           <input
-                            aria-label="Work-trade hourly credit"
-                            type="number"
-                            min="0"
-                            step="0.5"
-                            value={hourlyRate}
-                            onChange={(event) => setHourlyRate(Math.max(0, Number(event.target.value) || 0))}
-                            className="w-14 bg-transparent text-right text-xs font-semibold text-[var(--navy)] outline-none"
+                            id="payment-link"
+                            type="url"
+                            value={selectedRecord.paymentLink}
+                            onChange={(event) =>
+                              updateRecord(selectedRecord.id, { paymentLink: event.target.value })
+                            }
+                            placeholder={`https://payments.example/${schoolId.slice(0, 8)}`}
+                            className="min-w-0 flex-1 rounded-[7px] border border-[var(--line)] px-3 py-2 text-sm text-[var(--navy)] outline-none transition focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500"
                           />
-                          /hr
-                        </span>
-                      </label>
-                    </div>
-
-                    <form onSubmit={addWorkTrade} className="grid gap-3 rounded-[7px] bg-slate-50 p-4 sm:grid-cols-2">
-                      {workError && (
-                        <p className="sm:col-span-2 text-xs font-medium text-red-700">{workError}</p>
-                      )}
-                      <input
-                        aria-label="Volunteer date"
-                        type="date"
-                        value={workDate}
-                        onChange={(event) => setWorkDate(event.target.value)}
-                        className="rounded-[7px] border border-[var(--line)] bg-white px-3 py-2 text-sm text-[var(--navy)] outline-none focus:border-emerald-500"
-                      />
-                      <input
-                        aria-label="Volunteer hours"
-                        type="number"
-                        min="0.25"
-                        step="0.25"
-                        value={workHours}
-                        onChange={(event) => setWorkHours(event.target.value)}
-                        placeholder="Hours"
-                        className="rounded-[7px] border border-[var(--line)] bg-white px-3 py-2 text-sm text-[var(--navy)] outline-none focus:border-emerald-500"
-                      />
-                      <input
-                        aria-label="Completed volunteer work"
-                        value={workDescription}
-                        onChange={(event) => setWorkDescription(event.target.value)}
-                        placeholder="Completed work"
-                        className="rounded-[7px] border border-[var(--line)] bg-white px-3 py-2 text-sm text-[var(--navy)] outline-none focus:border-emerald-500 sm:col-span-2"
-                      />
-                      <button
-                        type="submit"
-                        className="rounded-[7px] bg-[var(--navy)] px-3 py-2 text-xs font-semibold text-white hover:bg-[var(--navy-hover)] sm:col-span-2"
-                      >
-                        Log volunteer credit
-                      </button>
-                    </form>
-
-                    {selectedRecord.workTradeEntries.length > 0 && (
-                      <div className="divide-y divide-slate-100 rounded-[7px] border border-[var(--line)]">
-                        {selectedRecord.workTradeEntries.map((entry) => (
-                          <div key={entry.id} className="flex items-center justify-between gap-4 px-3 py-2.5 text-xs">
-                            <div className="min-w-0">
-                              <p className="truncate font-semibold text-[var(--navy)]">{entry.description}</p>
-                              <p className="text-slate-500">{new Date(`${entry.date}T12:00:00`).toLocaleDateString()}</p>
-                            </div>
-                            <div className="shrink-0 text-right">
-                              <p className="font-bold text-[var(--navy)]">{entry.hours} hr</p>
-                              <p className="text-emerald-700">{formatProgramMoney(entry.hours * hourlyRate)}</p>
-                            </div>
-                          </div>
-                        ))}
+                          <button
+                            type="button"
+                            disabled={!selectedRecord.paymentLink}
+                            onClick={() => void copyPaymentLink(selectedRecord)}
+                            className="inline-flex items-center gap-1.5 rounded-[7px] border border-[var(--line)] bg-slate-50 px-3 text-xs font-semibold text-[var(--navy)] hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40"
+                          >
+                            {copiedId === selectedRecord.id ? (
+                              <Check className="h-3.5 w-3.5 text-emerald-600" />
+                            ) : (
+                              <Copy className="h-3.5 w-3.5" />
+                            )}
+                            {copiedId === selectedRecord.id ? 'Copied' : 'Copy'}
+                          </button>
+                        </div>
                       </div>
-                    )}
-                  </div>
-                </>
-              )}
+                    </div>
+                  )}
 
-              <div className="grid grid-cols-2 gap-4 bg-slate-50 px-6 py-4 text-xs sm:grid-cols-4">
-                <div>
-                  <p className="text-slate-500">Tuition</p>
-                  <p className="mt-1 font-bold text-[var(--navy)]">{formatProgramMoney(selectedRecord.tuition)}</p>
+                  {canManageAid && (
+                    <>
+                      <div className="space-y-4 px-6 py-5">
+                        <div>
+                          <h3 className="text-sm font-bold text-[var(--navy)]">Foundation & voucher aid</h3>
+                          <p className="mt-1 text-xs text-slate-500">Apply one award tier to tuition.</p>
+                        </div>
+                        <select
+                          aria-label="Financial aid tier"
+                          value={selectedRecord.aidTier}
+                          onChange={(event) =>
+                            updateRecord(selectedRecord.id, { aidTier: event.target.value as AidTier })
+                          }
+                          className="w-full rounded-[7px] border border-[var(--line)] bg-white px-3 py-2 text-sm text-[var(--navy)] outline-none transition focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500"
+                        >
+                          {AID_TIERS.map((tier) => (
+                            <option key={tier.value} value={tier.value}>
+                              {tier.label} — {tier.description}
+                            </option>
+                          ))}
+                        </select>
+                        <div className="grid grid-cols-2 gap-3 text-xs">
+                          <div className="rounded-lg bg-slate-50 p-3">
+                            <p className="text-slate-500">Tuition</p>
+                            <p className="mt-1 font-bold text-[var(--navy)]">
+                              {formatProgramMoney(selectedRecord.tuition)}
+                            </p>
+                          </div>
+                          <div className="rounded-lg bg-emerald-50 p-3">
+                            <p className="text-emerald-700">Aid applied</p>
+                            <p className="mt-1 font-bold text-emerald-800">
+                              {formatProgramMoney(selectedSummary.aidAmount)}
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="space-y-4 px-6 py-5">
+                        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+                          <div>
+                            <h3 className="text-sm font-bold text-[var(--navy)]">Work-trade volunteer credit</h3>
+                            <p className="mt-1 text-xs text-slate-500">
+                              {selectedSummary.volunteerHours} hours · {formatProgramMoney(selectedSummary.workTradeCredit)} invoice offset
+                            </p>
+                          </div>
+                          <label className="flex items-center gap-2 text-xs font-medium text-slate-600">
+                            Hourly credit
+                            <span className="flex items-center rounded-[7px] border border-[var(--line)] bg-white px-2 py-1.5">
+                              $
+                              <input
+                                aria-label="Work-trade hourly credit"
+                                type="number"
+                                min="0"
+                                step="0.5"
+                                value={hourlyRate}
+                                onChange={(event) => setHourlyRate(Math.max(0, Number(event.target.value) || 0))}
+                                className="w-14 bg-transparent text-right text-xs font-semibold text-[var(--navy)] outline-none"
+                              />
+                              /hr
+                            </span>
+                          </label>
+                        </div>
+
+                        <form onSubmit={addWorkTrade} className="grid gap-3 rounded-[7px] bg-slate-50 p-4 sm:grid-cols-2">
+                          {workError && (
+                            <p className="sm:col-span-2 text-xs font-medium text-red-700">{workError}</p>
+                          )}
+                          <input
+                            aria-label="Volunteer date"
+                            type="date"
+                            value={workDate}
+                            onChange={(event) => setWorkDate(event.target.value)}
+                            className="rounded-[7px] border border-[var(--line)] bg-white px-3 py-2 text-sm text-[var(--navy)] outline-none focus:border-emerald-500"
+                          />
+                          <input
+                            aria-label="Volunteer hours"
+                            type="number"
+                            min="0.25"
+                            step="0.25"
+                            value={workHours}
+                            onChange={(event) => setWorkHours(event.target.value)}
+                            placeholder="Hours"
+                            className="rounded-[7px] border border-[var(--line)] bg-white px-3 py-2 text-sm text-[var(--navy)] outline-none focus:border-emerald-500"
+                          />
+                          <input
+                            aria-label="Completed volunteer work"
+                            value={workDescription}
+                            onChange={(event) => setWorkDescription(event.target.value)}
+                            placeholder="Completed work"
+                            className="rounded-[7px] border border-[var(--line)] bg-white px-3 py-2 text-sm text-[var(--navy)] outline-none focus:border-emerald-500 sm:col-span-2"
+                          />
+                          <button
+                            type="submit"
+                            className="rounded-[7px] bg-[var(--navy)] px-3 py-2 text-xs font-semibold text-white hover:bg-[var(--navy-hover)] sm:col-span-2"
+                          >
+                            Log volunteer credit
+                          </button>
+                        </form>
+
+                        {selectedRecord.workTradeEntries.length > 0 && (
+                          <div className="divide-y divide-slate-100 rounded-[7px] border border-[var(--line)]">
+                            {selectedRecord.workTradeEntries.map((entry) => (
+                              <div key={entry.id} className="flex items-center justify-between gap-4 px-3 py-2.5 text-xs">
+                                <div className="min-w-0">
+                                  <p className="truncate font-semibold text-[var(--navy)]">{entry.description}</p>
+                                  <p className="text-slate-500">{new Date(`${entry.date}T12:00:00`).toLocaleDateString()}</p>
+                                </div>
+                                <div className="shrink-0 text-right">
+                                  <p className="font-bold text-[var(--navy)]">{entry.hours} hr</p>
+                                  <p className="text-emerald-700">{formatProgramMoney(entry.hours * hourlyRate)}</p>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    </>
+                  )}
+
+                  <div className="grid grid-cols-2 gap-4 bg-slate-50 px-6 py-4 text-xs sm:grid-cols-4">
+                    <div>
+                      <p className="text-slate-500">Tuition</p>
+                      <p className="mt-1 font-bold text-[var(--navy)]">{formatProgramMoney(selectedRecord.tuition)}</p>
+                    </div>
+                    <div>
+                      <p className="text-slate-500">Deposit</p>
+                      <p className="mt-1 font-bold text-[var(--navy)]">−{formatProgramMoney(selectedSummary.depositCredit)}</p>
+                    </div>
+                    <div>
+                      <p className="text-slate-500">Aid & credit</p>
+                      <p className="mt-1 font-bold text-[var(--navy)]">
+                        −{formatProgramMoney(selectedSummary.aidAmount + selectedSummary.workTradeCredit)}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-slate-500">Balance due</p>
+                      <p className="mt-1 font-bold text-[var(--navy)]">{formatProgramMoney(selectedSummary.balanceDue)}</p>
+                    </div>
+                  </div>
                 </div>
-                <div>
-                  <p className="text-slate-500">Deposit</p>
-                  <p className="mt-1 font-bold text-[var(--navy)]">−{formatProgramMoney(selectedSummary.depositCredit)}</p>
+              )}
+            </section>
+          </div>
+
+          <p className="text-center text-[11px] text-slate-400">
+            Draft ledger for this session. Confirm adjustments before posting them to family billing.
+          </p>
+        </>
+      )}
+
+      {activeTab === 'grant_reports' && (
+        <div className="space-y-8">
+          {/* Top Aggregate Impact Metrics */}
+          <div className="grid gap-4 sm:grid-cols-3">
+            <div className="rounded-xl border border-[var(--line)] bg-white p-5 shadow-sm">
+              <p className="text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">
+                Total Learners Served
+              </p>
+              <p className="mt-2 text-3xl font-bold tracking-tight text-[var(--navy)]">
+                {grantSummary.totalLearnersServed}
+              </p>
+              <p className="mt-1 text-xs text-slate-500">
+                Enrolled across all nature programs &amp; cohorts
+              </p>
+            </div>
+
+            <div className="rounded-xl border border-[var(--line)] bg-white p-5 shadow-sm">
+              <p className="text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">
+                Financial Aid &amp; Subsidies Granted
+              </p>
+              <p className="mt-2 text-3xl font-bold tracking-tight text-emerald-700">
+                {formatProgramMoney(grantSummary.totalAidGranted)}
+              </p>
+              <div className="mt-2 space-y-1 text-xs text-slate-600">
+                <div className="flex justify-between">
+                  <span>DEKKO 100% Full Tuition:</span>
+                  <span className="font-semibold">{grantSummary.dekkoFullCount} ({formatProgramMoney(grantSummary.dekkoFullAid)})</span>
                 </div>
-                <div>
-                  <p className="text-slate-500">Aid & credit</p>
-                  <p className="mt-1 font-bold text-[var(--navy)]">
-                    −{formatProgramMoney(selectedSummary.aidAmount + selectedSummary.workTradeCredit)}
-                  </p>
+                <div className="flex justify-between">
+                  <span>DEKKO 50% Partial Tuition:</span>
+                  <span className="font-semibold">{grantSummary.dekkoHalfCount} ({formatProgramMoney(grantSummary.dekkoHalfAid)})</span>
                 </div>
-                <div>
-                  <p className="text-slate-500">Balance due</p>
-                  <p className="mt-1 font-bold text-[var(--navy)]">{formatProgramMoney(selectedSummary.balanceDue)}</p>
+                <div className="flex justify-between">
+                  <span>Choice Voucher 25%:</span>
+                  <span className="font-semibold">{grantSummary.voucherQuarterCount} ({formatProgramMoney(grantSummary.voucherQuarterAid)})</span>
                 </div>
               </div>
             </div>
-          )}
-        </section>
-      </div>
 
-      <p className="text-center text-[11px] text-slate-400">
-        Draft ledger for this session. Confirm adjustments before posting them to family billing.
-      </p>
+            <div className="rounded-xl border border-[var(--line)] bg-white p-5 shadow-sm">
+              <p className="text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">
+                Volunteer Work-Trade Contributed
+              </p>
+              <p className="mt-2 text-3xl font-bold tracking-tight text-[var(--navy)]">
+                {grantSummary.totalVolunteerHours} hrs
+              </p>
+              <p className="mt-1 text-xs text-slate-500">
+                {formatProgramMoney(grantSummary.volunteerCreditValue)} credit value (${hourlyRate}/hr credit rate)
+              </p>
+              <div className="mt-3 rounded-lg bg-emerald-50 p-2.5 text-xs text-emerald-800">
+                Direct family stewardship hours invested into campus trails, gardening, and community facilities.
+              </div>
+            </div>
+          </div>
+
+          {/* Core Grant Competency Outcomes */}
+          <section className="rounded-xl border border-[var(--line)] bg-white p-6 shadow-sm">
+            <div className="border-b border-slate-100 pb-4">
+              <div className="flex items-center gap-2">
+                <Sparkles className="h-5 w-5 text-amber-500" />
+                <h2 className="text-base font-bold text-[var(--navy)]">
+                  Core Grant Competency Outcomes
+                </h2>
+              </div>
+              <p className="mt-1 text-xs text-slate-500">
+                Verified cohort milestone mastery rates reported to DEKKO Foundation and philanthropic grantors.
+              </p>
+            </div>
+
+            <div className="mt-6 grid gap-5 sm:grid-cols-3">
+              {grantSummary.competencyOutcomes.map((comp) => (
+                <div
+                  key={comp.id}
+                  className="flex flex-col justify-between rounded-xl border border-slate-100 bg-slate-50/70 p-4"
+                >
+                  <div>
+                    <div className="flex items-baseline justify-between">
+                      <span className="text-2xl font-extrabold text-[var(--navy)]">
+                        {comp.masteryRate}%
+                      </span>
+                      <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">
+                        Mastery
+                      </span>
+                    </div>
+                    {/* Progress Bar */}
+                    <div className="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-slate-200">
+                      <div
+                        className="h-full rounded-full bg-emerald-600 transition-all duration-500"
+                        style={{ width: `${comp.masteryRate}%` }}
+                      />
+                    </div>
+                    <h3 className="mt-3 text-sm font-bold text-[var(--navy)]">
+                      {comp.name}
+                    </h3>
+                    <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
+                      {comp.description}
+                    </p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+
+          {/* Learner Financial Aid & Grant Breakdown Table */}
+          <section className="overflow-hidden rounded-xl border border-[var(--line)] bg-white shadow-sm">
+            <div className="flex flex-col gap-3 border-b border-slate-100 px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <h2 className="text-sm font-bold text-[var(--navy)]">
+                  Learner Aid &amp; Grant Distribution Roster
+                </h2>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  Individual accounting of grant distributions, tuition offsets, and family co-pays.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleDownloadCsv}
+                className="inline-flex items-center gap-1.5 rounded-[7px] border border-[var(--line)] bg-white px-3 py-1.5 text-xs font-semibold text-[var(--navy)] shadow-xs hover:bg-slate-50"
+              >
+                <Download className="h-3.5 w-3.5 text-slate-500" />
+                Export CSV
+              </button>
+            </div>
+
+            {records.length === 0 ? (
+              <div className="px-6 py-12 text-center">
+                <ReceiptText className="mx-auto h-6 w-6 text-slate-300" />
+                <p className="mt-3 text-sm font-semibold text-[var(--navy)]">No learner records logged yet</p>
+                <p className="mx-auto mt-1 max-w-sm text-xs leading-5 text-slate-500">
+                  Add learners in the Deposits &amp; Aid tab to generate individualized grant aid breakdowns.
+                </p>
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="border-b border-slate-100 bg-slate-50/80 font-semibold text-slate-600">
+                    <tr>
+                      <th className="px-4 py-3">Learner</th>
+                      <th className="px-4 py-3">Household</th>
+                      <th className="px-4 py-3">Program</th>
+                      <th className="px-4 py-3">Tuition</th>
+                      <th className="px-4 py-3">Aid Award Tier</th>
+                      <th className="px-4 py-3">Aid Granted</th>
+                      <th className="px-4 py-3">Volunteer Hours</th>
+                      <th className="px-4 py-3">Net Due</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 text-slate-700">
+                    {records.map((record) => {
+                      const detail = calculateProgramFinance(record, hourlyRate)
+                      const aidTier = AID_TIERS.find((t) => t.value === record.aidTier)
+                      return (
+                        <tr key={record.id} className="hover:bg-slate-50/50">
+                          <td className="px-4 py-3 font-semibold text-[var(--navy)]">
+                            {record.learnerName}
+                          </td>
+                          <td className="px-4 py-3 text-slate-500">{record.householdName}</td>
+                          <td className="px-4 py-3 text-slate-600">{programName(record.programId)}</td>
+                          <td className="px-4 py-3 font-medium">{formatProgramMoney(record.tuition)}</td>
+                          <td className="px-4 py-3">
+                            <span
+                              className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                                record.aidTier === 'full'
+                                  ? 'bg-emerald-100 text-emerald-800'
+                                  : record.aidTier === 'half'
+                                  ? 'bg-sky-100 text-sky-800'
+                                  : record.aidTier === 'quarter'
+                                  ? 'bg-purple-100 text-purple-800'
+                                  : 'bg-slate-100 text-slate-600'
+                              }`}
+                            >
+                              {aidTier?.label ?? record.aidTier}
+                            </span>
+                          </td>
+                          <td className="px-4 py-3 font-semibold text-emerald-700">
+                            {formatProgramMoney(detail.aidAmount)}
+                          </td>
+                          <td className="px-4 py-3">
+                            {detail.volunteerHours > 0 ? (
+                              <span>{detail.volunteerHours} hrs ({formatProgramMoney(detail.workTradeCredit)})</span>
+                            ) : (
+                              <span className="text-slate-400">0 hrs</span>
+                            )}
+                          </td>
+                          <td className="px-4 py-3 font-bold text-[var(--navy)]">
+                            {formatProgramMoney(detail.balanceDue)}
+                          </td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        </div>
+      )}
 
       {showAddRecord && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/35 p-4">

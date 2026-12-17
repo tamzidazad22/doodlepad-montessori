@@ -399,7 +399,7 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
         links: [
           { href: '/student-home', label: 'Today', section: 'today', icon: 'home' },
           { href: '/student-learning', label: 'My Learning', section: 'learning', icon: 'learning', module: 'curriculum' },
-          { href: '/student-work', label: 'My Work', section: 'work', icon: 'work' },
+          { href: '/student-work', label: 'My Work', section: 'work', icon: 'work', module: 'curriculum' },
           { href: '/student-work/whiteboard', label: 'Whiteboard', section: 'whiteboard', icon: 'whiteboard', module: 'curriculum', submodule: 'curriculum.whiteboard_studio' },
           { href: '/assignments', label: 'Assignments', section: 'assignments', icon: 'assignments', module: 'curriculum', submodule: 'curriculum.assignments' },
           { href: '/student-messages', label: 'Messages', section: 'messages', icon: 'messages', module: 'communication' },

@@ -168,6 +168,12 @@ export default async function StudentHomePage() {
             </p>
           </div>
         </div>
+      ) : !showSessions && !showSubjects && !showPortfolio ? (
+        <section className="rounded-[13px] border border-[var(--line)] bg-white p-6 shadow-sm">
+          <p className="text-sm font-medium text-slate-700">
+            Welcome to your campus portal. Your nature sessions, observations, and family updates are shared directly with your parents.
+          </p>
+        </section>
       ) : (showSubjects || showPortfolio) && (
         <section className="space-y-4" aria-labelledby="learning-areas-heading">
           <div className="border-b border-[var(--line)] pb-2">
