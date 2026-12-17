@@ -39,7 +39,7 @@ export function newsletterEmail(input: {
     ? `<p style="margin:0 0 16px"><img src="${escapeHtml(input.logoUrl)}" alt="${escapeHtml(school)}" height="40" style="display:block;height:40px;width:auto;max-width:200px"></p>`
     : ''
   const blocks = input.sections
-    .filter((s) => s.heading.trim() || s.body.trim() || s.imageUrl)
+    .filter((s) => s.heading.trim() || s.body.trim() || s.imageUrl || (s.kind === 'cta' && s.button_text?.trim() && s.button_url?.trim()))
     .map((s) => {
       // Email clients block inline data images, so only hosted https photos are embedded here.
       const photo = s.imageUrl?.startsWith('https://')
@@ -53,7 +53,14 @@ export function newsletterEmail(input: {
       const body = s.body.trim()
         ? `<div style="margin:0">${renderRichContentToEmailHtml(s.body.trim())}</div>`
         : ''
-      return `<div style="margin:0 0 24px">${heading}${photo}${body}</div>`
+      const rawUrl = s.button_url?.trim() ?? ''
+      const rawLabel = s.button_text?.trim() ?? ''
+      const safeHref = /^(https?:\/\/\S+|\/\S*)$/i.test(rawUrl) ? rawUrl : ''
+      const cta =
+        s.kind === 'cta' && rawLabel && safeHref
+          ? `<p style="margin:14px 0 0"><a href="${escapeHtml(safeHref)}" style="display:inline-block;background:#059669;color:#ffffff;text-decoration:none;font-weight:600;font-size:14px;padding:11px 20px;border-radius:10px">${escapeHtml(rawLabel)}</a></p>`
+          : ''
+      return `<div style="margin:0 0 24px">${heading}${photo}${body}${cta}</div>`
     })
     .join('\n')
   const html = `<!doctype html>

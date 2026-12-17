@@ -16,14 +16,16 @@ export const MAX_SECTIONS = 12
 export const MAX_SECTION_ID_LENGTH = 64
 export const MAX_IMAGE_URL_LENGTH = 700_000
 export const MAX_IMAGE_CAPTION_LENGTH = 200
+export const MAX_BUTTON_TEXT_LENGTH = 80
+export const MAX_BUTTON_URL_LENGTH = 500
 export const MAX_RANGE_DAYS = 93
 export const MAX_SESSION_LINES = 20
 export const MAX_SKILL_LINES = 12
 const MIN_YEAR = 2000
 const MAX_YEAR = 2100
 
-export type NewsletterSectionKind = 'theme' | 'sessions' | 'skills' | 'text'
-export const SECTION_KINDS: readonly NewsletterSectionKind[] = ['theme', 'sessions', 'skills', 'text']
+export type NewsletterSectionKind = 'theme' | 'sessions' | 'skills' | 'text' | 'cta'
+export const SECTION_KINDS: readonly NewsletterSectionKind[] = ['theme', 'sessions', 'skills', 'text', 'cta']
 export type NewsletterSection = {
   id: string
   kind: NewsletterSectionKind
@@ -32,7 +34,11 @@ export type NewsletterSection = {
   /** Optional photo: an https URL or a small base64 image data URL. */
   imageUrl?: string
   imageCaption?: string
+  /** Optional Call-to-Action button for `cta` sections. */
+  button_text?: string
+  button_url?: string
 }
+export type BroadcastFormat = 'weekly_roundup' | 'campaign'
 export type NewsletterStatus = 'draft' | 'scheduled' | 'sending' | 'failed' | 'sent'
 
 export type Newsletter = {
@@ -70,6 +76,7 @@ export function newslettersEnabled(visibility: Partial<ModuleVisibility> | null 
 const oneLine = (value: string) => value.replace(/\s+/g, ' ').trim()
 const clamp = (value: string, max: number) => (value.length > max ? `${value.slice(0, max - 1).trimEnd()}…` : value)
 const IMAGE_URL = /^(https:\/\/\S+|data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=]+)$/i
+const SAFE_CTA_URL = /^(https?:\/\/\S+|\/\S*)$/i
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const inYears = (date: string) => {
   const y = Number(date.slice(0, 4))
@@ -123,6 +130,23 @@ export function validateSection(raw: unknown): { ok: true; value: NewsletterSect
     const caption = oneLine(r.imageCaption)
     if (caption.length > MAX_IMAGE_CAPTION_LENGTH) return { ok: false, error: `A photo caption can be up to ${MAX_IMAGE_CAPTION_LENGTH} characters.` }
     if (caption) value.imageCaption = caption
+  }
+  if (r.button_text !== undefined && r.button_text !== null && r.button_text !== '') {
+    if (typeof r.button_text !== 'string') return { ok: false, error: 'A button label must be text.' }
+    const btnText = oneLine(r.button_text)
+    if (btnText.length > MAX_BUTTON_TEXT_LENGTH) return { ok: false, error: `A button label can be up to ${MAX_BUTTON_TEXT_LENGTH} characters.` }
+    if (btnText) value.button_text = btnText
+  }
+  if (r.button_url !== undefined && r.button_url !== null && r.button_url !== '') {
+    if (typeof r.button_url !== 'string') return { ok: false, error: 'A button link must be text.' }
+    const btnUrl = r.button_url.trim()
+    if (btnUrl.length > MAX_BUTTON_URL_LENGTH || !SAFE_CTA_URL.test(btnUrl))
+      return { ok: false, error: 'A button link must start with https://, http://, or /.' }
+    value.button_url = btnUrl
+  }
+  if (value.kind === 'cta') {
+    if (!value.button_text) return { ok: false, error: 'Add a button label for the call-to-action.' }
+    if (!value.button_url) return { ok: false, error: 'Add a button link for the call-to-action.' }
   }
   return { ok: true, value }
 }
@@ -378,10 +402,13 @@ export function renderNewsletterText(newsletter: {
   for (const s of newsletter.sections) {
     const heading = s.heading.trim()
     const body = s.body.trim()
-    if (!heading && !body) continue
+    const btnText = s.button_text?.trim() ?? ''
+    const btnUrl = s.button_url?.trim() ?? ''
+    if (!heading && !body && !(btnText && btnUrl)) continue
     out.push('')
     if (heading) out.push(heading.toUpperCase())
     if (body) out.push(body)
+    if (btnText && btnUrl) out.push(`${btnText}: ${btnUrl}`)
   }
   return `${out.join('\n')}\n`
 }
@@ -414,6 +441,21 @@ export const sectionOps = {
     next.push({ id: `text-${n}`, kind: 'text', heading, body: '' })
     return next
   },
+  /** Adds a Call-to-Action button section at the end with an id not used yet. */
+  addCtaSection(
+    sections: readonly NewsletterSection[],
+    heading = 'Take the next step',
+    buttonText = 'Learn more',
+    buttonUrl = 'https://',
+  ): NewsletterSection[] {
+    const next = sections.map((s) => ({ ...s }))
+    if (next.length >= MAX_SECTIONS) return next
+    const used = new Set(next.map((s) => s.id))
+    let n = 1
+    while (used.has(`cta-${n}`)) n++
+    next.push({ id: `cta-${n}`, kind: 'cta', heading, body: '', button_text: buttonText, button_url: buttonUrl })
+    return next
+  },
   /** Sets (or with undefined clears, along with the caption) a section photo. */
   setSectionImage(sections: readonly NewsletterSection[], id: string, imageUrl: string | undefined): NewsletterSection[] {
     return sections.map((s) => {
@@ -427,7 +469,7 @@ export const sectionOps = {
   updateSection(
     sections: readonly NewsletterSection[],
     id: string,
-    patch: Partial<Pick<NewsletterSection, 'heading' | 'body' | 'imageUrl' | 'imageCaption'>>,
+    patch: Partial<Pick<NewsletterSection, 'heading' | 'body' | 'imageUrl' | 'imageCaption' | 'button_text' | 'button_url'>>,
   ): NewsletterSection[] {
     return sections.map((s) =>
       s.id === id
@@ -436,9 +478,11 @@ export const sectionOps = {
             ...(typeof patch.heading === 'string' ? { heading: patch.heading } : {}),
             ...(typeof patch.body === 'string' ? { body: patch.body } : {}),
             ...(typeof patch.imageCaption === 'string' ? { imageCaption: patch.imageCaption } : {}),
+            ...(typeof patch.button_text === 'string' ? { button_text: patch.button_text } : {}),
+            ...(typeof patch.button_url === 'string' ? { button_url: patch.button_url } : {}),
           }
         : { ...s },
     )
   },
 }
-export const { moveSection, removeSection, addTextSection, updateSection, setSectionImage } = sectionOps
+export const { moveSection, removeSection, addTextSection, addCtaSection, updateSection, setSectionImage } = sectionOps

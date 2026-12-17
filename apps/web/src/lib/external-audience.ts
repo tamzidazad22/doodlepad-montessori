@@ -1,13 +1,15 @@
-export type ExternalAudienceTag = 'grant_donor' | 'community' | 'volunteer' | 'alumni'
+export type ExternalAudienceTag = 'prospective' | 'grant_donor' | 'community' | 'volunteer' | 'alumni'
 
 export interface ExternalContact {
   id: string
   name: string
   email: string
   tag: ExternalAudienceTag
+  created_at: string
 }
 
 export const VALID_AUDIENCE_TAGS: ReadonlyArray<ExternalAudienceTag> = [
+  'prospective',
   'grant_donor',
   'community',
   'volunteer',
@@ -15,10 +17,71 @@ export const VALID_AUDIENCE_TAGS: ReadonlyArray<ExternalAudienceTag> = [
 ]
 
 export const AUDIENCE_TAG_LABELS: Record<ExternalAudienceTag, string> = {
+  prospective: 'Prospective & Waitlist',
   grant_donor: 'DEKKO & Grant Donors',
   community: 'Community Supporters',
   volunteer: 'Volunteer Network',
   alumni: 'Alumni Families',
+}
+
+export type TargetAudienceKey = 'enrolled' | ExternalAudienceTag
+
+export const TARGET_AUDIENCE_OPTIONS: ReadonlyArray<{
+  key: TargetAudienceKey
+  label: string
+  description: string
+}> = [
+  { key: 'enrolled', label: 'Active Enrolled Families', description: 'Current families in your school roster' },
+  { key: 'prospective', label: 'Prospective Families & Waitlist', description: 'Admissions inquiries & waitlist subscribers' },
+  { key: 'grant_donor', label: 'Grant Donors & Sponsors', description: 'DEKKO Foundation & philanthropic partners' },
+  { key: 'community', label: 'Community & Friends', description: 'Local supporters & newsletter signups' },
+  { key: 'volunteer', label: 'Volunteer Network', description: 'Classroom & event volunteers' },
+  { key: 'alumni', label: 'Alumni', description: 'Past families & graduates' },
+]
+
+const VALID_TARGET_KEYS = new Set<string>(['enrolled', ...VALID_AUDIENCE_TAGS])
+
+export function parseTargetAudiences(raw: unknown): TargetAudienceKey[] {
+  if (!Array.isArray(raw)) return ['enrolled']
+  const out: TargetAudienceKey[] = []
+  const seen = new Set<string>()
+  for (const item of raw) {
+    if (typeof item === 'string' && VALID_TARGET_KEYS.has(item) && !seen.has(item)) {
+      seen.add(item)
+      out.push(item as TargetAudienceKey)
+    }
+  }
+  return out.length > 0 ? out : ['enrolled']
+}
+
+export function normalizeAudienceTag(raw: unknown): ExternalAudienceTag {
+  if (typeof raw !== 'string') return 'community'
+  const val = raw.trim().toLowerCase()
+  if ((VALID_AUDIENCE_TAGS as readonly string[]).includes(val)) return val as ExternalAudienceTag
+  if (val.includes('donor') || val.includes('dekko') || val.includes('grant') || val.includes('sponsor')) return 'grant_donor'
+  if (val.includes('prospect') || val.includes('waitlist') || val.includes('inquir')) return 'prospective'
+  if (val.includes('volunteer')) return 'volunteer'
+  if (val.includes('alumn')) return 'alumni'
+  return 'community'
+}
+
+function splitCsvRow(line: string): string[] {
+  const cells: string[] = []
+  let current = ''
+  let inQuotes = false
+  for (let c = 0; c < line.length; c++) {
+    const char = line[c]
+    if (char === '"') {
+      inQuotes = !inQuotes
+    } else if (char === ',' && !inQuotes) {
+      cells.push(current.trim())
+      current = ''
+    } else {
+      current += char
+    }
+  }
+  cells.push(current.trim())
+  return cells.map((cell) => cell.replace(/^["']|["']$/g, '').trim())
 }
 
 export function parseExternalAudienceCsv(csvContent: string): {
@@ -34,67 +97,50 @@ export function parseExternalAudienceCsv(csvContent: string): {
     return { contacts: [], errors: ['CSV content is empty.'] }
   }
 
-  const headerLine = lines[0]
-  const rawHeaders = headerLine.split(',').map((h) => h.replace(/["']/g, '').trim().toLowerCase())
-  const nameIndex = rawHeaders.indexOf('name')
-  const emailIndex = rawHeaders.indexOf('email')
-  const tagIndex = rawHeaders.indexOf('tag')
+  const rawHeaders = splitCsvRow(lines[0]).map((h) => h.toLowerCase())
+  const emailIndex = rawHeaders.findIndex((h) => h === 'email' || h === 'email address')
+  const nameIndex = rawHeaders.findIndex((h) => h === 'name' || h === 'full name')
+  const firstNameIndex = rawHeaders.findIndex((h) => h === 'first name' || h === 'firstname')
+  const lastNameIndex = rawHeaders.findIndex((h) => h === 'last name' || h === 'lastname')
+  const tagIndex = rawHeaders.findIndex((h) => h === 'tag' || h === 'tags' || h === 'segment')
 
-  if (nameIndex === -1 || emailIndex === -1) {
+  if (emailIndex === -1 || (nameIndex === -1 && firstNameIndex === -1)) {
     return {
       contacts: [],
-      errors: ['CSV must contain at least "name" and "email" headers. Optional header: "tag".'],
+      errors: ['CSV must contain "email" (or "Email Address") and "name" (or "First Name") headers. Optional: "tag" or "Tags".'],
     }
   }
 
   const contacts: ExternalContact[] = []
   const errors: string[] = []
+  const now = new Date().toISOString()
 
   for (let i = 1; i < lines.length; i++) {
     const line = lines[i]
     if (!line) continue
 
-    const cells: string[] = []
-    let current = ''
-    let inQuotes = false
-    for (let c = 0; c < line.length; c++) {
-      const char = line[c]
-      if (char === '"' || char === "'") {
-        inQuotes = !inQuotes
-      } else if (char === ',' && !inQuotes) {
-        cells.push(current.trim())
-        current = ''
-      } else {
-        current += char
-      }
-    }
-    cells.push(current.trim())
+    const cells = splitCsvRow(line)
+    const rawName =
+      nameIndex !== -1
+        ? (cells[nameIndex] ?? '').trim()
+        : `${cells[firstNameIndex] ?? ''} ${lastNameIndex !== -1 ? (cells[lastNameIndex] ?? '') : ''}`.trim()
+    const rawEmail = (cells[emailIndex] ?? '').trim().toLowerCase()
+    const rawTag = tagIndex !== -1 ? (cells[tagIndex] ?? '').trim() : ''
 
-    const rawName = (cells[nameIndex] ?? '').replace(/^["']|["']$/g, '').trim()
-    const rawEmail = (cells[emailIndex] ?? '').replace(/^["']|["']$/g, '').trim().toLowerCase()
-    const rawTag = tagIndex !== -1 ? (cells[tagIndex] ?? '').replace(/^["']|["']$/g, '').trim().toLowerCase() : ''
-
-    if (!rawName) {
-      errors.push(`Row ${i + 1}: Missing contact name.`)
-      continue
-    }
     if (!rawEmail || !rawEmail.includes('@') || !rawEmail.includes('.')) {
       errors.push(`Row ${i + 1}: Invalid email address "${rawEmail}".`)
       continue
     }
 
-    let tag: ExternalAudienceTag = 'community'
-    if (rawTag && (VALID_AUDIENCE_TAGS as readonly string[]).includes(rawTag)) {
-      tag = rawTag as ExternalAudienceTag
-    } else if (rawTag) {
-      tag = 'community'
-    }
+    const name = rawName || rawEmail.split('@')[0] || 'Subscriber'
+    const tag = normalizeAudienceTag(rawTag)
 
     contacts.push({
       id: `ext-${Date.now()}-${i}-${Math.random().toString(36).slice(2, 6)}`,
-      name: rawName,
+      name,
       email: rawEmail,
       tag,
+      created_at: now,
     })
   }
 

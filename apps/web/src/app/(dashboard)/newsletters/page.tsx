@@ -53,6 +53,7 @@ export default async function NewslettersPage() {
       today={today}
       timeZone={timeZone}
       scheduleAvailable={await schedulingAvailable()}
+      schoolId={result.ctx.schoolId}
       schoolName={result.ctx.schoolName}
       initialSettings={parseNewsletterSettings(result.ctx.moduleVisibility?.newsletter_settings)}
     />

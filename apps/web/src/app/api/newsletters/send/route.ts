@@ -1,6 +1,6 @@
 import { after, NextRequest, NextResponse } from 'next/server'
 import { authorizeSend, parseSendRequest, sendPlan } from '@/lib/newsletter-access'
-import { getNewsletter, markNewsletterSent, resolveNewsletterRecipients } from '@/lib/newsletter-server'
+import { getNewsletter, markNewsletterSent, resolveNewsletterAudienceRecipients, resolveNewsletterRecipients } from '@/lib/newsletter-server'
 import { BAD_BODY, errorResponse, newsletterContext, readBody, serverError, type NewsletterRequestContext } from '@/lib/newsletter-route'
 import { emailConfigured, sendEmail } from '@/lib/email'
 import { newsletterEmail } from '@/lib/newsletter-email'
@@ -9,6 +9,7 @@ import { claimNewsletter, markClaimFailed } from '@/lib/newsletter-schedule-serv
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getSchoolProfile } from '@/lib/school-profile'
 import { siteOrigin } from '@/lib/site-origin'
+import { parseTargetAudiences } from '@/lib/external-audience'
 import type { Newsletter } from '@/lib/newsletter'
 
 // Operator only. The school comes from the session, the content from the SAVED row, the recipients from
@@ -36,6 +37,7 @@ export async function POST(req: NextRequest) {
     const parsed = parseSendRequest(body)
     if (!parsed.ok) return errorResponse(parsed)
     const { id, version, mode, confirm } = parsed.value
+    const targetAudiences = parseTargetAudiences((body as Record<string, unknown>).target_audiences)
 
     const found = await getNewsletter(c.ctx.schoolId, id)
     if (!found.ok) return errorResponse(found)
@@ -45,7 +47,10 @@ export async function POST(req: NextRequest) {
     let emails: string[] = []
     let className: string | null = null
     if (mode === 'all') {
-      const resolved = await resolveNewsletterRecipients(c.ctx.schoolId, saved.class_id)
+      const resolved =
+        targetAudiences.length === 1 && targetAudiences[0] === 'enrolled'
+          ? await resolveNewsletterRecipients(c.ctx.schoolId, saved.class_id)
+          : await resolveNewsletterAudienceRecipients(c.ctx.schoolId, saved.class_id, targetAudiences)
       if (!resolved.ok) return errorResponse(resolved)
       emails = resolved.emails
       className = resolved.className

@@ -19,6 +19,7 @@ const PUBLIC_PATHS = [
   '/privacy',
   '/terms',
   '/eoi',
+  '/newsletters/subscribe',
 ]
 
 export function isPublicPath(pathname: string) {

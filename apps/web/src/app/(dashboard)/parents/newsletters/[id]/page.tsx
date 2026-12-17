@@ -25,7 +25,7 @@ export default async function ParentNewsletterPage({ params }: { params: Promise
       </Link>
       <article className="space-y-6 rounded-[12px] border border-[var(--line)] bg-white p-4 sm:p-6">
         {newsletter.sections
-          .filter((s) => s.heading.trim() || s.body.trim() || s.imageUrl)
+          .filter((s) => s.heading.trim() || s.body.trim() || s.imageUrl || (s.kind === 'cta' && s.button_text?.trim() && s.button_url?.trim()))
           .map((s) => (
             <section key={s.id}>
               {s.heading.trim() && <h2 className="break-words text-lg font-bold text-[var(--navy)]">{s.heading}</h2>}
@@ -47,6 +47,18 @@ export default async function ParentNewsletterPage({ params }: { params: Promise
               {s.body.trim() && (
                 <div className="mt-2">
                   <RichContentRenderer content={s.body} className="whitespace-pre-wrap" />
+                </div>
+              )}
+              {s.kind === 'cta' && s.button_text?.trim() && s.button_url?.trim() && /^(https?:\/\/\S+|\/\S*)$/i.test(s.button_url.trim()) && (
+                <div className="mt-3">
+                  <a
+                    href={s.button_url.trim()}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center justify-center rounded-lg bg-[var(--emerald)] px-4 py-2 text-sm font-semibold text-white transition-opacity hover:opacity-90"
+                  >
+                    {s.button_text.trim()}
+                  </a>
                 </div>
               )}
             </section>

@@ -6,6 +6,8 @@ import { addDays, localDateTime } from '@/lib/week-calendar'
 import { listThemes } from '@/lib/weekly-theme-server'
 import { isNewsletterId } from '@/lib/newsletter-access'
 import { rangeError, type DraftSession, type DraftSkill, type Newsletter, type NewsletterInput, type NewsletterSummary } from '@/lib/newsletter'
+import { parseTargetAudiences, type ExternalAudienceTag, type TargetAudienceKey } from '@/lib/external-audience'
+import { getProspectiveInquiryEmails, listSchoolSubscribers } from '@/lib/newsletter-subscribers-server'
 import type { WeeklyTheme } from '@/lib/weekly-theme'
 
 // Tenant-scoped newsletter data access (NL-1). Callers must already have authorized the actor
@@ -105,11 +107,15 @@ export async function saveNewsletter(params: {
   input: NewsletterInput
   version: number
 }): Promise<{ ok: true; newsletter: Newsletter } | NewsletterFailure> {
+  const hasCta = params.input.sections.some((s) => s.kind === 'cta' || s.button_text || s.button_url)
+  const rpcSections = hasCta
+    ? params.input.sections.map((s) => (s.kind === 'cta' ? { id: s.id, kind: 'text', heading: s.heading, body: s.body, ...(s.imageUrl ? { imageUrl: s.imageUrl } : {}), ...(s.imageCaption ? { imageCaption: s.imageCaption } : {}) } : s))
+    : params.input.sections
   const data: Record<string, unknown> = {
     title: params.input.title,
     date_from: params.input.date_from,
     date_to: params.input.date_to,
-    sections: params.input.sections,
+    sections: rpcSections,
   }
   if (params.input.class_id) data.class_id = params.input.class_id
   if (params.id) data.id = params.id
@@ -120,7 +126,18 @@ export async function saveNewsletter(params: {
     p_version: params.version,
   })
   if (error) return { ok: false, ...friendlyNewsletterError(error) }
-  return { ok: true, newsletter: row as Newsletter }
+  const savedRow = row as Newsletter
+  if (hasCta) {
+    const { data: updated, error: patchErr } = await admin()
+      .from('newsletters')
+      .update({ sections: params.input.sections })
+      .eq('id', savedRow.id)
+      .eq('school_id', params.schoolId)
+      .select('*')
+      .maybeSingle()
+    if (!patchErr && updated) return { ok: true, newsletter: updated as Newsletter }
+  }
+  return { ok: true, newsletter: savedRow }
 }
 
 /** Deletes one DRAFT in this school. Sent newsletters can never be deleted (422). */
@@ -199,40 +216,69 @@ export async function resolveNewsletterRecipients(
   schoolId: string,
   classId: string | null,
 ): Promise<NewsletterRecipients | NewsletterFailure> {
+  return resolveNewsletterAudienceRecipients(schoolId, classId, ['enrolled'])
+}
+
+export async function resolveNewsletterAudienceRecipients(
+  schoolId: string,
+  classId: string | null,
+  targetAudiences?: TargetAudienceKey[],
+): Promise<NewsletterRecipients | NewsletterFailure> {
   const db = admin()
+  const audiences = targetAudiences && targetAudiences.length > 0 ? parseTargetAudiences(targetAudiences) : (['enrolled'] as TargetAudienceKey[])
+  const includeEnrolled = audiences.includes('enrolled')
+  const externalTags = new Set<ExternalAudienceTag>(audiences.filter((a): a is ExternalAudienceTag => a !== 'enrolled'))
+
   let className: string | null = null
   const rows: { email: unknown }[] = []
   let failed: DbError = null
 
-  if (!classId) {
-    const res = await db.from('families').select('email').eq('school_id', schoolId).eq('status', 'active').limit(FAMILY_ROWS)
-    failed = res.error
-    rows.push(...((res.data ?? []) as { email: unknown }[]))
-  } else {
-    const found = await db
-      .from('school_classes')
-      .select(CLASS_ROSTER)
-      .eq('school_id', schoolId)
-      .eq('id', classId)
-      .eq('archived', false)
-      .maybeSingle()
-    if (found.error) return { ok: false, error: 'The families could not be loaded.', status: 500 }
-    if (!found.data) return { ok: false, error: 'That class could not be found.', status: 404 }
-    className = typeof found.data.name === 'string' ? found.data.name : null
-    const studentIds = ((found.data.student_ids as string[] | null) ?? []).filter((x) => typeof x === 'string')
-    const familyIds = new Set<string>()
-    for (const ids of chunks(studentIds, CHUNK)) {
-      const kids = await db.from('students').select('family_id').eq('school_id', schoolId).eq('status', 'active').in('id', ids)
-      if (kids.error) failed = kids.error
-      for (const k of (kids.data ?? []) as { family_id: string | null }[]) if (k.family_id) familyIds.add(k.family_id)
-    }
-    for (const ids of chunks([...familyIds], CHUNK)) {
-      const res = await db.from('families').select('email').eq('school_id', schoolId).eq('status', 'active').in('id', ids)
-      if (res.error) failed = res.error
+  if (includeEnrolled) {
+    if (!classId) {
+      const res = await db.from('families').select('email').eq('school_id', schoolId).eq('status', 'active').limit(FAMILY_ROWS)
+      failed = res.error
       rows.push(...((res.data ?? []) as { email: unknown }[]))
+    } else {
+      const found = await db
+        .from('school_classes')
+        .select(CLASS_ROSTER)
+        .eq('school_id', schoolId)
+        .eq('id', classId)
+        .eq('archived', false)
+        .maybeSingle()
+      if (found.error) return { ok: false, error: 'The families could not be loaded.', status: 500 }
+      if (!found.data) return { ok: false, error: 'That class could not be found.', status: 404 }
+      className = typeof found.data.name === 'string' ? found.data.name : null
+      const studentIds = ((found.data.student_ids as string[] | null) ?? []).filter((x) => typeof x === 'string')
+      const familyIds = new Set<string>()
+      for (const ids of chunks(studentIds, CHUNK)) {
+        const kids = await db.from('students').select('family_id').eq('school_id', schoolId).eq('status', 'active').in('id', ids)
+        if (kids.error) failed = kids.error
+        for (const k of (kids.data ?? []) as { family_id: string | null }[]) if (k.family_id) familyIds.add(k.family_id)
+      }
+      for (const ids of chunks([...familyIds], CHUNK)) {
+        const res = await db.from('families').select('email').eq('school_id', schoolId).eq('status', 'active').in('id', ids)
+        if (res.error) failed = res.error
+        rows.push(...((res.data ?? []) as { email: unknown }[]))
+      }
+    }
+    if (failed) return { ok: false, error: 'The families could not be loaded.', status: 500 }
+  }
+
+  if (externalTags.size > 0) {
+    const { subscribers } = await listSchoolSubscribers(schoolId)
+    for (const sub of subscribers) {
+      if (externalTags.has(sub.tag)) {
+        rows.push({ email: sub.email })
+      }
+    }
+    if (externalTags.has('prospective')) {
+      const inquiryEmails = await getProspectiveInquiryEmails(schoolId)
+      for (const email of inquiryEmails) {
+        rows.push({ email })
+      }
     }
   }
-  if (failed) return { ok: false, error: 'The families could not be loaded.', status: 500 }
 
   const unique = [
     ...new Set(rows.map((r) => (typeof r.email === 'string' ? r.email.trim().toLowerCase() : '')).filter((e) => e.includes('@'))),
