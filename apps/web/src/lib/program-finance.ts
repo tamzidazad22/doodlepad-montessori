@@ -11,6 +11,8 @@ export interface WorkTradeEntry {
   date: string
   description: string
   hours: number
+  proofFileName?: string | null
+  proofFileUrl?: string | null
 }
 
 export interface ProgramFinanceRecord {
@@ -270,6 +272,7 @@ export function generateGrantReportCsv(
       description: w.description,
       hours: w.hours,
       value: money(w.hours * hourlyRate),
+      proofFileName: w.proofFileName || 'None',
     })),
   )
 
@@ -277,7 +280,7 @@ export function generateGrantReportCsv(
     rows.push(
       `""`,
       `"--- VOLUNTEER WORK-TRADE AUDIT LOG ---"`,
-      `"Learner Name","Household Name","Date","Work Description","Hours","Credit Value"`,
+      `"Learner Name","Household Name","Date","Work Description","Hours","Credit Value","Proof Attachment"`,
     )
     for (const entry of allWorkTradeEntries) {
       rows.push(
@@ -288,6 +291,7 @@ export function generateGrantReportCsv(
           `"${entry.description.replace(/"/g, '""')}"`,
           `${entry.hours} hrs`,
           formatProgramMoney(entry.value),
+          `"${entry.proofFileName.replace(/"/g, '""')}"`,
         ].join(','),
       )
     }

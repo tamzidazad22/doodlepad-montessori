@@ -1,19 +1,23 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import Link from 'next/link'
 import {
+  Award,
   Check,
   ChevronLeft,
   Copy,
   Download,
   FileSpreadsheet,
+  FileText,
   HandCoins,
+  Paperclip,
+  Pencil,
   Plus,
   ReceiptText,
   RotateCcw,
-  Sparkles,
+  Trash2,
   X,
 } from 'lucide-react'
 import type { Program } from '@/lib/classes'
@@ -58,8 +62,19 @@ const emptyDraft = (programs: Program[]): RecordDraft => ({
 const makeId = (prefix: string) =>
   `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
 
-export const PROGRAM_TUITION_SCHEDULES = [
+export interface ProgramTuitionSchedule {
+  id: string
+  name: string
+  cadence: string
+  rate: string
+  frequency: string
+  description: string
+  deposit: string
+}
+
+export const PROGRAM_TUITION_SCHEDULES: ProgramTuitionSchedule[] = [
   {
+    id: 'farm-forest-3day',
     name: 'Farm & Forest Core (3-Day)',
     cadence: '3-Day Pod',
     rate: '$850.00',
@@ -68,6 +83,7 @@ export const PROGRAM_TUITION_SCHEDULES = [
     deposit: '$14 deposit',
   },
   {
+    id: 'farm-forest-5day',
     name: 'Farm & Forest Full Pod (5-Day)',
     cadence: '5-Day Full Pod',
     rate: '$1,250.00',
@@ -76,6 +92,7 @@ export const PROGRAM_TUITION_SCHEDULES = [
     deposit: '$14 deposit',
   },
   {
+    id: 'wild-willow-ms',
     name: 'Wild Willow Middle School',
     cadence: 'Middle School',
     rate: '$750.00',
@@ -84,6 +101,7 @@ export const PROGRAM_TUITION_SCHEDULES = [
     deposit: '$14 deposit',
   },
   {
+    id: 'little-willows-ec',
     name: 'Little Willows Early Childhood',
     cadence: 'Early Childhood',
     rate: '$650.00',
@@ -92,6 +110,7 @@ export const PROGRAM_TUITION_SCHEDULES = [
     deposit: '$14 deposit',
   },
   {
+    id: 'summer-camp-wk',
     name: 'Summer Nature Camp (Weekly)',
     cadence: 'Weekly Camp',
     rate: '$350.00',
@@ -111,6 +130,7 @@ export default function ProgramsFinanceClient({
   canManageAid,
 }: Props) {
   const storageKey = `doodlepad_program_finance_${schoolId}`
+  const tuitionStorageKey = `doodlepad_tuition_schedules_${schoolId}`
   const [activeTab, setActiveTab] = useState<'ledger' | 'grant_reports'>('ledger')
   const [records, setRecords] = useState<ProgramFinanceRecord[]>(() =>
     getGivingGardensSeedRecords(programs),
@@ -119,6 +139,11 @@ export default function ProgramsFinanceClient({
     const initial = getGivingGardensSeedRecords(programs)
     return initial[0]?.id || null
   })
+  const [tuitionSchedules, setTuitionSchedules] = useState<ProgramTuitionSchedule[]>(
+    () => PROGRAM_TUITION_SCHEDULES,
+  )
+  const [showManageFeesModal, setShowManageFeesModal] = useState(false)
+  const [editingSchedules, setEditingSchedules] = useState<ProgramTuitionSchedule[]>([])
 
   // Support localStorage caching or defaulting so the operator immediately sees active records
   useEffect(() => {
@@ -138,6 +163,20 @@ export default function ProgramsFinanceClient({
 
   useEffect(() => {
     try {
+      const stored = window.localStorage.getItem(tuitionStorageKey)
+      if (stored) {
+        const parsed = JSON.parse(stored) as ProgramTuitionSchedule[]
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          setTuitionSchedules(parsed)
+        }
+      }
+    } catch {
+      // Fallback to initial schedules on storage error
+    }
+  }, [tuitionStorageKey])
+
+  useEffect(() => {
+    try {
       if (records.length > 0) {
         window.localStorage.setItem(storageKey, JSON.stringify(records))
       }
@@ -154,6 +193,9 @@ export default function ProgramsFinanceClient({
   const [workHours, setWorkHours] = useState('')
   const [workDescription, setWorkDescription] = useState('')
   const [workError, setWorkError] = useState('')
+  const [proofFileName, setProofFileName] = useState<string | null>(null)
+  const [proofFileUrl, setProofFileUrl] = useState<string | null>(null)
+  const fileInputRef = useRef<HTMLInputElement>(null)
   const [copiedId, setCopiedId] = useState<string | null>(null)
 
   const selectedRecord =
@@ -260,6 +302,75 @@ export default function ProgramsFinanceClient({
     setShowAddRecord(false)
   }
 
+  const handleProofFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+    setProofFileName(file.name)
+    const reader = new FileReader()
+    reader.onload = () => {
+      setProofFileUrl(reader.result as string)
+    }
+    reader.readAsDataURL(file)
+  }
+
+  const clearProofFile = () => {
+    setProofFileName(null)
+    setProofFileUrl(null)
+    if (fileInputRef.current) {
+      fileInputRef.current.value = ''
+    }
+  }
+
+  const handleOpenManageFees = () => {
+    setEditingSchedules(JSON.parse(JSON.stringify(tuitionSchedules)))
+    setShowManageFeesModal(true)
+  }
+
+  const handleUpdateScheduleField = (
+    index: number,
+    field: keyof ProgramTuitionSchedule,
+    value: string,
+  ) => {
+    setEditingSchedules((prev) => {
+      const next = [...prev]
+      next[index] = { ...next[index], [field]: value }
+      return next
+    })
+  }
+
+  const handleAddSchedule = () => {
+    setEditingSchedules((prev) => [
+      ...prev,
+      {
+        id: makeId('schedule'),
+        name: 'New Program Cohort',
+        cadence: 'Full-time',
+        rate: '$500.00',
+        frequency: '/ mo',
+        description: 'Cohort program tuition schedule with personalized learning.',
+        deposit: '$14 deposit',
+      },
+    ])
+  }
+
+  const handleDeleteSchedule = (index: number) => {
+    setEditingSchedules((prev) => prev.filter((_, i) => i !== index))
+  }
+
+  const handleResetSchedules = () => {
+    setEditingSchedules(JSON.parse(JSON.stringify(PROGRAM_TUITION_SCHEDULES)))
+  }
+
+  const handleSaveSchedules = () => {
+    setTuitionSchedules(editingSchedules)
+    try {
+      window.localStorage.setItem(tuitionStorageKey, JSON.stringify(editingSchedules))
+    } catch {
+      // Ignore storage write issues
+    }
+    setShowManageFeesModal(false)
+  }
+
   const addWorkTrade = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     if (!selectedRecord) return
@@ -277,12 +388,15 @@ export default function ProgramsFinanceClient({
           date: workDate,
           description: workDescription.trim(),
           hours,
+          proofFileName: proofFileName || null,
+          proofFileUrl: proofFileUrl || null,
         },
       ],
     })
     setWorkHours('')
     setWorkDescription('')
     setWorkError('')
+    clearProofFile()
   }
 
   const copyPaymentLink = async (record: ProgramFinanceRecord) => {
@@ -620,6 +734,42 @@ export default function ProgramsFinanceClient({
                             placeholder="Completed work"
                             className="rounded-[7px] border border-[var(--line)] bg-white px-3 py-2 text-sm text-[var(--navy)] outline-none focus:border-emerald-500 sm:col-span-2"
                           />
+
+                          {/* Work-trade volunteer credit proof attachment */}
+                          <div className="sm:col-span-2 flex flex-wrap items-center gap-2 pt-0.5">
+                            <input
+                              ref={fileInputRef}
+                              type="file"
+                              accept="image/*,.pdf"
+                              onChange={handleProofFileChange}
+                              className="hidden"
+                              id="work-trade-proof-file"
+                            />
+                            {!proofFileName ? (
+                              <label
+                                htmlFor="work-trade-proof-file"
+                                className="inline-flex cursor-pointer items-center gap-1.5 rounded-[7px] border border-dashed border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 transition hover:border-emerald-500 hover:text-emerald-700 hover:bg-emerald-50/50"
+                              >
+                                <Paperclip className="h-3.5 w-3.5 text-slate-400" />
+                                Attach proof (PDF, image, slip)
+                              </label>
+                            ) : (
+                              <div className="inline-flex items-center gap-1.5 rounded-[7px] border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-800">
+                                <FileText className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
+                                <span className="max-w-[200px] truncate">{proofFileName}</span>
+                                <button
+                                  type="button"
+                                  onClick={clearProofFile}
+                                  className="ml-1 rounded p-0.5 text-emerald-600 hover:bg-emerald-100 hover:text-emerald-900"
+                                  aria-label="Remove attached proof"
+                                  title="Remove attached file"
+                                >
+                                  <X className="h-3 w-3" />
+                                </button>
+                              </div>
+                            )}
+                          </div>
+
                           <button
                             type="submit"
                             className="rounded-[7px] bg-[var(--navy)] px-3 py-2 text-xs font-semibold text-white hover:bg-[var(--navy-hover)] sm:col-span-2"
@@ -632,8 +782,23 @@ export default function ProgramsFinanceClient({
                           <div className="divide-y divide-slate-100 rounded-[7px] border border-[var(--line)]">
                             {selectedRecord.workTradeEntries.map((entry) => (
                               <div key={entry.id} className="flex items-center justify-between gap-4 px-3 py-2.5 text-xs">
-                                <div className="min-w-0">
-                                  <p className="truncate font-semibold text-[var(--navy)]">{entry.description}</p>
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex items-center gap-2 flex-wrap">
+                                    <p className="truncate font-semibold text-[var(--navy)]">{entry.description}</p>
+                                    {entry.proofFileUrl && (
+                                      <a
+                                        href={entry.proofFileUrl}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        download={entry.proofFileName || 'volunteer-proof'}
+                                        className="inline-flex items-center gap-1 rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700 hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-800 transition"
+                                        title={entry.proofFileName ? `View or download ${entry.proofFileName}` : 'View or download proof'}
+                                      >
+                                        <Paperclip className="h-2.5 w-2.5" />
+                                        <span className="max-w-[130px] truncate">{entry.proofFileName || 'Proof slip'}</span>
+                                      </a>
+                                    )}
+                                  </div>
                                   <p className="text-slate-500">{new Date(`${entry.date}T12:00:00`).toLocaleDateString()}</p>
                                 </div>
                                 <div className="shrink-0 text-right">
@@ -675,7 +840,7 @@ export default function ProgramsFinanceClient({
 
           {/* Program Tuition Rates & Schedules */}
           <section className="overflow-hidden rounded-xl border border-[var(--line)] bg-white p-6 shadow-sm">
-            <div className="flex flex-col gap-1 border-b border-slate-100 pb-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex flex-col gap-3 border-b border-slate-100 pb-4 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <h2 className="text-base font-bold text-[var(--navy)]">
                   Program Tuition Rates &amp; Schedules
@@ -684,28 +849,49 @@ export default function ProgramsFinanceClient({
                   Standard tuition schedules, seat deposits, and billing cycles for Giving Gardens nature programs.
                 </p>
               </div>
-              <span className="inline-flex items-center gap-1.5 self-start rounded-[6px] border border-[#10B981]/30 bg-[#ECFDF5] px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider text-[#0E9E72] sm:self-auto">
-                <Sparkles className="h-3.5 w-3.5 text-[#10B981]" />
-                Active tuition schedules
-              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleOpenManageFees}
+                  className="inline-flex items-center gap-1.5 rounded-[7px] border border-[var(--line)] bg-white px-3 py-1.5 text-xs font-semibold text-[var(--navy)] shadow-xs hover:bg-slate-50 transition"
+                >
+                  <Pencil className="h-3.5 w-3.5 text-slate-500" />
+                  Manage Fees
+                </button>
+                <span className="inline-flex items-center gap-1.5 self-start rounded-[6px] border border-[#10B981]/30 bg-[#ECFDF5] px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider text-[#0E9E72] sm:self-auto">
+                  <span className="h-2 w-2 rounded-full bg-emerald-500" />
+                  Active tuition schedules
+                </span>
+              </div>
             </div>
 
             <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {PROGRAM_TUITION_SCHEDULES.map((sched) => (
+              {tuitionSchedules.map((sched) => (
                 <div
-                  key={sched.name}
-                  className="flex flex-col justify-between rounded-lg border border-[var(--line)] bg-slate-50/70 p-4 transition-colors hover:bg-slate-50"
+                  key={sched.id || sched.name}
+                  className="group relative flex flex-col justify-between rounded-lg border border-[var(--line)] bg-slate-50/70 p-4 transition-colors hover:bg-slate-50"
                 >
                   <div>
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
                         {sched.cadence}
                       </span>
-                      {sched.deposit && (
-                        <span className="rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
-                          {sched.deposit}
-                        </span>
-                      )}
+                      <div className="flex items-center gap-1.5">
+                        {sched.deposit && (
+                          <span className="rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
+                            {sched.deposit}
+                          </span>
+                        )}
+                        <button
+                          type="button"
+                          onClick={handleOpenManageFees}
+                          className="opacity-0 group-hover:opacity-100 transition rounded p-0.5 text-slate-400 hover:text-slate-700 hover:bg-slate-200/60"
+                          title="Edit fee schedule"
+                          aria-label={`Edit ${sched.name} fee schedule`}
+                        >
+                          <Pencil className="h-3 w-3" />
+                        </button>
+                      </div>
                     </div>
                     <h3 className="mt-1.5 text-sm font-bold text-[var(--navy)]">
                       {sched.name}
@@ -790,7 +976,7 @@ export default function ProgramsFinanceClient({
           <section className="rounded-xl border border-[var(--line)] bg-white p-6 shadow-sm">
             <div className="border-b border-slate-100 pb-4">
               <div className="flex items-center gap-2">
-                <Sparkles className="h-5 w-5 text-amber-500" />
+                <Award className="h-5 w-5 text-amber-500" />
                 <h2 className="text-base font-bold text-[var(--navy)]">
                   Core Grant Competency Outcomes
                 </h2>
@@ -1042,6 +1228,178 @@ export default function ProgramsFinanceClient({
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {showManageFeesModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/35 p-4">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="manage-fees-title"
+            className="flex max-h-[90vh] w-full max-w-3xl flex-col rounded-[12px] border border-slate-200 bg-white shadow-xl"
+          >
+            <div className="flex items-start justify-between border-b border-slate-100 px-6 py-5">
+              <div>
+                <h2 id="manage-fees-title" className="text-lg font-bold text-[var(--navy)]">
+                  Manage Program Tuition Rates &amp; Schedules
+                </h2>
+                <p className="mt-1 text-xs text-slate-500">
+                  Define which program&apos;s fees are how much, seat deposit amounts, and billing frequencies.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowManageFeesModal(false)}
+                aria-label="Close"
+                className="rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto space-y-4 px-6 py-5">
+              {editingSchedules.map((schedule, index) => (
+                <div
+                  key={schedule.id || index}
+                  className="relative rounded-lg border border-[var(--line)] bg-slate-50/70 p-4 space-y-3"
+                >
+                  <div className="flex items-center justify-between gap-2 border-b border-slate-200/60 pb-2">
+                    <span className="text-xs font-bold text-[var(--navy)]">
+                      Program Fee Schedule #{index + 1}
+                    </span>
+                    {editingSchedules.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteSchedule(index)}
+                        className="inline-flex items-center gap-1 text-xs font-medium text-red-600 hover:text-red-700 transition"
+                        title="Delete schedule"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        <span>Remove</span>
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <label className="space-y-1 text-xs font-semibold text-[var(--navy)]">
+                      Program Name
+                      <input
+                        value={schedule.name}
+                        onChange={(e) =>
+                          handleUpdateScheduleField(index, 'name', e.target.value)
+                        }
+                        placeholder="e.g. Farm & Forest Core (3-Day)"
+                        className="w-full rounded-[7px] border border-[var(--line)] bg-white px-3 py-1.5 text-xs font-normal outline-none focus:border-emerald-500"
+                      />
+                    </label>
+
+                    <label className="space-y-1 text-xs font-semibold text-[var(--navy)]">
+                      Cohort / Cadence Label
+                      <input
+                        value={schedule.cadence}
+                        onChange={(e) =>
+                          handleUpdateScheduleField(index, 'cadence', e.target.value)
+                        }
+                        placeholder="e.g. 3-Day Pod, Weekly Camp"
+                        className="w-full rounded-[7px] border border-[var(--line)] bg-white px-3 py-1.5 text-xs font-normal outline-none focus:border-emerald-500"
+                      />
+                    </label>
+
+                    <label className="space-y-1 text-xs font-semibold text-[var(--navy)]">
+                      Tuition Rate
+                      <input
+                        value={schedule.rate}
+                        onChange={(e) =>
+                          handleUpdateScheduleField(index, 'rate', e.target.value)
+                        }
+                        placeholder="e.g. $850.00"
+                        className="w-full rounded-[7px] border border-[var(--line)] bg-white px-3 py-1.5 text-xs font-normal outline-none focus:border-emerald-500"
+                      />
+                    </label>
+
+                    <div className="grid grid-cols-2 gap-2">
+                      <label className="space-y-1 text-xs font-semibold text-[var(--navy)]">
+                        Frequency
+                        <select
+                          value={schedule.frequency}
+                          onChange={(e) =>
+                            handleUpdateScheduleField(index, 'frequency', e.target.value)
+                          }
+                          className="w-full rounded-[7px] border border-[var(--line)] bg-white px-2 py-1.5 text-xs font-normal outline-none focus:border-emerald-500"
+                        >
+                          <option value="/ mo">/ mo (Monthly)</option>
+                          <option value="/ wk">/ wk (Weekly)</option>
+                          <option value="/ term">/ term (Term)</option>
+                          <option value="/ yr">/ yr (Annual)</option>
+                        </select>
+                      </label>
+
+                      <label className="space-y-1 text-xs font-semibold text-[var(--navy)]">
+                        Seat Deposit
+                        <input
+                          value={schedule.deposit}
+                          onChange={(e) =>
+                            handleUpdateScheduleField(index, 'deposit', e.target.value)
+                          }
+                          placeholder="e.g. $14 deposit"
+                          className="w-full rounded-[7px] border border-[var(--line)] bg-white px-2 py-1.5 text-xs font-normal outline-none focus:border-emerald-500"
+                        />
+                      </label>
+                    </div>
+
+                    <label className="space-y-1 text-xs font-semibold text-[var(--navy)] sm:col-span-2">
+                      Description
+                      <input
+                        value={schedule.description}
+                        onChange={(e) =>
+                          handleUpdateScheduleField(index, 'description', e.target.value)
+                        }
+                        placeholder="Brief summary of what this program schedule covers..."
+                        className="w-full rounded-[7px] border border-[var(--line)] bg-white px-3 py-1.5 text-xs font-normal outline-none focus:border-emerald-500"
+                      />
+                    </label>
+                  </div>
+                </div>
+              ))}
+
+              <button
+                type="button"
+                onClick={handleAddSchedule}
+                className="w-full inline-flex items-center justify-center gap-1.5 rounded-[7px] border border-dashed border-slate-300 py-2.5 text-xs font-semibold text-slate-600 hover:border-emerald-500 hover:bg-emerald-50/40 hover:text-emerald-700 transition"
+              >
+                <Plus className="h-4 w-4" />
+                Add program fee schedule
+              </button>
+            </div>
+
+            <div className="flex items-center justify-between border-t border-slate-100 bg-slate-50/80 px-6 py-4">
+              <button
+                type="button"
+                onClick={handleResetSchedules}
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-slate-800 transition"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                Reset to defaults
+              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowManageFeesModal(false)}
+                  className="rounded-[7px] border border-[var(--line)] bg-white px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSaveSchedules}
+                  className="rounded-[7px] bg-[var(--navy)] px-4 py-2 text-xs font-semibold text-white hover:bg-[var(--navy-hover)]"
+                >
+                  Save fee schedules
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       )}
