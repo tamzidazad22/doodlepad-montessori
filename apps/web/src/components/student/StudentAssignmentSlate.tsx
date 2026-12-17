@@ -28,7 +28,7 @@ import {
 import type { PDFDocumentLoadingTask, PDFDocumentProxy, RenderTask } from 'pdfjs-dist'
 import BoardCanvas, { exportBoardPng, processImageFile, uid } from '@/components/whiteboard/WhiteboardCanvas'
 import type { ToolId } from '@/components/whiteboard/WhiteboardCanvas'
-import { detectTemplateType } from '@/lib/template-doctor'
+import { detectTemplateType, getMaterialPdfUrl, isConvertibleToSlate } from '@/lib/template-doctor'
 import {
   BOARD_WIDTH,
   type BoardObject,
@@ -180,7 +180,7 @@ function getMaterialDisplayInfo(mat: SlateTemplateMaterial): {
   }
 
   if (detected === 'google_docs' || rawType.includes('doc')) {
-    return { icon: FileText, tag: 'Google Doc', isImage: false }
+    return { icon: FileText, tag: 'Google Doc (Slate Ready)', isImage: false }
   }
 
   if (
@@ -189,7 +189,7 @@ function getMaterialDisplayInfo(mat: SlateTemplateMaterial): {
     rawType.includes('presentation') ||
     /\.pptx?$/i.test(lowerUrl)
   ) {
-    return { icon: FileText, tag: 'Slides', isImage: false }
+    return { icon: FileText, tag: 'Google Slides (Slate Ready)', isImage: false }
   }
 
   if (
@@ -197,7 +197,11 @@ function getMaterialDisplayInfo(mat: SlateTemplateMaterial): {
     rawType.includes('sheet') ||
     /\.xlsx?$/i.test(lowerUrl)
   ) {
-    return { icon: FileText, tag: 'Spreadsheet', isImage: false }
+    return { icon: FileText, tag: 'Google Sheets (Slate Ready)', isImage: false }
+  }
+
+  if (detected === 'google_drawings' || rawType.includes('drawing')) {
+    return { icon: FileText, tag: 'Google Drawing (Slate Ready)', isImage: false }
   }
 
   if (
@@ -239,16 +243,27 @@ function restoreSlate(input: unknown, materials: SlateTemplateMaterial[], select
 
   const legacy = deserializeBoard(value)
   if (materials.length <= 1) {
+    const singleMat = selected || materials[0]
+    const initialBg = legacy.backgroundUrl || (singleMat ? (getMaterialPdfUrl(singleMat.url, singleMat.title) || singleMat.url) : undefined)
     return {
-      slides: [createSlide('single', legacy.backgroundUrl || selected?.url || undefined, legacy.objects)],
+      slides: [createSlide('single', initialBg, legacy.objects)],
       activeSlideIndex: 0,
     }
   }
 
-  const slides = materials.map((material, index) => createSlide(`material-${index}`, material.url))
+  const slides = materials.map((material, index) => {
+    const bg = getMaterialPdfUrl(material.url, material.title) || material.url
+    return createSlide(`material-${index}`, bg)
+  })
   const selectedIndex = materials.findIndex((material) => material.id === selected?.id)
   const legacyIndex = legacy.backgroundUrl
-    ? materials.findIndex(({ url }) => url === legacy.backgroundUrl)
+    ? materials.findIndex(({ url, title }) => {
+        const converted = getMaterialPdfUrl(url, title)
+        return (
+          url === legacy.backgroundUrl ||
+          (converted && legacy.backgroundUrl && legacy.backgroundUrl.startsWith(converted))
+        )
+      })
     : selectedIndex !== -1 || legacy.objects.length ? selectedIndex : 0
 
   if (legacyIndex === -1) {
@@ -293,7 +308,13 @@ function buildDoc(slate: SlateState, renderedPages: ReadonlyMap<string, string |
   const matchedMat = activeBgUrl
     ? materials.find((m) => {
         const matBase = m.url.split('#')[0]
-        return m.url === activeBgUrl || matBase === baseBgUrl
+        const converted = getMaterialPdfUrl(m.url, m.title)
+        return (
+          m.url === activeBgUrl ||
+          matBase === baseBgUrl ||
+          (converted && activeBgUrl.startsWith(converted)) ||
+          (converted && baseBgUrl === converted)
+        )
       })
     : undefined
 
@@ -438,7 +459,8 @@ export default function StudentAssignmentSlate({
     if (materials.length > 1 && matIndex !== -1) {
       handleAttachmentSwitch(matIndex)
     } else {
-      handleSelectBackground(mat.url)
+      const resolved = getMaterialPdfUrl(mat.url, mat.title) || mat.url
+      handleSelectBackground(resolved)
     }
   }
 
@@ -513,13 +535,19 @@ export default function StudentAssignmentSlate({
 
   const pdfSources = Array.from(new Set([
     ...materials
-      .filter(({ title, type, url }) => type === 'pdf' || detectTemplateType(url, title) === 'pdf')
-      .map(({ url }) => pdfSourceUrl(url)),
+      .filter(({ title, type, url }) => isConvertibleToSlate(url, title) || type === 'pdf' || detectTemplateType(url, title) === 'pdf')
+      .map(({ title, url }) => {
+        const resolved = getMaterialPdfUrl(url, title) || url
+        return pdfSourceUrl(resolved)
+      }),
     ...initialSlate.slides.flatMap(({ backgroundUrl }) => {
       if (!backgroundUrl) return []
       const page = getPdfPage(backgroundUrl)
       if (page) return [page.sourceUrl]
-      return detectTemplateType(backgroundUrl) === 'pdf' ? [pdfSourceUrl(backgroundUrl)] : []
+      if (backgroundUrl.startsWith('/api/materials/convert-to-pdf')) return [pdfSourceUrl(backgroundUrl)]
+      return isConvertibleToSlate(backgroundUrl) || detectTemplateType(backgroundUrl) === 'pdf'
+        ? [pdfSourceUrl(getMaterialPdfUrl(backgroundUrl) || backgroundUrl)]
+        : []
     }),
   ]))
   const pdfSourceKey = JSON.stringify(pdfSources)
@@ -752,11 +780,16 @@ export default function StudentAssignmentSlate({
     const targetMaterial = materials[materialIndex]
     const targetUrl = targetMaterial.url
     const targetBaseUrl = targetUrl.split('#')[0]
+    const convertedUrl = getMaterialPdfUrl(targetMaterial.url, targetMaterial.title)
 
     const matchIdx = current.slides.findIndex((s) => {
       if (!s.backgroundUrl) return false
       const slideBaseUrl = s.backgroundUrl.split('#doodlepad-pdf-page=')[0]
-      return s.backgroundUrl === targetUrl || slideBaseUrl === targetBaseUrl
+      return (
+        s.backgroundUrl === targetUrl ||
+        slideBaseUrl === targetBaseUrl ||
+        (convertedUrl && (s.backgroundUrl === convertedUrl || slideBaseUrl === convertedUrl))
+      )
     })
 
     if (matchIdx !== -1) {
@@ -843,7 +876,15 @@ export default function StudentAssignmentSlate({
       ? 'text-emerald-700 bg-emerald-50 border-emerald-200'
       : 'text-amber-700 bg-amber-50 border-amber-200'
 
-  const activeMaterial = materials.find(({ url }) => url === backgroundUrl || (activePdfSource && pdfSourceUrl(url) === activePdfSource))
+  const activeMaterial = materials.find(({ url, title }) => {
+    const converted = getMaterialPdfUrl(url, title)
+    return (
+      url === backgroundUrl ||
+      (converted && backgroundUrl?.startsWith(converted)) ||
+      (activePdfSource && pdfSourceUrl(url) === activePdfSource) ||
+      (converted && activePdfSource && pdfSourceUrl(converted) === activePdfSource)
+    )
+  })
   const activeMaterialIndex = activeMaterial ? materials.indexOf(activeMaterial) : -1
 
   return (

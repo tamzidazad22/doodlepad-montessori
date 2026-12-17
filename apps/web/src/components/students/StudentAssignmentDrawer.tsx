@@ -22,7 +22,7 @@ import {
   HelpCircle,
 } from 'lucide-react'
 import type { AuditChecklist } from '@/types/assignments'
-import { getTemplateBadgeInfo, type TemplateMaterial } from '@/lib/template-doctor'
+import { getTemplateBadgeInfo, isConvertibleToSlate, type TemplateMaterial } from '@/lib/template-doctor'
 import StudentAssignmentSlate from '@/components/student/StudentAssignmentSlate'
 import { AssignmentReview, AssignmentRevisionNotice } from '@/components/students/AssignmentReview'
 import VoiceRecorder from '@/components/student/VoiceRecorder'
@@ -598,24 +598,52 @@ export default function StudentAssignmentDrawer({
                         </span>
                       </div>
                       <div className="flex flex-wrap gap-2">
+                        {isConvertibleToSlate(mat.url, mat.title) && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSlateMaterial(mat)
+                              setSlateOpen(true)
+                            }}
+                            className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-[11px] bg-[var(--navy)] px-4 py-2.5 text-sm font-semibold text-white shadow-xs hover:bg-[var(--navy-hover)]"
+                          >
+                            <PenTool className="h-4 w-4 shrink-0" />
+                            <div className="text-left">
+                              <div>Open in Slate (Annotate &amp; Solve)</div>
+                              <div className="text-[10px] font-normal opacity-80">
+                                Converts slides &amp; pages into interactive canvas
+                              </div>
+                            </div>
+                          </button>
+                        )}
                         {(mat.allow_copy || mat.url || mat.doctored_url) && (
                           <a
                             href={mat.doctored_url || mat.url}
                             target="_blank"
                             rel="noreferrer"
-                            className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-[11px] bg-[var(--navy)] px-4 py-2.5 text-sm font-semibold text-white shadow-xs hover:bg-[var(--navy-hover)]"
+                            className={`inline-flex min-h-11 ${
+                              isConvertibleToSlate(mat.url, mat.title) ? 'w-auto px-3.5' : 'flex-1 px-4'
+                            } items-center justify-center gap-2 rounded-[11px] ${
+                              isConvertibleToSlate(mat.url, mat.title)
+                                ? 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                                : 'bg-[var(--navy)] text-white hover:bg-[var(--navy-hover)]'
+                            } py-2.5 text-sm font-semibold shadow-xs`}
                           >
                             <CopyIcon className="h-4 w-4 shrink-0" />
                             <div className="text-left">
                               <div>
                                 {mat.type === 'pdf' || mat.type === 'image' || mat.type === 'generic'
                                   ? 'Open / Download File'
-                                  : 'Open My Copy'}
+                                  : isConvertibleToSlate(mat.url, mat.title)
+                                    ? 'Open in Google Drive'
+                                    : 'Open My Copy'}
                               </div>
                               <div className="text-[10px] font-normal opacity-80">
                                 {mat.type === 'pdf' || mat.type === 'image' || mat.type === 'generic'
                                   ? 'View or download worksheet'
-                                  : 'Creates your personal copy'}
+                                  : isConvertibleToSlate(mat.url, mat.title)
+                                    ? 'Optional external copy'
+                                    : 'Creates your personal copy'}
                               </div>
                             </div>
                           </a>

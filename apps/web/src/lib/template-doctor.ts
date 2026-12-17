@@ -97,7 +97,28 @@ export function createTemplateMaterial(input: {
   }
 }
 
+export function getMaterialPdfUrl(url: string, title?: string): string | null {
+  const type = detectTemplateType(url, title)
+  if (type === 'pdf') {
+    return url
+  }
+  if (
+    type === 'google_slides' ||
+    type === 'google_docs' ||
+    type === 'google_sheets' ||
+    type === 'google_drawings'
+  ) {
+    return `/api/materials/convert-to-pdf?url=${encodeURIComponent(url)}`
+  }
+  return null
+}
+
+export function isConvertibleToSlate(url: string, title?: string): boolean {
+  return getMaterialPdfUrl(url, title) !== null
+}
+
 export function getTemplateBadgeInfo(type: TemplateType): {
+
   label: string
   icon: string
   color: string
