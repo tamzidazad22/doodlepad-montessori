@@ -1,7 +1,7 @@
 'use client'
 
 import { useId, useState, type ChangeEvent, type FormEvent } from 'react'
-import { Plus, Trash2, Upload } from 'lucide-react'
+import { Plus, Trash2, Upload, X } from 'lucide-react'
 import {
   AUDIENCE_TAG_LABELS,
   parseExternalAudienceCsv,
@@ -74,6 +74,9 @@ export default function SubscribersAndSegmentsPanel({
   const [dragActive, setDragActive] = useState(false)
   const [segmentFilter, setSegmentFilter] = useState<'all' | 'enrolled' | ExternalAudienceTag>('all')
   const [deletingId, setDeletingId] = useState<string | null>(null)
+
+  const [showAddPanel, setShowAddPanel] = useState(false)
+  const [addMode, setAddMode] = useState<'single' | 'csv'>('single')
 
   const [showGroupForm, setShowGroupForm] = useState(false)
   const [groupName, setGroupName] = useState('')
@@ -187,124 +190,165 @@ export default function SubscribersAndSegmentsPanel({
 
   return (
     <div className="space-y-5">
-      <div className="grid gap-5 lg:grid-cols-2">
-        <section className={card} aria-labelledby={`${uid}-add`}>
-          <h2 id={`${uid}-add`} className="text-base font-bold text-[#0F172A]">
-            Add subscriber
-          </h2>
-          <p className="mt-1 text-xs text-[#64748B]">
-            Add a donor, prospective parent, volunteer, or community supporter directly to your school list.
-          </p>
-          <form className="mt-4 space-y-3" onSubmit={(e) => void handleAddSingle(e)}>
-            <label className="block text-sm font-medium text-[#0F172A]">
-              Name
-              <input
-                type="text"
-                required
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="Jordan Taylor"
-                className={`${field} mt-1`}
-              />
-            </label>
-            <label className="block text-sm font-medium text-[#0F172A]">
-              Email
-              <input
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="jordan@example.com"
-                className={`${field} mt-1`}
-              />
-            </label>
-            <label className="block text-sm font-medium text-[#0F172A]">
-              Audience segment
-              <select
-                value={tag}
-                onChange={(e) => setTag(e.target.value as ExternalAudienceTag)}
-                className={`${field} mt-1`}
-              >
-                {VALID_AUDIENCE_TAGS.map((t) => (
-                  <option key={t} value={t}>
-                    {AUDIENCE_TAG_LABELS[t]}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <button type="submit" className={btnPrimary} disabled={savingSingle || !name.trim() || !email.trim()}>
-              <Plus className="h-4 w-4" aria-hidden="true" />
-              {savingSingle ? 'Saving...' : 'Add to segment'}
-            </button>
-          </form>
-        </section>
-
-        <section className={card} aria-labelledby={`${uid}-csv`}>
-          <h2 id={`${uid}-csv`} className="text-base font-bold text-[#0F172A]">
-            Upload Mailchimp CSV
-          </h2>
-          <p id={`${uid}-format`} className="mt-1 text-xs text-[#64748B]">
-            Supports Mailchimp exports (<code>Email Address,First Name,Last Name,Tags</code>) or <code>name,email,tag</code>.
-            Contacts are saved permanently to your school.
-          </p>
-          <form className="mt-4 space-y-3" onSubmit={(e) => void importCsv(e)}>
-            <div
-              onDragOver={(e) => {
-                e.preventDefault()
-                setDragActive(true)
-              }}
-              onDragLeave={() => setDragActive(false)}
-              onDrop={(e) => {
-                e.preventDefault()
-                setDragActive(false)
-                const dropped = e.dataTransfer.files?.[0]
-                if (dropped) void readCsvFile(dropped)
-              }}
-              className={`rounded-[12px] border border-dashed p-4 text-center transition-colors ${
-                dragActive ? 'border-[#10B981] bg-[rgba(16,185,129,0.13)]' : 'border-[#CBD5E1] bg-[#F1F5F9]'
-              }`}
+      {showAddPanel && (
+        <section className="rounded-[12px] border border-slate-200 bg-white p-5 shadow-sm" aria-labelledby={`${uid}-add-panel`}>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+            <div className="flex flex-wrap items-center gap-3">
+              <h2 id={`${uid}-add-panel`} className="text-base font-bold text-[#0F172A]">
+                Add subscribers to directory
+              </h2>
+              <div role="tablist" aria-label="Add subscriber mode" className="inline-flex gap-1 rounded-[7px] border border-slate-200 bg-slate-100 p-1">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={addMode === 'single'}
+                  onClick={() => setAddMode('single')}
+                  className={`rounded-[5px] px-3 py-1.5 text-xs transition-all ${
+                    addMode === 'single'
+                      ? 'bg-white font-bold text-[#0F172A] shadow-sm'
+                      : 'font-semibold text-[#64748B] hover:text-[#0F172A]'
+                  }`}
+                >
+                  Single subscriber
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={addMode === 'csv'}
+                  onClick={() => setAddMode('csv')}
+                  className={`rounded-[5px] px-3 py-1.5 text-xs transition-all ${
+                    addMode === 'csv'
+                      ? 'bg-white font-bold text-[#0F172A] shadow-sm'
+                      : 'font-semibold text-[#64748B] hover:text-[#0F172A]'
+                  }`}
+                >
+                  Import CSV
+                </button>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowAddPanel(false)}
+              aria-label="Close add subscribers panel"
+              className="inline-flex items-center gap-1 rounded-[7px] border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50 hover:text-[#0F172A]"
             >
-              <Upload className="mx-auto h-5 w-5 text-[#64748B]" aria-hidden="true" />
-              <p className="mt-1.5 text-xs font-medium text-[#0F172A]">
-                Drag and drop your Mailchimp CSV here, or{' '}
-                <label className="cursor-pointer font-semibold text-[#0E9E72] underline underline-offset-2">
-                  browse file
-                  <input
-                    type="file"
-                    accept=".csv,text/csv"
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
+              Close
+            </button>
+          </div>
+
+          {addMode === 'single' ? (
+            <div className="mt-4">
+              <form className="space-y-3" onSubmit={(e) => void handleAddSingle(e)}>
+                <div className="grid gap-3 sm:grid-cols-3">
+                  <label className="block text-sm font-medium text-[#0F172A]">
+                    Name
+                    <input
+                      type="text"
+                      required
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                      placeholder="Jordan Taylor"
+                      className={`${field} mt-1`}
+                    />
+                  </label>
+                  <label className="block text-sm font-medium text-[#0F172A]">
+                    Email
+                    <input
+                      type="email"
+                      required
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="jordan@example.com"
+                      className={`${field} mt-1`}
+                    />
+                  </label>
+                  <label className="block text-sm font-medium text-[#0F172A]">
+                    Audience segment
+                    <select
+                      value={tag}
+                      onChange={(e) => setTag(e.target.value as ExternalAudienceTag)}
+                      className={`${field} mt-1`}
+                    >
+                      {VALID_AUDIENCE_TAGS.map((t) => (
+                        <option key={t} value={t}>
+                          {AUDIENCE_TAG_LABELS[t]}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+                <button type="submit" className={btnPrimary} disabled={savingSingle || !name.trim() || !email.trim()}>
+                  <Plus className="h-4 w-4" aria-hidden="true" />
+                  {savingSingle ? 'Saving...' : 'Add to segment'}
+                </button>
+              </form>
+            </div>
+          ) : (
+            <div className="mt-4">
+              <p id={`${uid}-format`} className="text-xs text-[#64748B]">
+                Upload CSV with name, email, and tags.
+              </p>
+              <form className="mt-3 space-y-3" onSubmit={(e) => void importCsv(e)}>
+                <div
+                  onDragOver={(e) => {
+                    e.preventDefault()
+                    setDragActive(true)
+                  }}
+                  onDragLeave={() => setDragActive(false)}
+                  onDrop={(e) => {
+                    e.preventDefault()
+                    setDragActive(false)
+                    const dropped = e.dataTransfer.files?.[0]
+                    if (dropped) void readCsvFile(dropped)
+                  }}
+                  className={`rounded-[12px] border border-dashed p-4 text-center transition-colors ${
+                    dragActive ? 'border-[#10B981] bg-[rgba(16,185,129,0.13)]' : 'border-[#CBD5E1] bg-[#F1F5F9]'
+                  }`}
+                >
+                  <Upload className="mx-auto h-5 w-5 text-[#64748B]" aria-hidden="true" />
+                  <p className="mt-1.5 text-xs font-medium text-[#0F172A]">
+                    Drag and drop CSV here, or{' '}
+                    <label className="cursor-pointer font-semibold text-[#0E9E72] underline underline-offset-2">
+                      browse file
+                      <input
+                        type="file"
+                        accept=".csv,text/csv"
+                        aria-describedby={`${uid}-format`}
+                        className="sr-only"
+                        disabled={reading || importing}
+                        onChange={(event) => void readCsv(event)}
+                      />
+                    </label>
+                  </p>
+                </div>
+                <label className="block text-sm font-medium text-[#0F172A]">
+                  CSV contents
+                  <textarea
+                    className={`${field} mt-1 font-mono text-xs`}
+                    rows={4}
+                    value={csvText}
                     aria-describedby={`${uid}-format`}
-                    className="sr-only"
+                    placeholder={'name, email, tag\nJordan Taylor, jordan@example.com, community'}
                     disabled={reading || importing}
-                    onChange={(event) => void readCsv(event)}
+                    onChange={(event) => setCsvText(event.target.value)}
                   />
                 </label>
-              </p>
+                <button type="submit" className={btnPrimary} disabled={reading || importing || !csvText.trim()}>
+                  {importing ? 'Importing...' : reading ? 'Reading CSV...' : 'Import & save contacts'}
+                </button>
+                {errors.length > 0 && (
+                  <ul role="alert" className="space-y-1 rounded-[7px] border border-[#DC2626]/30 bg-[#FEF2F2] p-3 text-xs text-[#DC2626]">
+                    {errors.map((error) => (
+                      <li key={error}>{error}</li>
+                    ))}
+                  </ul>
+                )}
+              </form>
             </div>
-            <label className="block text-sm font-medium text-[#0F172A]">
-              CSV contents
-              <textarea
-                className={`${field} mt-1 font-mono text-xs`}
-                rows={4}
-                value={csvText}
-                aria-describedby={`${uid}-format`}
-                placeholder={'name,email,tag\nDEKKO Foundation,grants@dekko.org,grant_donor'}
-                disabled={reading || importing}
-                onChange={(event) => setCsvText(event.target.value)}
-              />
-            </label>
-            <button type="submit" className={btnPrimary} disabled={reading || importing || !csvText.trim()}>
-              {importing ? 'Importing...' : reading ? 'Reading CSV...' : 'Import & save contacts'}
-            </button>
-            {errors.length > 0 && (
-              <ul role="alert" className="space-y-1 rounded-[7px] border border-[#DC2626]/30 bg-[#FEF2F2] p-3 text-xs text-[#DC2626]">
-                {errors.map((error) => (
-                  <li key={error}>{error}</li>
-                ))}
-              </ul>
-            )}
-          </form>
+          )}
         </section>
-      </div>
+      )}
 
       <section className={card} aria-labelledby={`${uid}-directory`}>
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -313,27 +357,37 @@ export default function SubscribersAndSegmentsPanel({
               Subscriber directory ({filteredContacts.length})
             </h2>
             <p className="text-xs text-[#64748B]">
-              Persisted external contacts across your microschool segments.
+              Manage subscriber segments.
             </p>
           </div>
-          <div className="flex items-center gap-2">
-            <label htmlFor="subscriber-segment-filter" className="text-xs font-semibold text-[#64748B]">
-              Filter segment:
-            </label>
-            <select
-              id="subscriber-segment-filter"
-              value={segmentFilter}
-              onChange={(e) => setSegmentFilter(e.target.value as ExternalAudienceTag | 'all' | 'enrolled')}
-              className="rounded-[7px] border border-[#CBD5E1] bg-white px-3 py-1.5 text-xs font-bold text-[#0F172A] outline-none transition focus:border-[#0F172A] focus:ring-2 focus:ring-[#10B981]"
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="flex items-center gap-2">
+              <label htmlFor="subscriber-segment-filter" className="text-xs font-semibold text-[#64748B]">
+                Filter segment:
+              </label>
+              <select
+                id="subscriber-segment-filter"
+                value={segmentFilter}
+                onChange={(e) => setSegmentFilter(e.target.value as ExternalAudienceTag | 'all' | 'enrolled')}
+                className="rounded-[7px] border border-[#CBD5E1] bg-white px-3 py-1.5 text-xs font-bold text-[#0F172A] outline-none transition focus:border-[#0F172A] focus:ring-2 focus:ring-[#10B981]"
+              >
+                <option value="all">All external subscribers ({contacts.length})</option>
+                <option value="enrolled">Enrolled families ({loading ? '—' : (counts?.enrolled ?? enrolledContacts.length)})</option>
+                {VALID_AUDIENCE_TAGS.map((t) => (
+                  <option key={t} value={t}>
+                    {AUDIENCE_TAG_LABELS[t]} ({contacts.filter((c) => c.tag === t).length})
+                  </option>
+                ))}
+              </select>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowAddPanel((v) => !v)}
+              className={btnPrimary}
             >
-              <option value="all">All external subscribers ({contacts.length})</option>
-              <option value="enrolled">Enrolled families ({loading ? '—' : (counts?.enrolled ?? enrolledContacts.length)})</option>
-              {VALID_AUDIENCE_TAGS.map((t) => (
-                <option key={t} value={t}>
-                  {AUDIENCE_TAG_LABELS[t]} ({contacts.filter((c) => c.tag === t).length})
-                </option>
-              ))}
-            </select>
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              Add
+            </button>
           </div>
         </div>
 
@@ -342,8 +396,8 @@ export default function SubscribersAndSegmentsPanel({
         ) : filteredContacts.length === 0 ? (
           <p className="mt-4 text-sm text-[#64748B]">
             {segmentFilter === 'enrolled'
-              ? 'No active enrolled families found in your cohorts yet.'
-              : 'No external subscribers in this segment yet. Add a contact above, import a CSV, or share your public subscribe link.'}
+              ? 'No active enrolled families yet.'
+              : 'No subscribers in this segment yet.'}
           </p>
         ) : (
           <div className="mt-4 overflow-x-auto rounded-[12px] border border-[#E2E8F0]">
@@ -408,7 +462,7 @@ export default function SubscribersAndSegmentsPanel({
               Custom audience groups ({audienceGroups.length})
             </h2>
             <p className="text-xs text-[#64748B]">
-              Create reusable lists (e.g. Summer Camp 2027 Leads, DEKKO Major Donors) to target in future broadcasts.
+              Reusable recipient lists for broadcasts.
             </p>
           </div>
           <button
