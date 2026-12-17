@@ -15,7 +15,7 @@ const {
   '@/lib/supabase/admin': { createAdminClient: () => ({}) },
 })
 
-const { navigationSection, primaryNavigation } = load('lib/navigation.ts')
+const { navigationSection, primaryNavigation, filterNavigationByModules } = load('lib/navigation.ts')
 
 test('isMultiProgramEnabled recognizes all Giving Gardens multi-program submodules and flags', () => {
   assert.equal(isMultiProgramEnabled(null), false)
@@ -127,3 +127,94 @@ test('Campus Programs is a dedicated NavGroup with all program operations links'
     }
   }
 })
+
+test('Giving Gardens filtered navigation hides Learning & Studios and Students & Admissions sections', () => {
+  const givingGardensVisibility = {
+    // Learning & Studios disabled
+    scheduling: false,
+    curriculum: false,
+    attendance: false,
+    portfolios: false,
+    gradebook: false,
+    'classes.rosters_cohorts': false,
+    'scheduling.daily_sessions': false,
+    'scheduling.recurring_series': false,
+    'scheduling.timetables_routines': false,
+    'scheduling.recurring_rooms': false,
+    'curriculum.activity_library': false,
+    'curriculum.weekly_themes': false,
+    'curriculum.whiteboard_studio': false,
+    'curriculum.assignments': false,
+    'curriculum.parent_education': false,
+    'attendance.student_roster': false,
+    'attendance.daily_roster': false,
+    'attendance.kiosk_mode': false,
+    'portfolios.living_portfolios': false,
+    'portfolios.narrative_reports': false,
+    'portfolios.milestones_evidence': false,
+    'gradebook.academic_grading': false,
+    'gradebook.report_cards': false,
+
+    // Students & Admissions disabled
+    'students.directory': false,
+    'students.family_linking': false,
+    'enrolment.inquiry_waitlist': false,
+    'enrolment.offers_contracts': false,
+    'admissions.inquiries_waitlist': false,
+    'admissions.registration_contracts': false,
+    'forms.builder_templates': false,
+    'forms.sharing_distribution': false,
+    'forms.responses_reminders': false,
+    forms: false,
+    admissions: false,
+    enrolment: false,
+
+    // Enabled sections
+    communication: true,
+    'multi_program.programs_catalog': true,
+    'multi_program.cohort_scoping': true,
+    'multi_program.program_applications': true,
+    'multi_program.dropin_guest_checkout': true,
+    'multi_program.caregiver_attendance': true,
+    'multi_program.camp_deposits': true,
+    'multi_program.work_trade_credits': true,
+    billing: true,
+    'billing.tuition_invoicing': true,
+    'staff.directory_roles': true,
+    'staff.timeclock_timesheets': true,
+    'payroll.wages_compensation': true,
+  }
+
+  for (const archetype of [undefined, 'microschool', 'elementary', 'childcare']) {
+    const rawGroups = primaryNavigation('operator', archetype)
+    const filteredGroups = filterNavigationByModules(rawGroups, givingGardensVisibility, archetype)
+    const groupTitles = filteredGroups.map((g) => g.groupTitle)
+
+    assert.equal(
+      groupTitles.includes('Learning & Studios'),
+      false,
+      `Learning & Studios should be completely omitted for archetype: ${archetype ?? 'default'}`
+    )
+    assert.equal(
+      groupTitles.includes('Students & Admissions'),
+      false,
+      `Students & Admissions should be completely omitted for archetype: ${archetype ?? 'default'}`
+    )
+    assert.equal(
+      groupTitles.includes('Children & Admissions'),
+      false,
+      `Children & Admissions should be completely omitted for archetype: ${archetype ?? 'default'}`
+    )
+
+    assert.deepEqual(
+      groupTitles,
+      ['Overview', 'Communication', 'Campus Management', 'Finance', 'Administration'],
+      `Only expected groups should remain visible for archetype: ${archetype ?? 'default'}`
+    )
+
+    for (const group of filteredGroups) {
+      assert.ok(group.links.length > 0, `Group ${group.groupTitle} must not be empty`)
+    }
+  }
+})
+
