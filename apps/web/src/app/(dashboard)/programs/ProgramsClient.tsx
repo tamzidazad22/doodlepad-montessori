@@ -122,6 +122,7 @@ export default function ProgramsClient({
         guide_ids: newCohortGuideId ? [newCohortGuideId] : [],
         student_ids: [],
         assignments: [],
+        archived: false,
         program_id: activeProgram.id,
       }
 
