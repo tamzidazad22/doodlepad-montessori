@@ -42,10 +42,16 @@ import {
   buildSummaryLine,
   countUnapproved,
   deriveRowFlags,
+  formatHours,
   formatPeriodLabel,
   shiftReferenceDate,
   sortFlaggedFirst,
 } from '@/lib/timesheet-view'
+import {
+  TIMESHEETS_PROGRAM_OPTIONS,
+  type TimesheetsProgramFilter,
+  getStaffProgram,
+} from '@/lib/program-finance'
 
 const periodOptions: Array<{ value: PayPeriodType; label: string }> = [
   { value: 'current_week', label: 'Current week' },
@@ -97,6 +103,7 @@ export default function StaffTimesheetsClient({
 }: StaffTimesheetsClientProps) {
   const [showHoursReport, setShowHoursReport] = useState(false)
   const [activeTab, setActiveTab] = useState<'roster' | 'timesheets'>(defaultTab)
+  const [selectedProgram, setSelectedProgram] = useState<TimesheetsProgramFilter>('All Programs')
   const [payPeriod, setPayPeriod] = useState<PayPeriodType>('current_week')
   const [anchorDate, setAnchorDate] = useState(() => new Date())
   const [expandedId, setExpandedId] = useState<string | null>(null)
@@ -248,9 +255,34 @@ export default function StaffTimesheetsClient({
     setTimeout(() => setNotice(''), 5000)
   }
 
-  // Computed timesheets for all staff in the selected period
+  // Program staff counts and filtering
+  const programStaffCounts = useMemo(() => {
+    const counts: Record<TimesheetsProgramFilter, number> = {
+      'All Programs': initialStaff.length,
+      'Farm & Forest': 0,
+      'Wild Willow': 0,
+      'Little Willows': 0,
+    }
+    for (const member of initialStaff) {
+      const prog = getStaffProgram(member.name || member.email)
+      if (prog && prog in counts) {
+        counts[prog]++
+      }
+    }
+    return counts
+  }, [initialStaff])
+
+  const filteredStaff = useMemo(() => {
+    if (selectedProgram === 'All Programs') return initialStaff
+    return initialStaff.filter((member) => {
+      const prog = getStaffProgram(member.name || member.email)
+      return prog === selectedProgram
+    })
+  }, [initialStaff, selectedProgram])
+
+  // Computed timesheets for all staff in the selected period and program
   const staffTimesheets = useMemo(() => {
-    return initialStaff.map((member) => {
+    return filteredStaff.map((member) => {
       return aggregateTimesheet(timeEntries, {
         staffId: member.id,
         staffName: member.name || member.email,
@@ -261,10 +293,14 @@ export default function StaffTimesheetsClient({
         status: statuses[member.id] || 'draft',
       })
     })
-  }, [initialStaff, timeEntries, periodRange, rates, statuses])
+  }, [filteredStaff, timeEntries, periodRange, rates, statuses])
 
   const unapprovedCount = useMemo(() => countUnapproved(staffTimesheets), [staffTimesheets])
   const summaryLine = useMemo(() => buildSummaryLine(staffTimesheets), [staffTimesheets])
+  const totalFilteredHours = useMemo(
+    () => staffTimesheets.reduce((sum, t) => sum + (t.totalHours || 0), 0),
+    [staffTimesheets],
+  )
   const periodLabel = formatPeriodLabel(periodRange.start, periodRange.end)
 
   // Approve all staff timesheets for this period
@@ -533,8 +569,41 @@ export default function StaffTimesheetsClient({
             </div>
           </div>
 
+          {/* Program filter pill bar */}
+          <div className="flex flex-wrap items-center gap-2" data-testid="timesheets-program-filter">
+            <span className="text-xs font-semibold uppercase tracking-wider text-[var(--slate)] mr-1">
+              Program:
+            </span>
+            {TIMESHEETS_PROGRAM_OPTIONS.map((prog) => {
+              const isSelected = selectedProgram === prog
+              const count = programStaffCounts[prog]
+              return (
+                <button
+                  key={prog}
+                  type="button"
+                  onClick={() => setSelectedProgram(prog)}
+                  aria-pressed={isSelected}
+                  className={`flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold transition-colors ${
+                    isSelected
+                      ? 'bg-[var(--navy)] text-white shadow-sm'
+                      : 'border border-[var(--line)] bg-[var(--bg-soft)] text-[var(--navy)] hover:bg-white hover:border-[var(--slate-light)]'
+                  }`}
+                >
+                  <span>{prog}</span>
+                  <span
+                    className={`rounded-full px-1.5 py-0.2 text-[10px] font-bold ${
+                      isSelected ? 'bg-white/20 text-white' : 'bg-slate-200 text-[var(--navy)]'
+                    }`}
+                  >
+                    {count}
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-            <p className="text-sm text-[var(--slate)]">{summaryLine}</p>
+            <p className="text-sm text-[var(--slate)]">{summaryLine} · {formatHours(totalFilteredHours)}</p>
             <button
               type="button"
               onClick={() => setShowLogModal(true)}
@@ -563,17 +632,25 @@ export default function StaffTimesheetsClient({
             </div>
           )}
 
-          {initialStaff.length === 0 ? (
+          {filteredStaff.length === 0 ? (
             <Card>
               <CardContent className="p-10 text-center">
                 <Briefcase className="mx-auto h-10 w-10 text-[var(--slate-light)]" />
                 <h2 className="mt-4 text-lg font-bold text-[var(--navy)]">No staff members found</h2>
                 <p className="mx-auto mt-2 max-w-xl text-sm leading-6 text-[var(--slate)]">
-                  Add teachers in the Staff Roster tab to track scheduled teaching sessions, log prep hours, and export payroll.
+                  {selectedProgram !== 'All Programs'
+                    ? `No staff members are assigned to ${selectedProgram}.`
+                    : 'Add teachers in the Staff Roster tab to track scheduled teaching sessions, log prep hours, and export payroll.'}
                 </p>
-                <Button className="mt-5" onClick={() => setActiveTab('roster')}>
-                  Go to Staff Roster
-                </Button>
+                {selectedProgram !== 'All Programs' ? (
+                  <Button className="mt-5" variant="outline" onClick={() => setSelectedProgram('All Programs')}>
+                    View All Programs
+                  </Button>
+                ) : (
+                  <Button className="mt-5" onClick={() => setActiveTab('roster')}>
+                    Go to Staff Roster
+                  </Button>
+                )}
               </CardContent>
             </Card>
           ) : (

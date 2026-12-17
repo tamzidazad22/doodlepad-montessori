@@ -59,6 +59,7 @@ export function navigationSection(role: UserRole, path: string, tab = ''): strin
     if (matchesPath(path, '/programs/applications')) return 'program-applications'
     if (matchesPath(path, '/programs/dropin')) return 'program-applications'
     if (matchesPath(path, '/programs/finance')) return 'program-finance'
+    if (matchesPath(path, '/programs/content')) return 'program-content'
     if (matchesPath(path, '/programs')) return 'programs'
     if (matchesPath(path, '/attendance') || matchesPath(path, '/daily-log')) return 'attendance'
     if (matchesPath(path, '/enrolment')) return 'enrolment'
@@ -169,7 +170,8 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
           links: [
             { href: '/programs', label: 'Programs & Cohorts', section: 'programs', icon: 'curriculum', submodule: 'multi_program.programs_catalog' },
             { href: '/programs/applications', label: 'Admissions & Registration', section: 'program-applications', icon: 'admissions', submodule: 'multi_program.program_applications' },
-            { href: '/programs/finance', label: 'Deposits & Aid', section: 'program-finance', icon: 'billing', submodule: 'multi_program.camp_deposits' },
+            { href: '/programs/finance', label: 'Tuition, Aid & Grants', section: 'program-finance', icon: 'billing', submodule: 'multi_program.camp_deposits' },
+            { href: '/programs/content', label: 'Content Studio', section: 'program-content', icon: 'curriculum', submodule: 'multi_program.cohort_scoping' },
           ],
         },
         {
@@ -235,7 +237,8 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
           links: [
             { href: '/programs', label: 'Programs & Cohorts', section: 'programs', icon: 'curriculum', submodule: 'multi_program.programs_catalog' },
             { href: '/programs/applications', label: 'Admissions & Registration', section: 'program-applications', icon: 'admissions', submodule: 'multi_program.program_applications' },
-            { href: '/programs/finance', label: 'Deposits & Aid', section: 'program-finance', icon: 'billing', submodule: 'multi_program.camp_deposits' },
+            { href: '/programs/finance', label: 'Tuition, Aid & Grants', section: 'program-finance', icon: 'billing', submodule: 'multi_program.camp_deposits' },
+            { href: '/programs/content', label: 'Content Studio', section: 'program-content', icon: 'curriculum', submodule: 'multi_program.cohort_scoping' },
           ],
         },
         {
@@ -303,7 +306,8 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
         links: [
           { href: '/programs', label: 'Programs & Cohorts', section: 'programs', icon: 'curriculum', submodule: 'multi_program.programs_catalog' },
           { href: '/programs/applications', label: 'Admissions & Registration', section: 'program-applications', icon: 'admissions', submodule: 'multi_program.program_applications' },
-          { href: '/programs/finance', label: 'Deposits & Aid', section: 'program-finance', icon: 'billing', submodule: 'multi_program.camp_deposits' },
+          { href: '/programs/finance', label: 'Tuition, Aid & Grants', section: 'program-finance', icon: 'billing', submodule: 'multi_program.camp_deposits' },
+          { href: '/programs/content', label: 'Content Studio', section: 'program-content', icon: 'curriculum', submodule: 'multi_program.cohort_scoping' },
         ],
       },
       {

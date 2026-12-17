@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import Link from 'next/link'
 import {
@@ -12,6 +12,7 @@ import {
   HandCoins,
   Plus,
   ReceiptText,
+  RotateCcw,
   Sparkles,
   X,
 } from 'lucide-react'
@@ -20,6 +21,7 @@ import {
   AID_TIERS,
   calculateGrantReportSummary,
   calculateProgramFinance,
+  EXTENDED_AID_TIERS,
   formatProgramMoney,
   generateGrantReportCsv,
   GRANT_COMPETENCY_OUTCOMES,
@@ -54,6 +56,182 @@ const emptyDraft = (programs: Program[]): RecordDraft => ({
 const makeId = (prefix: string) =>
   `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
 
+export const PROGRAM_TUITION_SCHEDULES = [
+  {
+    name: 'Farm & Forest Core (3-Day)',
+    cadence: '3-Day Pod',
+    rate: '$850.00',
+    frequency: '/ mo',
+    description: 'Elementary nature pod with seasonal homesteading, outdoor skills, and forest ecology.',
+    deposit: '$14 deposit',
+  },
+  {
+    name: 'Farm & Forest Full Pod (5-Day)',
+    cadence: '5-Day Full Pod',
+    rate: '$1,250.00',
+    frequency: '/ mo',
+    description: 'Comprehensive weekly nature microschool cohort with multi-age academic and field discovery.',
+    deposit: '$14 deposit',
+  },
+  {
+    name: 'Wild Willow Middle School',
+    cadence: 'Middle School',
+    rate: '$750.00',
+    frequency: '/ mo',
+    description: 'Hands-on land stewardship, permaculture, trail design, and adolescent project-based science.',
+    deposit: '$14 deposit',
+  },
+  {
+    name: 'Little Willows Early Childhood',
+    cadence: 'Early Childhood',
+    rate: '$650.00',
+    frequency: '/ mo',
+    description: 'Early childhood nature exploration with sensory motor play and caregiver accompaniment.',
+    deposit: '$14 deposit',
+  },
+  {
+    name: 'Summer Nature Camp (Weekly)',
+    cadence: 'Weekly Camp',
+    rate: '$350.00',
+    frequency: '/ wk',
+    description: 'Weekly outdoor day camp cohorts featuring canoeing, soil lab, and wilderness shelter craft.',
+    deposit: '$150 seat deposit',
+  },
+]
+
+export function matchGivingGardensProgramId(programs: Program[], targetName: string): string {
+  const targetLower = targetName.toLowerCase().trim()
+  const found = programs.find((p) => {
+    const pName = p.name.toLowerCase().trim()
+    return pName === targetLower || pName.includes(targetLower) || targetLower.includes(pName)
+  })
+  if (found) return found.id
+
+  if (targetLower.includes('farm') || targetLower.includes('forest')) {
+    const match = programs.find((p) => /farm|forest/i.test(p.name))
+    if (match) return match.id
+    return 'farm-and-forest'
+  }
+  if (targetLower.includes('little') || (targetLower.includes('willow') && !targetLower.includes('wild'))) {
+    const match = programs.find((p) => /little/i.test(p.name))
+    if (match) return match.id
+    return 'little-willows'
+  }
+  if (targetLower.includes('wild')) {
+    const match = programs.find((p) => /wild/i.test(p.name))
+    if (match) return match.id
+    return 'wild-willow'
+  }
+  if (targetLower.includes('camp')) {
+    const match = programs.find((p) => /camp/i.test(p.name))
+    if (match) return match.id
+    return 'summer-camps'
+  }
+
+  return targetName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '')
+}
+
+export function getGivingGardensSeedRecords(programs: Program[]): ProgramFinanceRecord[] {
+  const farmForestId = matchGivingGardensProgramId(programs, 'Farm & Forest')
+  const littleWillowsId = matchGivingGardensProgramId(programs, 'Little Willows')
+  const wildWillowId = matchGivingGardensProgramId(programs, 'Wild Willow')
+  const summerCampId = matchGivingGardensProgramId(programs, 'Summer Camps')
+
+  return [
+    {
+      id: 'gg-rec-owen-brandt',
+      learnerName: 'Owen Brandt',
+      householdName: 'Brandt Family',
+      programId: farmForestId,
+      tuition: 850,
+      depositAmount: 14,
+      depositStatus: 'paid',
+      paymentLink: '',
+      aidTier: 'none',
+      workTradeEntries: [],
+    },
+    {
+      id: 'gg-rec-lila-brandt',
+      learnerName: 'Lila Brandt',
+      householdName: 'Brandt Family',
+      programId: littleWillowsId,
+      tuition: 650,
+      depositAmount: 14,
+      depositStatus: 'paid',
+      paymentLink: '',
+      aidTier: 'sibling_discount',
+      workTradeEntries: [],
+    },
+    {
+      id: 'gg-rec-jaylen-hollis',
+      learnerName: 'Jaylen Hollis',
+      householdName: 'Hollis Family',
+      programId: farmForestId,
+      tuition: 850,
+      depositAmount: 14,
+      depositStatus: 'pending',
+      paymentLink: '',
+      aidTier: 'none',
+      workTradeEntries: [],
+    },
+    {
+      id: 'gg-rec-nora-kowalski',
+      learnerName: 'Nora Kowalski',
+      householdName: 'Kowalski Family',
+      programId: farmForestId,
+      tuition: 850,
+      depositAmount: 14,
+      depositStatus: 'paid',
+      paymentLink: '',
+      aidTier: 'half_aid', // 50% DEKKO Foundation Grant
+      workTradeEntries: [],
+    },
+    {
+      id: 'gg-rec-henry-kowalski',
+      learnerName: 'Henry Kowalski',
+      householdName: 'Kowalski Family',
+      programId: farmForestId,
+      tuition: 850,
+      depositAmount: 14,
+      depositStatus: 'paid',
+      paymentLink: '',
+      aidTier: 'half_aid', // 50% DEKKO Foundation Grant
+      workTradeEntries: [],
+    },
+    {
+      id: 'gg-rec-violet-fischer',
+      learnerName: 'Violet Fischer',
+      householdName: 'Fischer Family',
+      programId: wildWillowId,
+      tuition: 750,
+      depositAmount: 14,
+      depositStatus: 'paid',
+      paymentLink: '',
+      aidTier: 'none',
+      workTradeEntries: [
+        {
+          id: 'work-fischer-hoop-house',
+          date: '2026-12-12',
+          description: 'Greenhouse prep & hoop house repair',
+          hours: 25,
+        },
+      ],
+    },
+    {
+      id: 'gg-rec-summer-camp-2026',
+      learnerName: 'Summer Nature Camp 2026 Deposit',
+      householdName: 'Giving Gardens Summer Camp',
+      programId: summerCampId,
+      tuition: 150,
+      depositAmount: 150,
+      depositStatus: 'paid',
+      paymentLink: '',
+      aidTier: 'none',
+      workTradeEntries: [],
+    },
+  ]
+}
+
 export default function ProgramsFinanceClient({
   schoolId,
   schoolName,
@@ -61,9 +239,42 @@ export default function ProgramsFinanceClient({
   canManageDeposits,
   canManageAid,
 }: Props) {
+  const storageKey = `doodlepad_program_finance_${schoolId}`
   const [activeTab, setActiveTab] = useState<'ledger' | 'grant_reports'>('ledger')
-  const [records, setRecords] = useState<ProgramFinanceRecord[]>([])
-  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [records, setRecords] = useState<ProgramFinanceRecord[]>(() =>
+    getGivingGardensSeedRecords(programs),
+  )
+  const [selectedId, setSelectedId] = useState<string | null>(() => {
+    const initial = getGivingGardensSeedRecords(programs)
+    return initial[0]?.id || null
+  })
+
+  // Support localStorage caching or defaulting so the operator immediately sees active records
+  useEffect(() => {
+    try {
+      const stored = window.localStorage.getItem(storageKey)
+      if (stored) {
+        const parsed = JSON.parse(stored) as ProgramFinanceRecord[]
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          setRecords(parsed)
+          return
+        }
+      }
+    } catch {
+      // Fallback to initial seed records on storage error
+    }
+  }, [storageKey])
+
+  useEffect(() => {
+    try {
+      if (records.length > 0) {
+        window.localStorage.setItem(storageKey, JSON.stringify(records))
+      }
+    } catch {
+      // Ignore storage write issues
+    }
+  }, [records, storageKey])
+
   const [showAddRecord, setShowAddRecord] = useState(false)
   const [draft, setDraft] = useState<RecordDraft>(() => emptyDraft(programs))
   const [formError, setFormError] = useState('')
@@ -74,7 +285,8 @@ export default function ProgramsFinanceClient({
   const [workError, setWorkError] = useState('')
   const [copiedId, setCopiedId] = useState<string | null>(null)
 
-  const selectedRecord = records.find((record) => record.id === selectedId) || null
+  const selectedRecord =
+    records.find((record) => record.id === selectedId) || records[0] || null
 
   const totals = useMemo(
     () =>
@@ -120,8 +332,15 @@ export default function ProgramsFinanceClient({
     ? calculateProgramFinance(selectedRecord, hourlyRate)
     : null
 
-  const programName = (programId: string) =>
-    programs.find((program) => program.id === programId)?.name || 'Program'
+  const programName = (programId: string) => {
+    const matched = programs.find((program) => program.id === programId)
+    if (matched) return matched.name
+    if (programId === 'farm-and-forest' || programId === 'farm-forest') return 'Farm & Forest'
+    if (programId === 'little-willows') return 'Little Willows'
+    if (programId === 'wild-willow') return 'Wild Willow'
+    if (programId === 'summer-camps' || programId === 'summer-camp') return 'Summer Camps'
+    return 'Program'
+  }
 
   const updateRecord = (
     recordId: string,
@@ -218,12 +437,12 @@ export default function ProgramsFinanceClient({
             Campus programs
           </Link>
           <h1 className="text-2xl font-bold tracking-tight text-[var(--navy)]">
-            {activeTab === 'grant_reports' ? '501(c)(3) Grant & Foundation Reports' : 'Deposits & Aid'}
+            {activeTab === 'grant_reports' ? '501(c)(3) Grant & Foundation Reports' : 'Tuition, Aid & Grants'}
           </h1>
           <p className="max-w-2xl text-sm text-[var(--slate)]">
             {activeTab === 'grant_reports'
               ? 'Generate aggregate outcome and financial aid distribution reports for the DEKKO Foundation and grantors.'
-              : `Track seat deposits, volunteer credits, and tuition awards for ${schoolName}.`}
+              : `Track tuition schedules, seat deposits, grants, and aid awards for ${schoolName}.`}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -261,7 +480,7 @@ export default function ProgramsFinanceClient({
               : 'border-transparent text-slate-500 hover:text-slate-800'
           }`}
         >
-          Deposits &amp; Aid
+          Tuition, Aid &amp; Grants
         </button>
         <button
           type="button"
@@ -305,6 +524,18 @@ export default function ProgramsFinanceClient({
                   <p className="mx-auto mt-1 max-w-xs text-xs leading-5 text-slate-500">
                     Add an enrolled learner to begin tracking their deposit and tuition balance.
                   </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const seeded = getGivingGardensSeedRecords(programs)
+                      setRecords(seeded)
+                      setSelectedId(seeded[0]?.id || null)
+                    }}
+                    className="mt-4 inline-flex items-center gap-1.5 rounded-lg border border-[var(--line)] bg-slate-50 px-3 py-1.5 text-xs font-semibold text-[var(--navy)] hover:bg-slate-100"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    Load Giving Gardens records
+                  </button>
                 </div>
               ) : (
                 <div className="divide-y divide-slate-100">
@@ -451,7 +682,7 @@ export default function ProgramsFinanceClient({
                           }
                           className="w-full rounded-[7px] border border-[var(--line)] bg-white px-3 py-2 text-sm text-[var(--navy)] outline-none transition focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500"
                         >
-                          {AID_TIERS.map((tier) => (
+                          {EXTENDED_AID_TIERS.map((tier) => (
                             <option key={tier.value} value={tier.value}>
                               {tier.label} — {tier.description}
                             </option>
@@ -579,6 +810,58 @@ export default function ProgramsFinanceClient({
               )}
             </section>
           </div>
+
+          {/* Program Tuition Rates & Schedules */}
+          <section className="overflow-hidden rounded-xl border border-[var(--line)] bg-white p-6 shadow-sm">
+            <div className="flex flex-col gap-1 border-b border-slate-100 pb-4 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <h2 className="text-base font-bold text-[var(--navy)]">
+                  Program Tuition Rates &amp; Schedules
+                </h2>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  Standard tuition schedules, seat deposits, and billing cycles for Giving Gardens nature programs.
+                </p>
+              </div>
+              <span className="inline-flex items-center gap-1.5 self-start rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-800 sm:self-auto">
+                <Sparkles className="h-3.5 w-3.5 text-emerald-600" />
+                Active Tuition Schedules
+              </span>
+            </div>
+
+            <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {PROGRAM_TUITION_SCHEDULES.map((sched) => (
+                <div
+                  key={sched.name}
+                  className="flex flex-col justify-between rounded-lg border border-[var(--line)] bg-slate-50/70 p-4 transition-colors hover:bg-slate-50"
+                >
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                        {sched.cadence}
+                      </span>
+                      {sched.deposit && (
+                        <span className="rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
+                          {sched.deposit}
+                        </span>
+                      )}
+                    </div>
+                    <h3 className="mt-1.5 text-sm font-bold text-[var(--navy)]">
+                      {sched.name}
+                    </h3>
+                    <p className="mt-1 text-xs text-slate-500">
+                      {sched.description}
+                    </p>
+                  </div>
+                  <div className="mt-4 border-t border-slate-200/60 pt-3">
+                    <p className="text-lg font-bold text-[var(--navy)]">
+                      {sched.rate}
+                      <span className="text-xs font-normal text-slate-500"> {sched.frequency}</span>
+                    </p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
 
           <p className="text-center text-[11px] text-slate-400">
             Draft ledger for this session. Confirm adjustments before posting them to family billing.

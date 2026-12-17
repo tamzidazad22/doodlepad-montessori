@@ -373,6 +373,12 @@ export default function ProgramsClient({
                       </div>
 
                       <div className="flex items-center gap-3 self-end sm:self-center">
+                        <Link
+                          href={`/programs/content?program=${activeProgram.id}&cohort=${c.id}`}
+                          className="inline-flex items-center gap-1 rounded-[7px] border border-[var(--line)] bg-white px-2.5 py-1 text-[11px] font-semibold text-[var(--navy)] shadow-sm transition-colors hover:bg-slate-50"
+                        >
+                          Content Studio
+                        </Link>
                         <span className="text-xs text-slate-500">
                           <strong className="font-semibold text-[var(--navy)]">{studentCount}</strong>{' '}
                           {studentCount === 1 ? 'learner' : 'learners'}

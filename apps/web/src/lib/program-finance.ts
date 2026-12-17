@@ -1,4 +1,10 @@
-export type AidTier = 'none' | 'full' | 'half' | 'quarter'
+export type AidTier =
+  | 'none'
+  | 'full'
+  | 'half'
+  | 'quarter'
+  | 'half_aid'
+  | 'sibling_discount'
 
 export interface WorkTradeEntry {
   id: string
@@ -52,13 +58,35 @@ export const AID_TIERS: ReadonlyArray<{
   },
 ]
 
+export const EXTENDED_AID_TIERS: ReadonlyArray<{
+  value: AidTier
+  label: string
+  description: string
+  rate: number
+}> = [
+  ...AID_TIERS,
+  {
+    value: 'half_aid',
+    label: 'DEKKO 50% Foundation Grant',
+    description: '50% tuition award',
+    rate: 0.5,
+  },
+  {
+    value: 'sibling_discount',
+    label: 'Sibling discount (10%)',
+    description: '10% multi-child deduction',
+    rate: 0.1,
+  },
+]
+
 const money = (value: number) => Math.round(Math.max(0, value) * 100) / 100
 
 export function calculateProgramFinance(
   record: ProgramFinanceRecord,
   hourlyRate: number,
 ) {
-  const aidRate = AID_TIERS.find((tier) => tier.value === record.aidTier)?.rate ?? 0
+  const allTiers = [...EXTENDED_AID_TIERS, ...AID_TIERS]
+  const aidRate = allTiers.find((tier) => tier.value === record.aidTier)?.rate ?? 0
   const aidAmount = money(record.tuition * aidRate)
   const depositCredit = record.depositStatus === 'paid' ? money(record.depositAmount) : 0
   const volunteerHours = money(
@@ -146,7 +174,7 @@ export function calculateGrantReportSummary(
     if (record.aidTier === 'full') {
       dekkoFullAid += detail.aidAmount
       dekkoFullCount += 1
-    } else if (record.aidTier === 'half') {
+    } else if (record.aidTier === 'half' || record.aidTier === 'half_aid') {
       dekkoHalfAid += detail.aidAmount
       dekkoHalfCount += 1
     } else if (record.aidTier === 'quarter') {
@@ -213,7 +241,10 @@ export function generateGrantReportCsv(
 
   for (const record of records) {
     const detail = calculateProgramFinance(record, hourlyRate)
-    const aidLabel = AID_TIERS.find((t) => t.value === record.aidTier)?.label ?? record.aidTier
+    const aidLabel =
+      EXTENDED_AID_TIERS.find((t) => t.value === record.aidTier)?.label ??
+      AID_TIERS.find((t) => t.value === record.aidTier)?.label ??
+      record.aidTier
     rows.push(
       [
         `"${record.learnerName.replace(/"/g, '""')}"`,
@@ -263,6 +294,172 @@ export function generateGrantReportCsv(
   }
 
   return rows.join('\n')
-
-  return rows.join('\n')
 }
+
+export type BillingProgramFilter =
+  | 'All Programs'
+  | 'Farm & Forest'
+  | 'Wild Willow'
+  | 'Little Willows'
+  | 'Summer Camps'
+
+export const BILLING_PROGRAM_OPTIONS: BillingProgramFilter[] = [
+  'All Programs',
+  'Farm & Forest',
+  'Wild Willow',
+  'Little Willows',
+  'Summer Camps',
+]
+
+export function matchesTuitionPlanProgram(
+  plan: { name?: string | null; description?: string | null },
+  program: BillingProgramFilter,
+): boolean {
+  if (program === 'All Programs') return true
+  const text = `${plan.name || ''} ${plan.description || ''}`.toLowerCase()
+  if (program === 'Farm & Forest') {
+    return (
+      text.includes('farm') ||
+      text.includes('forest') ||
+      text.includes('core') ||
+      text.includes('full pod') ||
+      text.includes('farm & forest') ||
+      text.includes('farm and forest')
+    )
+  }
+  if (program === 'Wild Willow') {
+    return (
+      (text.includes('wild willow') || text.includes('middle') || text.includes('willow')) &&
+      !text.includes('little willow')
+    )
+  }
+  if (program === 'Little Willows') {
+    return (
+      text.includes('little willow') ||
+      text.includes('little willows') ||
+      text.includes('early') ||
+      text.includes('toddler') ||
+      text.includes('parent-child')
+    )
+  }
+  if (program === 'Summer Camps') {
+    return text.includes('summer') || text.includes('camp') || text.includes('camps')
+  }
+  return false
+}
+
+export function matchesInvoiceProgram(
+  invoice: {
+    title?: string | null
+    description?: string | null
+    payment_note?: string | null
+    payment_reference?: string | null
+    student_id?: string | null
+    line_items?: Array<{ description?: string | null; notes?: string | null }> | null
+    students?: { first_name?: string | null; last_name?: string | null; grade_level?: string | null } | null
+  },
+  program: BillingProgramFilter,
+  studentProfiles: Array<{ student_id: string; plan?: { name?: string | null; description?: string | null } | null }> = [],
+): boolean {
+  if (program === 'All Programs') return true
+
+  // 1. Match student program association if present
+  if (invoice.student_id) {
+    const profile = studentProfiles.find((s) => s.student_id === invoice.student_id)
+    if (profile?.plan && matchesTuitionPlanProgram(profile.plan, program)) {
+      return true
+    }
+  }
+
+  // 2. Match invoice description, title, notes, or student grade/program info
+  const invoiceText = [
+    invoice.title,
+    invoice.description,
+    invoice.payment_note,
+    invoice.payment_reference,
+    invoice.students?.grade_level,
+  ]
+    .filter(Boolean)
+    .join(' ')
+    .toLowerCase()
+
+  // 3. Match line item descriptions / notes
+  const lineItemText = (invoice.line_items || [])
+    .map((li) => `${li.description || ''} ${li.notes || ''}`)
+    .join(' ')
+    .toLowerCase()
+
+  const combined = `${invoiceText} ${lineItemText}`
+
+  if (program === 'Farm & Forest') {
+    return (
+      combined.includes('farm & forest') ||
+      combined.includes('farm and forest') ||
+      combined.includes('farm') ||
+      combined.includes('forest') ||
+      combined.includes('core') ||
+      combined.includes('full pod')
+    )
+  }
+  if (program === 'Wild Willow') {
+    return (
+      (combined.includes('wild willow') || combined.includes('middle') || combined.includes('willow')) &&
+      !combined.includes('little willow')
+    )
+  }
+  if (program === 'Little Willows') {
+    return (
+      combined.includes('little willow') ||
+      combined.includes('little willows') ||
+      combined.includes('early') ||
+      combined.includes('toddler') ||
+      combined.includes('parent-child')
+    )
+  }
+  if (program === 'Summer Camps') {
+    return (
+      combined.includes('summer camp') ||
+      combined.includes('summer camps') ||
+      combined.includes('summer') ||
+      combined.includes('camp') ||
+      combined.includes('camps')
+    )
+  }
+  return false
+}
+
+export type TimesheetsProgramFilter =
+  | 'All Programs'
+  | 'Farm & Forest'
+  | 'Wild Willow'
+  | 'Little Willows'
+
+export const TIMESHEETS_PROGRAM_OPTIONS: TimesheetsProgramFilter[] = [
+  'All Programs',
+  'Farm & Forest',
+  'Wild Willow',
+  'Little Willows',
+]
+
+export const STAFF_PROGRAM_MAP: Record<string, TimesheetsProgramFilter> = {
+  'James Okoye': 'Farm & Forest',
+  'Maria Alvarez': 'Wild Willow',
+  'Priya Raman': 'Farm & Forest',
+}
+
+export function getStaffProgram(staffNameOrEmail: string | null | undefined): TimesheetsProgramFilter | null {
+  if (!staffNameOrEmail) return null
+  const trimmed = staffNameOrEmail.trim().toLowerCase().replace(/[._-]/g, ' ')
+  for (const [name, prog] of Object.entries(STAFF_PROGRAM_MAP)) {
+    const cleanName = name.toLowerCase()
+    if (trimmed.includes(cleanName)) {
+      return prog
+    }
+    const parts = cleanName.split(/\s+/)
+    if (parts.length > 1 && parts.every((p) => trimmed.includes(p))) {
+      return prog
+    }
+  }
+  return null
+}
+

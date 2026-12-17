@@ -8,7 +8,7 @@ import { getProgramsForSchool } from '@/lib/programs-server'
 import ProgramsFinanceClient from './ProgramsFinanceClient'
 
 export const metadata = {
-  title: 'Deposits & Aid | Doodlepad',
+  title: 'Tuition, Aid & Grants | Doodlepad',
 }
 
 export default async function ProgramsFinancePage() {
