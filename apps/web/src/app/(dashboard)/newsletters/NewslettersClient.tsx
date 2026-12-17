@@ -96,8 +96,8 @@ const btnIcon =
   'inline-flex h-9 w-9 items-center justify-center rounded-[7px] border border-[#CBD5E1] bg-white text-[#0F172A] transition-colors hover:bg-[#F1F5F9] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--emerald)] disabled:cursor-not-allowed disabled:opacity-40'
 const field =
   'w-full rounded-[7px] border border-[#CBD5E1] bg-white px-3 py-2 text-sm text-[#0F172A] focus-visible:border-[#0F172A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--emerald)]'
-const card = 'rounded-[12px] border-2 border-[#0F172A] bg-white p-4 sm:p-5 shadow-[3px_3px_0_#0F172A]'
-const metricCard = 'rounded-[12px] border border-[#CBD5E1] bg-white p-4 shadow-[2px_2px_0_#0F172A]'
+const card = 'rounded-[12px] border border-slate-200 bg-white p-4 sm:p-5 shadow-sm'
+const metricCard = 'rounded-[12px] border border-slate-200 bg-white p-4 shadow-sm'
 
 const STATUS_LABEL: Record<string, string> = {
   draft: 'Draft',
@@ -875,17 +875,17 @@ export default function NewslettersClient({
       )}
 
       {screen.kind === 'list' && !unavailable && (
-        <div>
-          <div role="tablist" aria-label="Broadcast sections" className="flex flex-wrap items-end gap-1.5">
+        <div className="space-y-6">
+          <div role="tablist" aria-label="Broadcast sections" className="flex border-b border-slate-200">
             <button
               type="button"
               role="tab"
               aria-selected={listTab === 'broadcasts'}
               onClick={() => setListTab('broadcasts')}
-              className={`relative -mb-[2px] inline-flex items-center gap-2 rounded-t-[8px] border-2 border-[#0F172A] px-4 py-2.5 text-sm font-bold transition-colors ${
+              className={`inline-flex items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-semibold transition-colors ${
                 listTab === 'broadcasts'
-                  ? 'z-10 border-b-white bg-white text-[#0F172A] shadow-[inset_0_-3px_0_#10B981]'
-                  : 'border-b-[#0F172A] bg-[#F1F5F9] text-[#64748B] hover:bg-[#E2E8F0] hover:text-[#0F172A]'
+                  ? 'border-slate-900 text-slate-900'
+                  : 'border-transparent text-slate-500 hover:text-slate-800'
               }`}
             >
               <Mail className="h-4 w-4" aria-hidden="true" /> Broadcasts &amp; Drafts
@@ -900,10 +900,10 @@ export default function NewslettersClient({
               role="tab"
               aria-selected={listTab === 'subscribers'}
               onClick={() => setListTab('subscribers')}
-              className={`relative -mb-[2px] inline-flex items-center gap-2 rounded-t-[8px] border-2 border-[#0F172A] px-4 py-2.5 text-sm font-bold transition-colors ${
+              className={`inline-flex items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-semibold transition-colors ${
                 listTab === 'subscribers'
-                  ? 'z-10 border-b-white bg-white text-[#0F172A] shadow-[inset_0_-3px_0_#10B981]'
-                  : 'border-b-[#0F172A] bg-[#F1F5F9] text-[#64748B] hover:bg-[#E2E8F0] hover:text-[#0F172A]'
+                  ? 'border-slate-900 text-slate-900'
+                  : 'border-transparent text-slate-500 hover:text-slate-800'
               }`}
             >
               <Users className="h-4 w-4" aria-hidden="true" /> Subscribers &amp; Segments
@@ -913,7 +913,7 @@ export default function NewslettersClient({
             </button>
           </div>
 
-          <div className="rounded-b-[12px] rounded-tr-[12px] border-2 border-[#0F172A] bg-white p-5 shadow-[4px_4px_0_#0F172A] sm:p-6">
+          <div>
             {listTab === 'subscribers' ? (
               <SubscribersAndSegmentsPanel
                 contacts={externalContacts}
@@ -1042,10 +1042,10 @@ export default function NewslettersClient({
             <button
               type="button"
               onClick={() => setBroadcastFormat('weekly_roundup')}
-              className={`rounded-[12px] border-2 p-4 text-left transition-all ${
+              className={`rounded-[12px] border p-4 text-left transition-all ${
                 broadcastFormat === 'weekly_roundup'
-                  ? 'border-[#0F172A] bg-[#ECFDF5] shadow-[3px_3px_0_#10B981]'
-                  : 'border-[#CBD5E1] bg-white hover:border-[#0F172A] hover:bg-[#F8FAFC]'
+                  ? 'border-[#10B981] bg-[#ECFDF5] shadow-sm'
+                  : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-[#F8FAFC]'
               }`}
             >
               <p className="text-sm font-bold text-[#0F172A]">Weekly roundup</p>
@@ -1056,10 +1056,10 @@ export default function NewslettersClient({
             <button
               type="button"
               onClick={() => setBroadcastFormat('campaign')}
-              className={`rounded-[12px] border-2 p-4 text-left transition-all ${
+              className={`rounded-[12px] border p-4 text-left transition-all ${
                 broadcastFormat === 'campaign'
-                  ? 'border-[#0F172A] bg-[#ECFDF5] shadow-[3px_3px_0_#10B981]'
-                  : 'border-[#CBD5E1] bg-white hover:border-[#0F172A] hover:bg-[#F8FAFC]'
+                  ? 'border-[#10B981] bg-[#ECFDF5] shadow-sm'
+                  : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-[#F8FAFC]'
               }`}
             >
               <p className="text-sm font-bold text-[#0F172A]">Campaign broadcast</p>
@@ -1083,7 +1083,7 @@ export default function NewslettersClient({
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             {CAMPAIGN_TEMPLATES.map((tpl) => (
-              <div key={tpl.id} className="flex flex-col justify-between rounded-[12px] border border-[#CBD5E1] bg-[#F8FAFC] p-4 shadow-[2px_2px_0_#0F172A]">
+              <div key={tpl.id} className="flex flex-col justify-between rounded-[12px] border border-slate-200 bg-[#F8FAFC] p-4 shadow-sm">
                 <div>
                   <span className="inline-block rounded-[6px] border border-[#10B981]/30 bg-[#ECFDF5] px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider text-[#0E9E72]">
                     {tpl.category}
@@ -1345,7 +1345,7 @@ export default function NewslettersClient({
               </p>
             </div>
           ) : (
-            <div className="space-y-4 rounded-[12px] border-2 border-[#0F172A] bg-[#F8FAFC] px-4 py-4 text-sm text-[#0F172A] shadow-[3px_3px_0_#0F172A]">
+            <div className="space-y-4 rounded-[12px] border border-slate-200 bg-[#F8FAFC] px-4 py-4 text-sm text-[#0F172A] shadow-sm">
               <div>
                 <p className="font-bold">Target audiences</p>
                 <p className="text-xs text-[#64748B]">
@@ -1732,7 +1732,7 @@ export default function NewslettersClient({
         ref={dialogRef}
         aria-labelledby={`${uid}-confirm`}
         onClose={() => setConfirming(false)}
-        className="w-[calc(100%-2rem)] max-w-md rounded-[12px] border-2 border-[#0F172A] bg-white p-5 text-[#0F172A] shadow-[4px_4px_0_#0F172A] backdrop:bg-slate-900/40"
+        className="w-[calc(100%-2rem)] max-w-md rounded-[12px] border border-slate-200 bg-white p-5 text-[#0F172A] shadow-lg backdrop:bg-slate-900/40"
       >
         {confirming && editing && known && (
           <div>

@@ -180,9 +180,9 @@ export default function ProgramsClient({
         </div>
       </header>
 
-      {/* Physical Folder Tab Program Switcher */}
-      <div>
-        <nav aria-label="Program switcher" className="flex items-end gap-1.5 overflow-x-auto scrollbar-none">
+      {/* Clean Underline Program Tabs & Unified Master Card */}
+      <div className="space-y-6">
+        <nav aria-label="Program switcher" className="flex overflow-x-auto border-b border-slate-200 scrollbar-none">
           {programs.map((program) => {
             const isSelected = program.id === activeProgram?.id
             const pMeta = PROGRAM_METADATA[program.name]
@@ -194,10 +194,10 @@ export default function ProgramsClient({
                 key={program.id}
                 type="button"
                 onClick={() => setSelectedProgramId(program.id)}
-                className={`relative -mb-[2px] inline-flex shrink-0 items-center gap-2 rounded-t-[8px] border-2 border-[#0F172A] px-4 py-2.5 text-sm font-bold transition-colors ${
+                className={`inline-flex shrink-0 items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-semibold transition-colors ${
                   isSelected
-                    ? 'z-10 border-b-white bg-white text-[#0F172A] shadow-[inset_0_-3px_0_#10B981]'
-                    : 'border-b-[#0F172A] bg-[#F1F5F9] text-[#64748B] hover:bg-[#E2E8F0] hover:text-[#0F172A]'
+                    ? 'border-slate-900 text-slate-900'
+                    : 'border-transparent text-slate-500 hover:text-slate-800'
                 }`}
               >
                 <Icon className={`h-4 w-4 ${isSelected ? 'text-[#0E9E72]' : 'text-[#64748B]'}`} />
@@ -220,7 +220,7 @@ export default function ProgramsClient({
 
         {/* Unified Master Card */}
         {activeProgram && (
-          <section className="space-y-7 rounded-b-[12px] rounded-tr-[12px] border-2 border-[#0F172A] bg-white p-6 shadow-[4px_4px_0_#0F172A] sm:p-8">
+          <section className="space-y-7 rounded-[12px] border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
             {/* Program Header */}
             <div className="flex flex-col gap-5 border-b border-[#E2E8F0] pb-6 sm:flex-row sm:items-start sm:justify-between">
               <div className="space-y-2.5">
@@ -399,7 +399,7 @@ export default function ProgramsClient({
 
       {/* Add Cohort Dialog */}
       <Dialog open={isAddCohortOpen} onOpenChange={setIsAddCohortOpen}>
-        <DialogContent className="rounded-[12px] border-2 border-[#0F172A] shadow-[4px_4px_0_#0F172A] sm:max-w-md">
+        <DialogContent className="rounded-[12px] border border-slate-200 shadow-lg sm:max-w-md">
           <DialogHeader>
             <DialogTitle className="text-lg font-bold text-[var(--navy)]">
               Add Cohort to {activeProgram?.name}

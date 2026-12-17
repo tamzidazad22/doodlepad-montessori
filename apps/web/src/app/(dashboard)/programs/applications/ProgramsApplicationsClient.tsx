@@ -136,18 +136,18 @@ export default function ProgramsApplicationsClient({
         </p>
       </header>
 
-      {/* Physical Folder Tab Navigation */}
-      <div>
-        <div role="tablist" aria-label="Admissions and registration tabs" className="flex flex-wrap items-end gap-1.5">
+      {/* Clean Underline Tab Navigation */}
+      <div className="space-y-6">
+        <div role="tablist" aria-label="Admissions and registration tabs" className="flex border-b border-slate-200">
           <button
             type="button"
             role="tab"
             aria-selected={activeTab === 'applications'}
             onClick={() => handleTabChange('applications')}
-            className={`relative -mb-[2px] inline-flex items-center gap-2 rounded-t-[8px] border-2 border-[#0F172A] px-4 py-2.5 text-sm font-bold transition-colors ${
+            className={`inline-flex items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-semibold transition-colors ${
               activeTab === 'applications'
-                ? 'z-10 border-b-white bg-white text-[#0F172A] shadow-[inset_0_-3px_0_#10B981]'
-                : 'border-b-[#0F172A] bg-[#F1F5F9] text-[#64748B] hover:bg-[#E2E8F0] hover:text-[#0F172A]'
+                ? 'border-slate-900 text-slate-900'
+                : 'border-transparent text-slate-500 hover:text-slate-800'
             }`}
           >
             Cohort applications
@@ -160,10 +160,10 @@ export default function ProgramsApplicationsClient({
             role="tab"
             aria-selected={activeTab === 'dropin'}
             onClick={() => handleTabChange('dropin')}
-            className={`relative -mb-[2px] inline-flex items-center gap-2 rounded-t-[8px] border-2 border-[#0F172A] px-4 py-2.5 text-sm font-bold transition-colors ${
+            className={`inline-flex items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-semibold transition-colors ${
               activeTab === 'dropin'
-                ? 'z-10 border-b-white bg-white text-[#0F172A] shadow-[inset_0_-3px_0_#10B981]'
-                : 'border-b-[#0F172A] bg-[#F1F5F9] text-[#64748B] hover:bg-[#E2E8F0] hover:text-[#0F172A]'
+                ? 'border-slate-900 text-slate-900'
+                : 'border-transparent text-slate-500 hover:text-slate-800'
             }`}
           >
             Drop-in &amp; guest passes
@@ -173,7 +173,7 @@ export default function ProgramsApplicationsClient({
           </button>
         </div>
 
-        <div className="rounded-b-[12px] rounded-tr-[12px] border-2 border-[#0F172A] bg-white p-5 shadow-[4px_4px_0_#0F172A] sm:p-6">
+        <div>
           {activeTab === 'applications' ? (
             <section className="space-y-4">
               {programs.map((program) => {
@@ -183,7 +183,7 @@ export default function ProgramsApplicationsClient({
                 return (
                   <div
                     key={program.id}
-                    className="rounded-[12px] border border-[#CBD5E1] bg-white shadow-[2px_2px_0_#0F172A]"
+                    className="rounded-[12px] border border-slate-200 bg-white shadow-sm"
                   >
                     <div className="flex flex-col gap-3 border-b border-[#E2E8F0] px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:px-6">
                       <div className="min-w-0">
@@ -341,7 +341,7 @@ export default function ProgramsApplicationsClient({
             return (
               <div
                 key={program.id}
-                className="rounded-[12px] border border-[#CBD5E1] bg-white shadow-[2px_2px_0_#0F172A]"
+                className="rounded-[12px] border border-slate-200 bg-white shadow-sm"
               >
                 <div className="flex flex-col gap-3 border-b border-[#E2E8F0] px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:px-6">
                   <div className="min-w-0">

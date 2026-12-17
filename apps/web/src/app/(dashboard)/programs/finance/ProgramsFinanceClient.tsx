@@ -308,15 +308,13 @@ export default function ProgramsFinanceClient({
             Campus programs
           </Link>
           <h1 className="text-2xl font-bold tracking-tight text-[var(--navy)]">
-            {activeTab === 'grant_reports' ? '501(c)(3) Grant & Foundation Reports' : 'Tuition, Aid & Grants'}
+            Tuition, Aid &amp; Grants
           </h1>
           <p className="max-w-2xl text-sm text-[var(--slate)]">
-            {activeTab === 'grant_reports'
-              ? 'Generate aggregate outcome and financial aid distribution reports for the DEKKO Foundation and grantors.'
-              : `Track tuition schedules, seat deposits, grants, and aid awards for ${schoolName}.`}
+            Track tuition schedules, seat deposits, grants, and 501(c)(3) foundation grant reports for {schoolName}.
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
           {activeTab === 'grant_reports' ? (
             <button
               type="button"
@@ -340,18 +338,18 @@ export default function ProgramsFinanceClient({
         </div>
       </header>
 
-      {/* Physical Folder Tabs */}
-      <div>
-        <div role="tablist" aria-label="Finance sections" className="flex flex-wrap items-end gap-1.5">
+      {/* Clean Underline Tabs */}
+      <div className="space-y-6">
+        <div role="tablist" aria-label="Finance sections" className="flex border-b border-slate-200">
           <button
             type="button"
             role="tab"
             aria-selected={activeTab === 'ledger'}
             onClick={() => setActiveTab('ledger')}
-            className={`relative -mb-[2px] inline-flex items-center gap-2 rounded-t-[8px] border-2 border-[#0F172A] px-4 py-2.5 text-sm font-bold transition-colors ${
+            className={`border-b-2 px-4 py-2.5 text-sm font-semibold transition-colors ${
               activeTab === 'ledger'
-                ? 'z-10 border-b-white bg-white text-[#0F172A] shadow-[inset_0_-3px_0_#10B981]'
-                : 'border-b-[#0F172A] bg-[#F1F5F9] text-[#64748B] hover:bg-[#E2E8F0] hover:text-[#0F172A]'
+                ? 'border-slate-900 text-slate-900'
+                : 'border-transparent text-slate-500 hover:text-slate-800'
             }`}
           >
             Tuition, Aid &amp; Grants
@@ -361,21 +359,21 @@ export default function ProgramsFinanceClient({
             role="tab"
             aria-selected={activeTab === 'grant_reports'}
             onClick={() => setActiveTab('grant_reports')}
-            className={`relative -mb-[2px] inline-flex items-center gap-2 rounded-t-[8px] border-2 border-[#0F172A] px-4 py-2.5 text-sm font-bold transition-colors ${
+            className={`border-b-2 px-4 py-2.5 text-sm font-semibold transition-colors ${
               activeTab === 'grant_reports'
-                ? 'z-10 border-b-white bg-white text-[#0F172A] shadow-[inset_0_-3px_0_#10B981]'
-                : 'border-b-[#0F172A] bg-[#F1F5F9] text-[#64748B] hover:bg-[#E2E8F0] hover:text-[#0F172A]'
+                ? 'border-slate-900 text-slate-900'
+                : 'border-transparent text-slate-500 hover:text-slate-800'
             }`}
           >
             Grant &amp; Foundation Reports
           </button>
         </div>
 
-        <div className="space-y-6 rounded-b-[12px] rounded-tr-[12px] border-2 border-[#0F172A] bg-white p-5 shadow-[4px_4px_0_#0F172A] sm:p-6">
+        <div className="space-y-6">
           {activeTab === 'ledger' && (
             <>
               <div className="grid gap-5 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.35fr)]">
-                <section className="overflow-hidden rounded-[12px] border border-[#CBD5E1] bg-white shadow-[2px_2px_0_#0F172A]">
+                <section className="overflow-hidden rounded-[12px] border border-slate-200 bg-white shadow-sm">
               <div className="border-b border-slate-100 px-5 py-4">
                 <h2 className="text-sm font-bold text-[var(--navy)]">Enrollment finances</h2>
                 <p className="mt-1 text-xs text-slate-500">Select a learner to manage their balance.</p>
@@ -446,7 +444,7 @@ export default function ProgramsFinanceClient({
               )}
             </section>
 
-            <section className="min-w-0 rounded-[12px] border border-[#CBD5E1] bg-white shadow-[2px_2px_0_#0F172A]">
+            <section className="min-w-0 rounded-[12px] border border-slate-200 bg-white shadow-sm">
               {!selectedRecord || !selectedSummary ? (
                 <div className="flex min-h-80 items-center justify-center p-8 text-center">
                   <div>
@@ -939,7 +937,7 @@ export default function ProgramsFinanceClient({
             role="dialog"
             aria-modal="true"
             aria-labelledby="add-finance-title"
-            className="w-full max-w-md rounded-[12px] border-2 border-[#0F172A] bg-white shadow-[4px_4px_0_#0F172A]"
+            className="w-full max-w-md rounded-[12px] border border-slate-200 bg-white shadow-lg"
           >
             <div className="flex items-start justify-between border-b border-slate-100 px-6 py-5">
               <div>

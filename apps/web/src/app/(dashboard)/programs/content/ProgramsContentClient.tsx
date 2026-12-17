@@ -467,7 +467,7 @@ export default function ProgramsContentClient({
       </header>
 
       {/* Program & Cohort Selectors */}
-      <div className="flex flex-wrap items-end gap-4 rounded-[12px] border border-[#CBD5E1] bg-white p-4 shadow-[2px_2px_0_#0F172A]">
+      <div className="flex flex-wrap items-end gap-4 rounded-[12px] border border-slate-200 bg-white p-4 shadow-sm">
         <div className="space-y-1.5">
           <label className="block text-xs font-bold uppercase tracking-wider text-[#64748B]">
             Program
@@ -514,7 +514,7 @@ export default function ProgramsContentClient({
       </div>
 
       {/* Cohort Overview & Schedule Card */}
-      <section className="rounded-[12px] border-2 border-[#0F172A] bg-white p-5 shadow-[3px_3px_0_#0F172A]">
+      <section className="rounded-[12px] border border-slate-200 bg-white p-5 shadow-sm">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div className="space-y-2">
             <div className="flex flex-wrap items-center gap-2">
@@ -578,7 +578,7 @@ export default function ProgramsContentClient({
           return (
             <div
               key={block.id}
-              className="overflow-hidden rounded-[12px] border-2 border-[#0F172A] bg-white shadow-[3px_3px_0_#0F172A] transition-all"
+              className="overflow-hidden rounded-[12px] border border-slate-200 bg-white shadow-sm transition-all hover:border-slate-300"
             >
               {/* Block Header */}
               <div className="flex items-center justify-between gap-3 border-b border-[#E2E8F0] bg-[#F8FAFC] px-5 py-3.5">
