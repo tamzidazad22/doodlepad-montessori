@@ -16,7 +16,7 @@ export default async function StaffPage(props: {
   const user = await getRequestUser()
   const role = getUserRole(user)
 
-  if (!isOperatorRole(role)) {
+  if (!isOperatorRole(role) && role !== 'teacher_guide') {
     redirect(getRoleHomePath(role))
   }
 
@@ -68,6 +68,15 @@ export default async function StaffPage(props: {
       ])
 
       staff = (staffRes.data || []) as StaffMember[]
+      if (role === 'teacher_guide' && user) {
+        const userEmail = user.email?.toLowerCase().trim()
+        const matched = staff.filter(
+          (s) => (s.user_id && s.user_id === user.id) || (userEmail && s.email?.toLowerCase().trim() === userEmail)
+        )
+        if (matched.length > 0) {
+          staff = matched
+        }
+      }
       const classes = classesRes.data || []
       for (const c of classes) {
         for (const id of (c.guide_ids || []) as string[]) {
@@ -80,7 +89,8 @@ export default async function StaffPage(props: {
   }
 
   const resolvedParams = props.searchParams ? await props.searchParams : undefined
-  const defaultTab = resolvedParams?.tab === 'timesheets' ? 'timesheets' : 'roster'
+  const isTeacher = role === 'teacher_guide'
+  const defaultTab = isTeacher ? 'timesheets' : (resolvedParams?.tab === 'timesheets' ? 'timesheets' : 'roster')
 
   return (
     <StaffTimesheetsClient
@@ -93,6 +103,7 @@ export default async function StaffPage(props: {
       linkedRecordId={resolvedParams?.record}
       schoolModel={schoolModel}
       schoolTimeZone={schoolTimeZone}
+      isTeacher={isTeacher}
     />
   )
 }

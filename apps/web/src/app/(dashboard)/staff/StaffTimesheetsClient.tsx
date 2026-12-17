@@ -72,6 +72,7 @@ interface StaffTimesheetsClientProps {
   defaultTab?: 'roster' | 'timesheets'
   linkedRecordId?: string
   schoolTimeZone?: string
+  isTeacher?: boolean
 }
 
 /**
@@ -100,6 +101,7 @@ export default function StaffTimesheetsClient({
   linkedRecordId,
   schoolModel = 'custom',
   schoolTimeZone = 'America/New_York',
+  isTeacher = false,
 }: StaffTimesheetsClientProps) {
   const [showHoursReport, setShowHoursReport] = useState(false)
   const [activeTab, setActiveTab] = useState<'roster' | 'timesheets'>(defaultTab)
@@ -425,34 +427,36 @@ export default function StaffTimesheetsClient({
   return (
     <div className="space-y-6">
       {/* Top Tab Bar Navigation */}
-      <div className="mx-auto max-w-6xl px-4 pt-4 md:px-8 md:pt-8">
-        <div className="flex border-b border-[var(--line)]">
-          <button
-            onClick={() => setActiveTab('roster')}
-            aria-pressed={activeTab === 'roster'}
-            className={`-mb-px flex items-center gap-2 border-b-2 px-5 py-2.5 text-sm font-medium transition-colors ${
-              activeTab === 'roster'
-                ? 'border-[var(--emerald)] text-[var(--emerald-dark)]'
-                : 'border-transparent text-[var(--slate)] hover:text-[var(--navy)]'
-            }`}
-          >
-            <UsersRound className="h-4 w-4" />
-            Staff Roster
-          </button>
-          <button
-            onClick={() => setActiveTab('timesheets')}
-            aria-pressed={activeTab === 'timesheets'}
-            className={`-mb-px flex items-center gap-2 border-b-2 px-5 py-2.5 text-sm font-medium transition-colors ${
-              activeTab === 'timesheets'
-                ? 'border-[var(--emerald)] text-[var(--emerald-dark)]'
-                : 'border-transparent text-[var(--slate)] hover:text-[var(--navy)]'
-            }`}
-          >
-            <Clock className="h-4 w-4" />
-            Timesheets
-          </button>
+      {!isTeacher && (
+        <div className="mx-auto max-w-6xl px-4 pt-4 md:px-8 md:pt-8">
+          <div className="flex border-b border-[var(--line)]">
+            <button
+              onClick={() => setActiveTab('roster')}
+              aria-pressed={activeTab === 'roster'}
+              className={`-mb-px flex items-center gap-2 border-b-2 px-5 py-2.5 text-sm font-medium transition-colors ${
+                activeTab === 'roster'
+                  ? 'border-[var(--emerald)] text-[var(--emerald-dark)]'
+                  : 'border-transparent text-[var(--slate)] hover:text-[var(--navy)]'
+              }`}
+            >
+              <UsersRound className="h-4 w-4" />
+              Staff Roster
+            </button>
+            <button
+              onClick={() => setActiveTab('timesheets')}
+              aria-pressed={activeTab === 'timesheets'}
+              className={`-mb-px flex items-center gap-2 border-b-2 px-5 py-2.5 text-sm font-medium transition-colors ${
+                activeTab === 'timesheets'
+                  ? 'border-[var(--emerald)] text-[var(--emerald-dark)]'
+                  : 'border-transparent text-[var(--slate)] hover:text-[var(--navy)]'
+              }`}
+            >
+              <Clock className="h-4 w-4" />
+              Timesheets
+            </button>
+          </div>
         </div>
-      </div>
+      )}
 
       {activeTab === 'roster' ? (
         <div className="-mt-6">
@@ -520,7 +524,7 @@ export default function StaffTimesheetsClient({
                 </button>
               </div>
 
-              {unapprovedCount > 0 && (
+              {!isTeacher && unapprovedCount > 0 && (
                 <Button type="button" onClick={handleApproveAll}>
                   Approve all ({unapprovedCount})
                 </Button>
@@ -548,21 +552,25 @@ export default function StaffTimesheetsClient({
                     <DropdownMenu.Item className={timesheetMenuItemClass} onSelect={handleSyncSessions}>
                       Sync hours from sessions
                     </DropdownMenu.Item>
-                    <DropdownMenu.Separator className="my-1 h-px bg-[var(--line)]" />
-                    <DropdownMenu.Group aria-label="Export CSV">
-                      <DropdownMenu.Label className="px-3 py-1 text-xs font-semibold text-[var(--slate)]">
-                        Export CSV
-                      </DropdownMenu.Label>
-                      <DropdownMenu.Item className={timesheetMenuItemClass} onSelect={handleExportGusto}>
-                        Gusto
-                      </DropdownMenu.Item>
-                      <DropdownMenu.Item className={timesheetMenuItemClass} onSelect={handleExportAdp}>
-                        ADP Run
-                      </DropdownMenu.Item>
-                      <DropdownMenu.Item className={timesheetMenuItemClass} onSelect={handleExportWave}>
-                        Wave
-                      </DropdownMenu.Item>
-                    </DropdownMenu.Group>
+                    {!isTeacher && (
+                      <>
+                        <DropdownMenu.Separator className="my-1 h-px bg-[var(--line)]" />
+                        <DropdownMenu.Group aria-label="Export CSV">
+                          <DropdownMenu.Label className="px-3 py-1 text-xs font-semibold text-[var(--slate)]">
+                            Export CSV
+                          </DropdownMenu.Label>
+                          <DropdownMenu.Item className={timesheetMenuItemClass} onSelect={handleExportGusto}>
+                            Gusto
+                          </DropdownMenu.Item>
+                          <DropdownMenu.Item className={timesheetMenuItemClass} onSelect={handleExportAdp}>
+                            ADP Run
+                          </DropdownMenu.Item>
+                          <DropdownMenu.Item className={timesheetMenuItemClass} onSelect={handleExportWave}>
+                            Wave
+                          </DropdownMenu.Item>
+                        </DropdownMenu.Group>
+                      </>
+                    )}
                   </DropdownMenu.Content>
                 </DropdownMenu.Portal>
               </DropdownMenu.Root>
@@ -613,7 +621,7 @@ export default function StaffTimesheetsClient({
             </button>
           </div>
 
-          {audit.hasOpenShifts && (
+          {!isTeacher && audit.hasOpenShifts && (
             <p role="status" className="text-sm text-amber-800">
               {audit.openShiftsCount} {audit.openShiftsCount === 1 ? 'guide is' : 'guides are'} still clocked in. Check
               open shifts before you approve.
@@ -646,11 +654,11 @@ export default function StaffTimesheetsClient({
                   <Button className="mt-5" variant="outline" onClick={() => setSelectedProgram('All Programs')}>
                     View All Programs
                   </Button>
-                ) : (
+                ) : !isTeacher ? (
                   <Button className="mt-5" onClick={() => setActiveTab('roster')}>
                     Go to Staff Roster
                   </Button>
-                )}
+                ) : null}
               </CardContent>
             </Card>
           ) : (

@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent, type ReactElement } from 'react'
+import Link from 'next/link'
 import * as DialogPrimitive from '@radix-ui/react-dialog'
 import * as Tabs from '@radix-ui/react-tabs'
 import { Info, LockKeyhole, Plus, X } from 'lucide-react'
@@ -321,6 +322,23 @@ function FormDesignerDialog({ programId, programName, onSaved }: Omit<FormDesign
                   <Tabs.Content value="deposit" className="space-y-4 focus-visible:outline-2 focus-visible:outline-emerald-600">
                     <section className={sectionClass}>
                       <Toggle label="Enable registration deposit" checked={config.deposit.enabled} onChange={(enabled) => updateSection('deposit', { enabled })} />
+
+                      <div className="rounded-[8px] border border-emerald-100 bg-emerald-50/70 p-3 text-xs text-slate-700">
+                        <p className="flex items-start gap-2">
+                          <Info aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+                          <span>
+                            Payouts are processed via Stripe Connect. Connect or manage your school&apos;s bank account in{' '}
+                            <Link
+                              href="/settings"
+                              className="font-semibold text-emerald-700 underline underline-offset-2 hover:text-emerald-800"
+                            >
+                              School Settings &gt; Payments
+                            </Link>
+                            .
+                          </span>
+                        </p>
+                      </div>
+
                       {config.deposit.enabled && (
                         <div className="space-y-4 border-t border-slate-200 pt-4">
                           <label className={labelClass}>

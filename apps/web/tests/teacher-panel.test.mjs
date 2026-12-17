@@ -15,11 +15,31 @@ test('teacher navigation has Messages, and Messages and Account are inside their
   const teacherLinks = nav.primaryNavigation('teacher_guide').flatMap((g) => g.links)
   assert.deepEqual(
     teacherLinks.map((l) => l.label),
-    ["Today's Hub", 'Sessions Calendar', 'Weekly Theme', 'Whiteboard', 'Assignments', 'My Classes', 'Student Progress', 'Messages'],
+    [
+      "Today's Hub",
+      'Cohort Content',
+      'Sessions Calendar',
+      'Weekly Theme',
+      'Whiteboard',
+      'Assignments',
+      'Timesheets',
+      'My Classes',
+      'Classroom Moments',
+      'Student Progress',
+      'Messages',
+    ],
   )
   assert.equal(nav.navigationSection('teacher_guide', '/teacher-messages'), 'messages')
   assert.equal(nav.navigationSection('teacher_guide', '/teacher-account'), 'account')
-  for (const p of ['/teacher-messages', '/teacher-account', '/sessions', '/assignments'])
+  for (const p of [
+    '/teacher-messages',
+    '/teacher-account',
+    '/sessions',
+    '/assignments',
+    '/programs/content',
+    '/attendance',
+    '/staff',
+  ])
     assert.equal(roles.canAccessPath('teacher_guide', p), true, p)
   for (const p of ['/billing', '/settings', '/parents', '/families', '/quizzes'])
     assert.equal(roles.canAccessPath('teacher_guide', p), false, p)
@@ -36,9 +56,9 @@ test('teachers clear Messages by opening it, parents clear Messages and Billing'
 test('a teacher sees announcements for everyone and for their own classes only', () => {
   assert.equal(
     announcements.teacherFilter([own, other]),
-    `and(class_id.is.null,audience.eq.all),class_id.in.(${own},${other})`,
+    `and(class_id.is.null,audience.in.(all,staff)),class_id.in.(${own},${other})`,
   )
-  assert.equal(announcements.teacherFilter([]), 'and(class_id.is.null,audience.eq.all)')
+  assert.equal(announcements.teacherFilter([]), 'and(class_id.is.null,audience.in.(all,staff))')
 })
 
 // The announcements route, with a teacher who teaches one class.
@@ -58,7 +78,7 @@ function loadRoute(access, rows = []) {
       limit: () => q,
       single: async () => ({ data: { id: 'new', ...calls.inserted[0] }, error: null }),
       maybeSingle: async () => ({ data: name === 'school_classes' ? { name: 'Explorers', student_ids: [] } : { id: 'a' }, error: null }),
-      then: (resolve) => resolve({ data: rows, error: null }),
+      then: (resolve) => resolve({ data: name === 'school_classes' ? [{ id: own, name: 'Explorers', student_ids: [] }] : rows, error: null }),
     }
     return q
   }

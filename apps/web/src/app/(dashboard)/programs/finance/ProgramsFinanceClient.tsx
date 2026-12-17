@@ -198,8 +198,60 @@ export default function ProgramsFinanceClient({
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [copiedId, setCopiedId] = useState<string | null>(null)
 
+  const programName = (programId: string) => {
+    const matched = programs.find((program) => program.id === programId)
+    if (matched) return matched.name
+    if (programId === 'farm-and-forest' || programId === 'farm-forest') return 'Farm & Forest'
+    if (programId === 'little-willows') return 'Little Willows'
+    if (programId === 'wild-willow') return 'Wild Willow'
+    if (programId === 'summer-camps' || programId === 'summer-camp') return 'Summer Camps'
+    return 'Program'
+  }
+
+  const [selectedProgramFilter, setSelectedProgramFilter] = useState<string>('all')
+
+  const programFilterOptions = useMemo(() => {
+    const map = new Map<string, string>()
+    for (const p of programs) {
+      if (p.id) map.set(p.id, p.name || programName(p.id))
+    }
+    for (const r of records) {
+      if (r.programId && !map.has(r.programId)) {
+        map.set(r.programId, programName(r.programId))
+      }
+    }
+    return [
+      { id: 'all', label: 'All Programs' },
+      ...Array.from(map.entries()).map(([id, label]) => ({ id, label })),
+    ]
+  }, [programs, records])
+
+  const filteredRecords = useMemo(() => {
+    if (selectedProgramFilter === 'all') return records
+    return records.filter((r) => {
+      const pName = programName(r.programId).toLowerCase()
+      const filterLower = selectedProgramFilter.toLowerCase()
+      const rName = ((r as { programName?: string }).programName || '').toLowerCase()
+      return (
+        r.programId === selectedProgramFilter ||
+        r.programId.toLowerCase() === filterLower ||
+        pName === filterLower ||
+        rName === filterLower
+      )
+    })
+  }, [records, selectedProgramFilter, programs])
+
+  useEffect(() => {
+    if (filteredRecords.length > 0) {
+      const isSelectedInFiltered = filteredRecords.some((r) => r.id === selectedId)
+      if (!isSelectedInFiltered) {
+        setSelectedId(filteredRecords[0]?.id || null)
+      }
+    }
+  }, [filteredRecords, selectedId])
+
   const selectedRecord =
-    records.find((record) => record.id === selectedId) || records[0] || null
+    filteredRecords.find((record) => record.id === selectedId) || filteredRecords[0] || null
 
   const totals = useMemo(
     () =>
@@ -244,16 +296,6 @@ export default function ProgramsFinanceClient({
   const selectedSummary = selectedRecord
     ? calculateProgramFinance(selectedRecord, hourlyRate)
     : null
-
-  const programName = (programId: string) => {
-    const matched = programs.find((program) => program.id === programId)
-    if (matched) return matched.name
-    if (programId === 'farm-and-forest' || programId === 'farm-forest') return 'Farm & Forest'
-    if (programId === 'little-willows') return 'Little Willows'
-    if (programId === 'wild-willow') return 'Wild Willow'
-    if (programId === 'summer-camps' || programId === 'summer-camp') return 'Summer Camps'
-    return 'Program'
-  }
 
   const updateRecord = (
     recordId: string,
@@ -488,34 +530,71 @@ export default function ProgramsFinanceClient({
             <>
               <div className="grid gap-5 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.35fr)]">
                 <section className="overflow-hidden rounded-[12px] border border-slate-200 bg-white shadow-sm">
-              <div className="border-b border-slate-100 px-5 py-4">
-                <h2 className="text-sm font-bold text-[var(--navy)]">Enrollment finances</h2>
-                <p className="mt-1 text-xs text-slate-500">Select a learner to manage their balance.</p>
-              </div>
+                  <div className="border-b border-slate-100 px-5 py-4">
+                    <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+                      <div>
+                        <h2 className="text-sm font-bold text-[var(--navy)]">Enrollment finances</h2>
+                        <p className="mt-1 text-xs text-slate-500">Select a learner to manage their balance.</p>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <label htmlFor="program-filter-select" className="shrink-0 text-xs font-semibold text-slate-500">
+                          Program:
+                        </label>
+                        <select
+                          id="program-filter-select"
+                          aria-label="Filter by program"
+                          value={selectedProgramFilter}
+                          onChange={(e) => setSelectedProgramFilter(e.target.value)}
+                          className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-[var(--navy)] focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                        >
+                          {programFilterOptions.map((opt) => (
+                            <option key={opt.id} value={opt.id}>
+                              {opt.label}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+                  </div>
 
-              {records.length === 0 ? (
-                <div className="px-6 py-12 text-center">
-                  <ReceiptText className="mx-auto h-6 w-6 text-slate-300" />
-                  <p className="mt-3 text-sm font-semibold text-[var(--navy)]">No finance records yet</p>
-                  <p className="mx-auto mt-1 max-w-xs text-xs leading-5 text-slate-500">
-                    Add an enrolled learner to begin tracking their deposit and tuition balance.
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const seeded = getGivingGardensSeedRecords(programs)
-                      setRecords(seeded)
-                      setSelectedId(seeded[0]?.id || null)
-                    }}
-                    className="mt-4 inline-flex items-center gap-1.5 rounded-lg border border-[var(--line)] bg-slate-50 px-3 py-1.5 text-xs font-semibold text-[var(--navy)] hover:bg-slate-100"
-                  >
-                    <RotateCcw className="h-3.5 w-3.5" />
-                    Load Giving Gardens records
-                  </button>
-                </div>
-              ) : (
-                <div className="divide-y divide-slate-100">
-                  {records.map((record) => {
+                  {records.length === 0 ? (
+                    <div className="px-6 py-12 text-center">
+                      <ReceiptText className="mx-auto h-6 w-6 text-slate-300" />
+                      <p className="mt-3 text-sm font-semibold text-[var(--navy)]">No finance records yet</p>
+                      <p className="mx-auto mt-1 max-w-xs text-xs leading-5 text-slate-500">
+                        Add an enrolled learner to begin tracking their deposit and tuition balance.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const seeded = getGivingGardensSeedRecords(programs)
+                          setRecords(seeded)
+                          setSelectedId(seeded[0]?.id || null)
+                        }}
+                        className="mt-4 inline-flex items-center gap-1.5 rounded-lg border border-[var(--line)] bg-slate-50 px-3 py-1.5 text-xs font-semibold text-[var(--navy)] hover:bg-slate-100"
+                      >
+                        <RotateCcw className="h-3.5 w-3.5" />
+                        Load Giving Gardens records
+                      </button>
+                    </div>
+                  ) : filteredRecords.length === 0 ? (
+                    <div className="px-6 py-12 text-center">
+                      <ReceiptText className="mx-auto h-6 w-6 text-slate-300" />
+                      <p className="mt-3 text-sm font-semibold text-[var(--navy)]">No learners found in this program</p>
+                      <p className="mx-auto mt-1 max-w-xs text-xs leading-5 text-slate-500">
+                        Try selecting another program or view all programs.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedProgramFilter('all')}
+                        className="mt-4 inline-flex items-center gap-1.5 rounded-lg border border-[var(--line)] bg-slate-50 px-3 py-1.5 text-xs font-semibold text-[var(--navy)] hover:bg-slate-100"
+                      >
+                        View All Programs
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="divide-y divide-slate-100">
+                      {filteredRecords.map((record) => {
                     const detail = calculateProgramFinance(record, hourlyRate)
                     const active = record.id === selectedId
                     return (

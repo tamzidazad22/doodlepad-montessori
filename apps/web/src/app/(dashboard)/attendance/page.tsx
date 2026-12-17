@@ -37,7 +37,6 @@ export default async function AttendancePage(props: {
   const today = schoolToday(timeZone)
 
   if (role === 'teacher_guide') {
-    if (detectArchetype(moduleVisibility) === 'childcare') redirect('/teacher-home')
     const workspace = await getTeacherWorkspace(user)
     if (workspace.schoolId !== schoolId) redirect('/teacher-home')
     const [students, attendance, notices] = workspace.studentIds.length ? await Promise.all([

@@ -101,6 +101,9 @@ export function canAccessPath(role: UserRole, pathname: string) {
       '/lesson-planning',
       '/courses',
       '/assignments',
+      '/programs',
+      '/attendance',
+      '/staff',
     ],
   }
 
