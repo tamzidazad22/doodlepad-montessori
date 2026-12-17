@@ -5,6 +5,7 @@ import { normalizeModuleVisibility } from '@/lib/modules'
 import {
   normalizeAudienceTag,
   VALID_AUDIENCE_TAGS,
+  type AudienceGroup,
   type ExternalAudienceTag,
   type ExternalContact,
 } from '@/lib/external-audience'
@@ -12,9 +13,11 @@ import {
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const INQUIRY_STATUSES = ['inquiry', 'offer_sent', 'submitted', 'waitlist', 'waitlisted']
 const MAX_SUBSCRIBERS_PER_SCHOOL = 2000
+const MAX_GROUPS_PER_SCHOOL = 100
 
 // Process-level fallback store used only if Supabase is unreachable in local/offline environments.
 const fallbackStore = new Map<string, ExternalContact[]>()
+const fallbackGroupsStore = new Map<string, AudienceGroup[]>()
 
 function parseStoredSubscribers(raw: unknown): ExternalContact[] {
   if (!Array.isArray(raw)) return []
@@ -176,6 +179,118 @@ export async function deleteSchoolSubscriber(schoolId: string, subscriberId: str
   const { subscribers: existing } = await listSchoolSubscribers(schoolId)
   const next = existing.filter((s) => s.id !== subscriberId)
   return await saveSchoolSubscribers(schoolId, next)
+}
+
+function parseStoredAudienceGroups(raw: unknown): AudienceGroup[] {
+  if (!Array.isArray(raw)) return []
+  const out: AudienceGroup[] = []
+  const seenIds = new Set<string>()
+  for (const item of raw) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) continue
+    const r = item as Record<string, unknown>
+    const name = typeof r.name === 'string' ? r.name.trim().slice(0, 80) : ''
+    if (!name) continue
+    const id = typeof r.id === 'string' && r.id.trim() ? r.id.trim() : randomUUID()
+    if (seenIds.has(id)) continue
+    seenIds.add(id)
+    const description = typeof r.description === 'string' && r.description.trim() ? r.description.trim().slice(0, 240) : undefined
+    const rawEmails = Array.isArray(r.members) ? r.members : Array.isArray(r.member_emails) ? r.member_emails : []
+    const emails = [
+      ...new Set(
+        rawEmails
+          .filter((e): e is string => typeof e === 'string')
+          .map((e) => e.trim().toLowerCase())
+          .filter((e) => e.includes('@')),
+      ),
+    ].slice(0, MAX_SUBSCRIBERS_PER_SCHOOL)
+    const created_at = typeof r.created_at === 'string' && r.created_at ? r.created_at : new Date().toISOString()
+    out.push({ id, name, ...(description ? { description } : {}), members: emails, created_at })
+  }
+  return out
+}
+
+export async function listSchoolAudienceGroups(schoolId: string): Promise<AudienceGroup[]> {
+  try {
+    const db = createAdminClient()
+    const { data, error } = await db.from('schools').select('module_visibility').eq('id', schoolId).maybeSingle()
+    if (error || !data) return fallbackGroupsStore.get(schoolId) ?? []
+    const mv = data.module_visibility as Record<string, unknown> | null
+    return parseStoredAudienceGroups(mv?.newsletter_audience_groups)
+  } catch {
+    return fallbackGroupsStore.get(schoolId) ?? []
+  }
+}
+
+async function saveSchoolAudienceGroups(schoolId: string, groups: AudienceGroup[]): Promise<AudienceGroup[]> {
+  const bounded = groups.slice(0, MAX_GROUPS_PER_SCHOOL)
+  fallbackGroupsStore.set(schoolId, bounded)
+
+  try {
+    const db = createAdminClient()
+    const { data: row, error: readErr } = await db.from('schools').select('module_visibility').eq('id', schoolId).maybeSingle()
+    if (readErr || !row) return bounded
+    const current = row.module_visibility
+    const base: Record<string, unknown> =
+      current && typeof current === 'object' && !Array.isArray(current)
+        ? { ...(current as Record<string, unknown>) }
+        : { ...normalizeModuleVisibility(current) }
+
+    if (bounded.length > 0) base.newsletter_audience_groups = bounded
+    else delete base.newsletter_audience_groups
+
+    await db.from('schools').update({ module_visibility: base }).eq('id', schoolId)
+  } catch {
+    // Fallback store already updated
+  }
+  return bounded
+}
+
+export async function upsertSchoolAudienceGroup(
+  schoolId: string,
+  input: { id?: string; name: string; description?: string; members: string[] },
+): Promise<AudienceGroup[]> {
+  const existing = await listSchoolAudienceGroups(schoolId)
+  const cleanName = input.name.trim().slice(0, 80)
+  const cleanDesc = input.description?.trim().slice(0, 240)
+  const cleanEmails = [
+    ...new Set(
+      input.members
+        .map((e) => e.trim().toLowerCase())
+        .filter((e) => e.includes('@')),
+    ),
+  ].slice(0, MAX_SUBSCRIBERS_PER_SCHOOL)
+
+  const now = new Date().toISOString()
+  const idx = input.id ? existing.findIndex((g) => g.id === input.id) : -1
+  let next: AudienceGroup[]
+  if (idx >= 0) {
+    next = existing.map((g, i) =>
+      i === idx
+        ? {
+            ...g,
+            name: cleanName,
+            ...(cleanDesc ? { description: cleanDesc } : {}),
+            members: cleanEmails,
+          }
+        : g,
+    )
+  } else {
+    const created: AudienceGroup = {
+      id: randomUUID(),
+      name: cleanName,
+      ...(cleanDesc ? { description: cleanDesc } : {}),
+      members: cleanEmails,
+      created_at: now,
+    }
+    next = [created, ...existing]
+  }
+  return saveSchoolAudienceGroups(schoolId, next)
+}
+
+export async function deleteSchoolAudienceGroup(schoolId: string, groupId: string): Promise<AudienceGroup[]> {
+  const existing = await listSchoolAudienceGroups(schoolId)
+  const next = existing.filter((g) => g.id !== groupId)
+  return saveSchoolAudienceGroups(schoolId, next)
 }
 
 export async function resolvePublicSchool(requestedSchoolId?: string | null): Promise<{

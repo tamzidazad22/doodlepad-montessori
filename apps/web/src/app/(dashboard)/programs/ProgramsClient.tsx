@@ -164,78 +164,81 @@ export default function ProgramsClient({
             Manage multi-program offerings, age cohorts, and enrollment for {schoolName}.
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2.5">
           <Link
             href="/newsletters"
-            className="inline-flex items-center rounded-[7px] border border-[var(--line)] bg-white px-3.5 py-1.5 text-xs font-semibold text-[var(--navy)] shadow-sm transition-colors hover:bg-slate-50"
+            className="inline-flex items-center rounded-[7px] border-2 border-[#0F172A] bg-white px-3.5 py-1.5 text-xs font-bold text-[#0F172A] shadow-[3px_3px_0_#0F172A] transition-all hover:bg-[#F8FAFC] hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[4px_4px_0_#0F172A]"
           >
-            Newsletters &amp; Updates
+            Broadcasts &amp; updates
           </Link>
           <Link
             href="/programs/finance"
-            className="inline-flex items-center rounded-[7px] border border-[var(--line)] bg-white px-3.5 py-1.5 text-xs font-semibold text-[var(--navy)] shadow-sm transition-colors hover:bg-slate-50"
+            className="inline-flex items-center rounded-[7px] border-2 border-[#0F172A] bg-white px-3.5 py-1.5 text-xs font-bold text-[#0F172A] shadow-[3px_3px_0_#0F172A] transition-all hover:bg-[#F8FAFC] hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[4px_4px_0_#0F172A]"
           >
-            Finance &amp; Aid
+            Finance &amp; aid
           </Link>
         </div>
       </header>
 
-      {/* Segmented Program Switcher */}
-      <nav aria-label="Program switcher" className="flex items-center gap-1 overflow-x-auto rounded-[9px] border border-slate-200/80 bg-slate-100/80 p-1 scrollbar-none">
-        {programs.map((program) => {
-          const isSelected = program.id === activeProgram?.id
-          const pMeta = PROGRAM_METADATA[program.name]
-          const Icon = pMeta?.icon || Layers
-          const cohortCount = classes.filter((c) => c.program_id === program.id).length
+      {/* Physical Folder Tab Program Switcher */}
+      <div>
+        <nav aria-label="Program switcher" className="flex items-end gap-1.5 overflow-x-auto scrollbar-none">
+          {programs.map((program) => {
+            const isSelected = program.id === activeProgram?.id
+            const pMeta = PROGRAM_METADATA[program.name]
+            const Icon = pMeta?.icon || Layers
+            const cohortCount = classes.filter((c) => c.program_id === program.id).length
 
-          return (
-            <button
-              key={program.id}
-              type="button"
-              onClick={() => setSelectedProgramId(program.id)}
-              className={`inline-flex items-center gap-2 rounded-[7px] px-3.5 py-1.5 text-xs font-medium transition-all shrink-0 ${
-                isSelected
-                  ? 'bg-white font-semibold text-[var(--navy)] shadow-sm'
-                  : 'text-slate-600 hover:bg-white/50 hover:text-[var(--navy)]'
-              }`}
-            >
-              <Icon className={`h-3.5 w-3.5 ${isSelected ? 'text-[var(--navy)]' : 'text-slate-400'}`} />
-              <span>{program.name}</span>
-              {cohortCount > 0 && (
-                <span
-                  className={`rounded-full px-1.5 py-0.2 text-[10px] font-semibold ${
-                    isSelected ? 'bg-slate-100 text-slate-700' : 'bg-slate-200/70 text-slate-500'
-                  }`}
-                >
-                  {cohortCount}
-                </span>
-              )}
-            </button>
-          )
-        })}
-      </nav>
-
-      {/* Unified Master Card */}
-      {activeProgram && (
-        <section className="rounded-[13px] border border-[var(--line)] bg-white p-6 sm:p-8 shadow-sm space-y-7">
-          {/* Program Header */}
-          <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between border-b border-slate-100 pb-6">
-            <div className="space-y-2.5">
-              <div className="flex flex-wrap items-center gap-2.5">
-                <div className="flex h-9 w-9 items-center justify-center rounded-[7px] bg-slate-100 text-[var(--navy)]">
-                  <ActiveIcon className="h-4 w-4" />
-                </div>
-                <div>
-                  <h2 className="text-xl font-bold tracking-tight text-[var(--navy)]">
-                    {activeProgram.name}
-                  </h2>
-                </div>
-                {meta?.badge && (
-                  <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-medium text-slate-600">
-                    {meta.badge}
+            return (
+              <button
+                key={program.id}
+                type="button"
+                onClick={() => setSelectedProgramId(program.id)}
+                className={`relative -mb-[2px] inline-flex shrink-0 items-center gap-2 rounded-t-[8px] border-2 border-[#0F172A] px-4 py-2.5 text-sm font-bold transition-colors ${
+                  isSelected
+                    ? 'z-10 border-b-white bg-white text-[#0F172A] shadow-[inset_0_-3px_0_#10B981]'
+                    : 'border-b-[#0F172A] bg-[#F1F5F9] text-[#64748B] hover:bg-[#E2E8F0] hover:text-[#0F172A]'
+                }`}
+              >
+                <Icon className={`h-4 w-4 ${isSelected ? 'text-[#0E9E72]' : 'text-[#64748B]'}`} />
+                <span>{program.name}</span>
+                {cohortCount > 0 && (
+                  <span
+                    className={`rounded-[6px] border px-1.5 py-0.5 text-[11px] font-bold ${
+                      isSelected
+                        ? 'border-[#10B981]/30 bg-[#ECFDF5] text-[#0E9E72]'
+                        : 'border-[#CBD5E1] bg-white text-[#64748B]'
+                    }`}
+                  >
+                    {cohortCount}
                   </span>
                 )}
-              </div>
+              </button>
+            )
+          })}
+        </nav>
+
+        {/* Unified Master Card */}
+        {activeProgram && (
+          <section className="space-y-7 rounded-b-[12px] rounded-tr-[12px] border-2 border-[#0F172A] bg-white p-6 shadow-[4px_4px_0_#0F172A] sm:p-8">
+            {/* Program Header */}
+            <div className="flex flex-col gap-5 border-b border-[#E2E8F0] pb-6 sm:flex-row sm:items-start sm:justify-between">
+              <div className="space-y-2.5">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <div className="flex h-9 w-9 items-center justify-center rounded-[8px] border border-[#CBD5E1] bg-[#F1F5F9] text-[#0F172A]">
+                    <ActiveIcon className="h-4 w-4" />
+                  </div>
+                  <div>
+                    <h2 className="text-xl font-bold tracking-tight text-[#0F172A]">
+                      {activeProgram.name}
+                    </h2>
+                  </div>
+                  {meta?.badge && (
+                    <span className="rounded-[6px] border border-[#D97706]/30 bg-[#FFFBEB] px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider text-[#D97706]">
+                      {meta.badge}
+                    </span>
+                  )}
+                </div>
 
               {activeProgram.description && (
                 <p className="max-w-2xl text-xs sm:text-sm text-[var(--slate)] leading-relaxed">
@@ -300,10 +303,10 @@ export default function ProgramsClient({
                   setNewCohortGradeNotes(activeProgram.age_band)
                   setIsAddCohortOpen(true)
                 }}
-                className="inline-flex items-center justify-center gap-1.5 rounded-[7px] bg-[var(--navy)] px-3.5 py-2 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-[var(--navy-hover)] shrink-0"
+                className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-[7px] border-2 border-[#0F172A] bg-[#0F172A] px-3.5 py-2 text-xs font-bold text-white shadow-[3px_3px_0_#0F172A] transition-all hover:-translate-x-0.5 hover:-translate-y-0.5 hover:bg-[#1B2A4A] hover:shadow-[5px_5px_0_#0F172A] active:translate-x-0 active:translate-y-0 active:shadow-none"
               >
                 <Plus className="h-3.5 w-3.5" />
-                <span>Add Cohort</span>
+                <span>Add cohort</span>
               </button>
             )}
           </div>
@@ -311,20 +314,20 @@ export default function ProgramsClient({
           {/* Cohort list */}
           <div className="space-y-3">
             <div className="flex items-center justify-between">
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-[#64748B]">
                 Cohorts ({programClasses.length})
               </h3>
             </div>
 
             {programClasses.length === 0 ? (
-              <div className="rounded-[10px] border border-dashed border-slate-200 py-12 text-center">
-                <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-full bg-slate-50 text-slate-400">
+              <div className="rounded-[12px] border border-dashed border-[#CBD5E1] py-12 text-center">
+                <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-[8px] border border-[#E2E8F0] bg-[#F1F5F9] text-[#64748B]">
                   <Users className="h-5 w-5" />
                 </div>
-                <p className="mt-3 text-sm font-semibold text-[var(--navy)]">
+                <p className="mt-3 text-sm font-bold text-[#0F172A]">
                   No cohorts assigned yet
                 </p>
-                <p className="mt-1 text-xs text-slate-500">
+                <p className="mt-1 text-xs text-[#64748B]">
                   Add an age cohort or classroom roster for {activeProgram.name}.
                 </p>
                 {isOperator && (
@@ -336,15 +339,15 @@ export default function ProgramsClient({
                       setNewCohortGradeNotes(activeProgram.age_band)
                       setIsAddCohortOpen(true)
                     }}
-                    className="mt-4 inline-flex items-center gap-1.5 rounded-[7px] bg-[var(--navy)] px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-[var(--navy-hover)]"
+                    className="mt-4 inline-flex items-center gap-1.5 rounded-[7px] border-2 border-[#0F172A] bg-[#0F172A] px-3.5 py-2 text-xs font-bold text-white shadow-[3px_3px_0_#0F172A] transition-all hover:-translate-x-0.5 hover:-translate-y-0.5 hover:bg-[#1B2A4A] hover:shadow-[5px_5px_0_#0F172A]"
                   >
                     <Plus className="h-3.5 w-3.5" />
-                    <span>Add First Cohort</span>
+                    <span>Add first cohort</span>
                   </button>
                 )}
               </div>
             ) : (
-              <div className="divide-y divide-slate-100 rounded-[10px] border border-[var(--line)] overflow-hidden">
+              <div className="divide-y divide-[#E2E8F0] overflow-hidden rounded-[12px] border border-[#CBD5E1]">
                 {programClasses.map((c) => {
                   const guide = teachers.find((t) => c.guide_ids?.includes(t.id))
                   const studentCount = c.student_ids?.length || 0
@@ -352,22 +355,22 @@ export default function ProgramsClient({
                   return (
                     <div
                       key={c.id}
-                      className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3.5 transition-colors hover:bg-slate-50/50"
+                      className="flex flex-col justify-between gap-3 px-4 py-3.5 transition-colors hover:bg-[#F8FAFC] sm:flex-row sm:items-center"
                     >
                       <div className="space-y-1">
                         <div className="flex items-center gap-2">
-                          <span className="text-sm font-semibold text-[var(--navy)]">
+                          <span className="text-sm font-bold text-[#0F172A]">
                             {c.name}
                           </span>
-                          <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-600">
-                            {c.grouping === 'same_age' ? 'Same Age' : 'Mixed Age'}
+                          <span className="rounded-[6px] border border-[#E2E8F0] bg-[#F1F5F9] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#64748B]">
+                            {c.grouping === 'same_age' ? 'Same age' : 'Mixed age'}
                           </span>
                         </div>
-                        <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                        <div className="flex flex-wrap items-center gap-2 text-xs text-[#64748B]">
                           {c.grade_notes && (
-                            <span className="font-medium text-slate-700">{c.grade_notes}</span>
+                            <span className="font-medium text-[#0F172A]">{c.grade_notes}</span>
                           )}
-                          {c.grade_notes && <span className="text-slate-300">·</span>}
+                          {c.grade_notes && <span className="text-[#CBD5E1]">·</span>}
                           <span>Guide: {guide?.name || 'Unassigned'}</span>
                         </div>
                       </div>
@@ -375,12 +378,12 @@ export default function ProgramsClient({
                       <div className="flex items-center gap-3 self-end sm:self-center">
                         <Link
                           href={`/programs/content?program=${activeProgram.id}&cohort=${c.id}`}
-                          className="inline-flex items-center gap-1 rounded-[7px] border border-[var(--line)] bg-white px-2.5 py-1 text-[11px] font-semibold text-[var(--navy)] shadow-sm transition-colors hover:bg-slate-50"
+                          className="inline-flex items-center gap-1 rounded-[7px] border border-[#CBD5E1] bg-[#F1F5F9] px-2.5 py-1 text-[11px] font-bold text-[#0F172A] transition-colors hover:bg-[#E2E8F0]"
                         >
-                          Content Studio
+                          Content studio
                         </Link>
-                        <span className="text-xs text-slate-500">
-                          <strong className="font-semibold text-[var(--navy)]">{studentCount}</strong>{' '}
+                        <span className="text-xs text-[#64748B]">
+                          <strong className="font-bold text-[#0F172A]">{studentCount}</strong>{' '}
                           {studentCount === 1 ? 'learner' : 'learners'}
                         </span>
                       </div>
@@ -390,12 +393,13 @@ export default function ProgramsClient({
               </div>
             )}
           </div>
-        </section>
-      )}
+          </section>
+        )}
+      </div>
 
       {/* Add Cohort Dialog */}
       <Dialog open={isAddCohortOpen} onOpenChange={setIsAddCohortOpen}>
-        <DialogContent className="sm:max-w-md rounded-[13px]">
+        <DialogContent className="rounded-[12px] border-2 border-[#0F172A] shadow-[4px_4px_0_#0F172A] sm:max-w-md">
           <DialogHeader>
             <DialogTitle className="text-lg font-bold text-[var(--navy)]">
               Add Cohort to {activeProgram?.name}

@@ -53,6 +53,7 @@ import type { NewsletterSettings } from '@/lib/newsletter-settings'
 import {
   AUDIENCE_TAG_LABELS,
   TARGET_AUDIENCE_OPTIONS,
+  type AudienceGroup,
   type ExternalAudienceTag,
   type ExternalContact,
   type TargetAudienceKey,
@@ -86,14 +87,17 @@ type Status = { tone: 'ok' | 'error'; text: string } | null
 const NOT_ON = "Broadcasts aren't switched on for this school yet. Ask your Doodlepad administrator."
 
 const btnPrimary =
-  'inline-flex items-center justify-center gap-2 rounded-lg bg-[var(--navy)] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[var(--navy-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--emerald)] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50'
+  'inline-flex items-center justify-center gap-2 rounded-[7px] border-2 border-[#0F172A] bg-[var(--navy)] px-4 py-2 text-sm font-bold text-white shadow-[3px_3px_0_#0F172A] transition-all hover:-translate-x-0.5 hover:-translate-y-0.5 hover:bg-[var(--navy-hover)] hover:shadow-[5px_5px_0_#0F172A] active:translate-x-0 active:translate-y-0 active:shadow-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--emerald)] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 disabled:translate-x-0 disabled:translate-y-0 disabled:shadow-none'
+const btnOutline =
+  'inline-flex items-center justify-center gap-2 rounded-[7px] border-2 border-[#0F172A] bg-white px-4 py-2 text-sm font-bold text-[#0F172A] shadow-[3px_3px_0_#0F172A] transition-all hover:bg-[#F8FAFC] hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[4px_4px_0_#0F172A] active:translate-x-0 active:translate-y-0 active:shadow-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--emerald)] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 disabled:translate-x-0 disabled:translate-y-0 disabled:shadow-none'
 const btnSecondary =
-  'inline-flex items-center justify-center gap-2 rounded-lg border border-[var(--line)] bg-white px-4 py-2 text-sm font-semibold text-[var(--navy)] transition-colors hover:bg-[var(--bg-soft)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--emerald)] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50'
+  'inline-flex items-center justify-center gap-2 rounded-[7px] border border-[#CBD5E1] bg-[#F1F5F9] px-4 py-2 text-sm font-bold text-[#0F172A] transition-colors hover:bg-[#E2E8F0] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--emerald)] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50'
 const btnIcon =
-  'inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--line)] bg-white text-[var(--navy)] transition-colors hover:bg-[var(--bg-soft)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--emerald)] disabled:cursor-not-allowed disabled:opacity-40'
+  'inline-flex h-9 w-9 items-center justify-center rounded-[7px] border border-[#CBD5E1] bg-white text-[#0F172A] transition-colors hover:bg-[#F1F5F9] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--emerald)] disabled:cursor-not-allowed disabled:opacity-40'
 const field =
-  'w-full rounded-lg border border-[var(--line)] bg-white px-3 py-2 text-sm text-[var(--navy)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--emerald)]'
-const card = 'rounded-[12px] border border-[var(--line)] bg-white p-4 sm:p-5'
+  'w-full rounded-[7px] border border-[#CBD5E1] bg-white px-3 py-2 text-sm text-[#0F172A] focus-visible:border-[#0F172A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--emerald)]'
+const card = 'rounded-[12px] border-2 border-[#0F172A] bg-white p-4 sm:p-5 shadow-[3px_3px_0_#0F172A]'
+const metricCard = 'rounded-[12px] border border-[#CBD5E1] bg-white p-4 shadow-[2px_2px_0_#0F172A]'
 
 const STATUS_LABEL: Record<string, string> = {
   draft: 'Draft',
@@ -245,7 +249,10 @@ export default function NewslettersClient({
   const [externalContacts, setExternalContacts] = useState<ExternalContact[]>([])
   const [subscriberCounts, setSubscriberCounts] = useState<SubscriberCounts | null>(null)
   const [loadingSubscribers, setLoadingSubscribers] = useState(true)
+  const [audienceGroups, setAudienceGroups] = useState<AudienceGroup[]>([])
+  const [loadingGroups, setLoadingGroups] = useState(true)
   const [targetAudiences, setTargetAudiences] = useState<TargetAudienceKey[]>(['enrolled'])
+  const [targetGroupIds, setTargetGroupIds] = useState<string[]>([])
   const [copiedLink, setCopiedLink] = useState(false)
   const [confirming, setConfirming] = useState(false)
   const [scheduling, setScheduling] = useState(false)
@@ -279,6 +286,15 @@ export default function NewslettersClient({
     }
   }, [])
 
+  const loadAudienceGroups = useCallback(async () => {
+    setLoadingGroups(true)
+    const res = await request<{ groups: AudienceGroup[] }>('/api/newsletters/groups')
+    setLoadingGroups(false)
+    if (res.ok) {
+      setAudienceGroups(res.data.groups)
+    }
+  }, [])
+
   const loadList = useCallback(async () => {
     const res = await request<{ newsletters: NewsletterSummary[] }>('/api/newsletters')
     if (res.ok) {
@@ -296,7 +312,8 @@ export default function NewslettersClient({
   useEffect(() => {
     void loadList()
     void loadSubscribers()
-  }, [loadList, loadSubscribers])
+    void loadAudienceGroups()
+  }, [loadList, loadSubscribers, loadAudienceGroups])
 
   // How many families/subscribers a saved draft would reach. Only a count comes back, never an address.
   const draftId =
@@ -304,11 +321,12 @@ export default function NewslettersClient({
       ? (editing.id ?? null)
       : null
   const audiencesParam = targetAudiences.join(',')
+  const groupIdsParam = targetGroupIds.join(',')
   useEffect(() => {
     if (!draftId) return
     let cancelled = false
     void request<{ count: number; capped: boolean; emailConfigured: boolean }>(
-      `/api/newsletters/recipients?id=${encodeURIComponent(draftId)}&target_audiences=${encodeURIComponent(audiencesParam)}`,
+      `/api/newsletters/recipients?id=${encodeURIComponent(draftId)}&target_audiences=${encodeURIComponent(audiencesParam)}&target_group_ids=${encodeURIComponent(groupIdsParam)}`,
     ).then((res) => {
       if (cancelled) return
       setAudienceInfo(res.ok ? { id: draftId, ...res.data } : { id: draftId, failed: true })
@@ -316,7 +334,7 @@ export default function NewslettersClient({
     return () => {
       cancelled = true
     }
-  }, [draftId, audiencesParam])
+  }, [draftId, audiencesParam, groupIdsParam])
 
   async function addSubscriberSingle(input: { name: string; email: string; tag: ExternalAudienceTag }): Promise<boolean> {
     setStatus(null)
@@ -368,6 +386,46 @@ export default function NewslettersClient({
     setStatus({ tone: 'ok', text: 'Subscriber removed.' })
   }
 
+  async function createAudienceGroup(input: { name: string; description?: string; members: string[] }): Promise<boolean> {
+    setStatus(null)
+    const res = await request<{ groups: AudienceGroup[] }>('/api/newsletters/groups', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    })
+    if (!res.ok) {
+      setStatus({ tone: 'error', text: res.error })
+      return false
+    }
+    setAudienceGroups(res.data.groups)
+    setStatus({ tone: 'ok', text: `Audience group "${input.name}" saved.` })
+    return true
+  }
+
+  async function deleteAudienceGroup(id: string) {
+    setStatus(null)
+    const res = await request<{ groups: AudienceGroup[] }>(
+      `/api/newsletters/groups?id=${encodeURIComponent(id)}`,
+      { method: 'DELETE' },
+    )
+    if (!res.ok) {
+      setStatus({ tone: 'error', text: res.error })
+      return
+    }
+    setAudienceGroups(res.data.groups)
+    setTargetGroupIds((prev) => prev.filter((gid) => gid !== id))
+    setStatus({ tone: 'ok', text: 'Audience group deleted.' })
+  }
+
+  function toggleTargetGroup(id: string) {
+    setTargetGroupIds((prev) => {
+      if (prev.includes(id)) {
+        if (prev.length === 1 && targetAudiences.length === 0) return prev
+        return prev.filter((g) => g !== id)
+      }
+      return [...prev, id]
+    })
+  }
+
   async function copyPublicSubscribeLink() {
     const url = `${window.location.origin}/newsletters/subscribe${schoolId ? `?school=${encodeURIComponent(schoolId)}` : ''}`
     try {
@@ -383,7 +441,7 @@ export default function NewslettersClient({
   function toggleTargetAudience(key: TargetAudienceKey) {
     setTargetAudiences((prev) => {
       if (prev.includes(key)) {
-        if (prev.length === 1) return prev
+        if (prev.length === 1 && targetGroupIds.length === 0) return prev
         return prev.filter((k) => k !== key)
       }
       return [...prev, key]
@@ -514,7 +572,7 @@ export default function NewslettersClient({
       dateTo: to,
       classId: audience,
       sections,
-      notes: res.data.source === 'fallback' ? ['The AI designer was not available, so a starter layout was built from your description. Click any text to edit it.'] : [],
+      notes: res.data.source === 'fallback' ? ['The draft assistant was not available, so a starter layout was built from your description. Click any text to edit it.'] : [],
       sentAt: null,
       recipientCount: null,
     })
@@ -665,7 +723,14 @@ export default function NewslettersClient({
     setStatus(null)
     const res = await request<{ newsletter: Newsletter; recipients: number }>('/api/newsletters/send', {
       method: 'POST',
-      body: JSON.stringify({ id: editing.id, version: editing.version, mode: 'all', confirm: true, target_audiences: targetAudiences }),
+      body: JSON.stringify({
+        id: editing.id,
+        version: editing.version,
+        mode: 'all',
+        confirm: true,
+        target_audiences: targetAudiences,
+        target_group_ids: targetGroupIds,
+      }),
     })
     setBusy(false)
     setConfirming(false)
@@ -763,14 +828,14 @@ export default function NewslettersClient({
           </p>
         </div>
         {screen.kind === 'list' && (
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2.5">
             <button
               type="button"
-              className={btnSecondary}
+              className={btnOutline}
               onClick={() => void copyPublicSubscribeLink()}
             >
-              {copiedLink ? <Check className="h-4 w-4 text-emerald-700" aria-hidden="true" /> : <Copy className="h-4 w-4" aria-hidden="true" />}
-              {copiedLink ? 'Link Copied' : 'Copy Public Subscribe Link'}
+              {copiedLink ? <Check className="h-4 w-4 text-[#0E9E72]" aria-hidden="true" /> : <Copy className="h-4 w-4" aria-hidden="true" />}
+              {copiedLink ? 'Link copied' : 'Copy public subscribe link'}
             </button>
             <button
               type="button"
@@ -790,8 +855,10 @@ export default function NewslettersClient({
       <div role="status" aria-live="polite" className={status ? '' : 'sr-only'}>
         {status && (
           <p
-            className={`rounded-[12px] border px-4 py-3 text-sm ${
-              status.tone === 'error' ? 'border-red-200 bg-red-50 text-red-800' : 'border-emerald-200 bg-[var(--emerald-tint)] text-emerald-900'
+            className={`rounded-[12px] border-2 px-4 py-3 text-sm font-medium ${
+              status.tone === 'error'
+                ? 'border-[#DC2626] bg-[#FEF2F2] text-[#DC2626]'
+                : 'border-[#10B981] bg-[#ECFDF5] text-[#0E9E72]'
             }`}
           >
             {status.tone === 'error' ? 'Problem: ' : ''}
@@ -800,140 +867,159 @@ export default function NewslettersClient({
         )}
       </div>
 
-      {screen.kind === 'list' && !unavailable && (
-        <div className="flex flex-wrap items-center gap-2 border-b border-[var(--line)] pb-3">
-          <button
-            type="button"
-            onClick={() => setListTab('broadcasts')}
-            className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-sm font-semibold transition-colors ${
-              listTab === 'broadcasts'
-                ? 'bg-[var(--navy)] text-white'
-                : 'border border-[var(--line)] bg-white text-[var(--navy)] hover:bg-[var(--bg-soft)]'
-            }`}
-          >
-            <Mail className="h-4 w-4" aria-hidden="true" /> Drafts &amp; Sent
-            {list && <span className="text-xs opacity-80">({list.length})</span>}
-          </button>
-          <button
-            type="button"
-            onClick={() => setListTab('subscribers')}
-            className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-sm font-semibold transition-colors ${
-              listTab === 'subscribers'
-                ? 'bg-[var(--navy)] text-white'
-                : 'border border-[var(--line)] bg-white text-[var(--navy)] hover:bg-[var(--bg-soft)]'
-            }`}
-          >
-            <Users className="h-4 w-4" aria-hidden="true" /> Subscribers &amp; Segments
-            <span className="text-xs opacity-80">
-              ({(subscriberCounts?.enrolled ?? 0) + (subscriberCounts?.totalExternal ?? externalContacts.length)})
-            </span>
-          </button>
-        </div>
-      )}
-
       {unavailable && screen.kind === 'list' && (
         <div className={card}>
-          <h2 className="text-base font-bold text-[var(--navy)]">Broadcasts are not available yet</h2>
-          <p className="mt-1 text-sm text-[var(--slate)]">{NOT_ON}</p>
+          <h2 className="text-base font-bold text-[#0F172A]">Broadcasts are not available yet</h2>
+          <p className="mt-1 text-sm text-[#64748B]">{NOT_ON}</p>
         </div>
       )}
 
-      {screen.kind === 'list' && !unavailable && listTab === 'subscribers' && (
-        <SubscribersAndSegmentsPanel
-          contacts={externalContacts}
-          counts={subscriberCounts}
-          loading={loadingSubscribers}
-          onAddSingle={addSubscriberSingle}
-          onBulkImport={bulkImportSubscribers}
-          onDelete={removeSubscriber}
-        />
-      )}
+      {screen.kind === 'list' && !unavailable && (
+        <div>
+          <div role="tablist" aria-label="Broadcast sections" className="flex flex-wrap items-end gap-1.5">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={listTab === 'broadcasts'}
+              onClick={() => setListTab('broadcasts')}
+              className={`relative -mb-[2px] inline-flex items-center gap-2 rounded-t-[8px] border-2 border-[#0F172A] px-4 py-2.5 text-sm font-bold transition-colors ${
+                listTab === 'broadcasts'
+                  ? 'z-10 border-b-white bg-white text-[#0F172A] shadow-[inset_0_-3px_0_#10B981]'
+                  : 'border-b-[#0F172A] bg-[#F1F5F9] text-[#64748B] hover:bg-[#E2E8F0] hover:text-[#0F172A]'
+              }`}
+            >
+              <Mail className="h-4 w-4" aria-hidden="true" /> Broadcasts &amp; Drafts
+              {list && (
+                <span className="rounded-[6px] border border-[#CBD5E1] bg-[#F8FAFC] px-1.5 py-0.5 text-[11px] font-bold text-[#0F172A]">
+                  {list.length}
+                </span>
+              )}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={listTab === 'subscribers'}
+              onClick={() => setListTab('subscribers')}
+              className={`relative -mb-[2px] inline-flex items-center gap-2 rounded-t-[8px] border-2 border-[#0F172A] px-4 py-2.5 text-sm font-bold transition-colors ${
+                listTab === 'subscribers'
+                  ? 'z-10 border-b-white bg-white text-[#0F172A] shadow-[inset_0_-3px_0_#10B981]'
+                  : 'border-b-[#0F172A] bg-[#F1F5F9] text-[#64748B] hover:bg-[#E2E8F0] hover:text-[#0F172A]'
+              }`}
+            >
+              <Users className="h-4 w-4" aria-hidden="true" /> Subscribers &amp; Segments
+              <span className="rounded-[6px] border border-[#CBD5E1] bg-[#F8FAFC] px-1.5 py-0.5 text-[11px] font-bold text-[#0F172A]">
+                {(subscriberCounts?.enrolled ?? 0) + (subscriberCounts?.totalExternal ?? externalContacts.length)}
+              </span>
+            </button>
+          </div>
 
-      {screen.kind === 'list' && !unavailable && listTab === 'broadcasts' && (
-        <div className="space-y-4">
-          {list && list.some((n) => n.status === 'sent') && (() => {
-            const sentItems = list.filter((n) => n.status === 'sent')
-            const totalDelivered = sentItems.reduce((sum, n) => sum + (n.recipient_count ?? 0), 0)
-            return (
-              <div className="grid gap-3 sm:grid-cols-4">
-                <div className={card}>
-                  <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-[var(--slate)]">
-                    <Send className="h-3.5 w-3.5" aria-hidden="true" /> Broadcasts Sent
-                  </p>
-                  <p className="mt-1 text-2xl font-bold text-[var(--navy)]">{sentItems.length}</p>
-                </div>
-                <div className={card}>
-                  <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-[var(--slate)]">
-                    <Users className="h-3.5 w-3.5" aria-hidden="true" /> Total Delivered
-                  </p>
-                  <p className="mt-1 text-2xl font-bold text-[var(--navy)]">{totalDelivered}</p>
-                </div>
-                <div className={card}>
-                  <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-[var(--slate)]">
-                    <BarChart3 className="h-3.5 w-3.5" aria-hidden="true" /> Open Rate
-                  </p>
-                  <p className="mt-1 text-2xl font-bold text-emerald-700">Tracked via Resend</p>
-                </div>
-                <div className={card}>
-                  <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-[var(--slate)]">
-                    <MousePointerClick className="h-3.5 w-3.5" aria-hidden="true" /> Click Tracking
-                  </p>
-                  <p className="mt-1 text-2xl font-bold text-[var(--navy)]">CTA Ready</p>
-                </div>
-              </div>
-            )
-          })()}
-
-          <section className={card} aria-labelledby={`${uid}-list`}>
-            <h2 id={`${uid}-list`} className="text-base font-bold text-[var(--navy)]">
-              Your broadcasts
-            </h2>
-            {list === null ? (
-              <p className="mt-3 text-sm text-[var(--slate)]">Loading your broadcasts...</p>
-            ) : list.length === 0 ? (
-              <p className="mt-3 text-sm text-[var(--slate)]">
-                No broadcasts yet. Choose New broadcast to build your first draft from this week of learning or launch a campaign.
-              </p>
+          <div className="rounded-b-[12px] rounded-tr-[12px] border-2 border-[#0F172A] bg-white p-5 shadow-[4px_4px_0_#0F172A] sm:p-6">
+            {listTab === 'subscribers' ? (
+              <SubscribersAndSegmentsPanel
+                contacts={externalContacts}
+                counts={subscriberCounts}
+                loading={loadingSubscribers}
+                audienceGroups={audienceGroups}
+                loadingGroups={loadingGroups}
+                onAddSingle={addSubscriberSingle}
+                onBulkImport={bulkImportSubscribers}
+                onDelete={removeSubscriber}
+                onCreateGroup={createAudienceGroup}
+                onDeleteGroup={deleteAudienceGroup}
+              />
             ) : (
-              <ul className="mt-3 divide-y divide-[var(--line)]">
-                {list.map((n) => (
-                  <li key={n.id}>
-                    <button
-                      type="button"
-                      onClick={() => void open(n.id)}
-                      disabled={busy}
-                      className="flex w-full flex-wrap items-center justify-between gap-2 rounded-lg px-2 py-3 text-left hover:bg-[var(--bg-soft)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--emerald)]"
-                    >
-                      <span>
-                        <span className="block text-sm font-semibold text-[var(--navy)]">{n.title}</span>
-                        <span className="block text-xs text-[var(--slate)]">
-                          {formatRange(n.date_from, n.date_to)} · {className(n.class_id)}
-                          {n.status === 'sent' && typeof n.recipient_count === 'number' ? ` · Delivered to ${n.recipient_count}` : ''}
-                          {n.updated_at ? ` · Updated ${new Date(n.updated_at).toLocaleDateString('en-CA', { month: 'short', day: 'numeric', year: 'numeric' })}` : ''}
-                        </span>
-                      </span>
-                      <span className="flex flex-col items-end gap-1">
-                        <span
-                          className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${
-                            n.status === 'sent'
-                              ? 'border-emerald-200 bg-[var(--emerald-tint)] text-emerald-900'
-                              : n.status === 'failed'
-                                ? 'border-red-200 bg-red-50 text-red-800'
-                                : 'border-[var(--line)] bg-[var(--bg-soft)] text-slate-700'
-                          }`}
-                        >
-                          {STATUS_LABEL[n.status] ?? 'Draft'}
-                        </span>
-                        {n.status === 'scheduled' && n.scheduled_for && (
-                          <span className="text-xs text-[var(--slate)]">{formatScheduledFor(n.scheduled_for, timeZone)}</span>
-                        )}
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
+              <div className="space-y-5">
+                {list && list.some((n) => n.status === 'sent') && (() => {
+                  const sentItems = list.filter((n) => n.status === 'sent')
+                  const totalDelivered = sentItems.reduce((sum, n) => sum + (n.recipient_count ?? 0), 0)
+                  return (
+                    <div className="grid gap-3 sm:grid-cols-4">
+                      <div className={metricCard}>
+                        <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-[#64748B]">
+                          <Send className="h-3.5 w-3.5" aria-hidden="true" /> Broadcasts sent
+                        </p>
+                        <p className="mt-1 text-2xl font-bold text-[#0F172A]">{sentItems.length}</p>
+                      </div>
+                      <div className={metricCard}>
+                        <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-[#64748B]">
+                          <Users className="h-3.5 w-3.5" aria-hidden="true" /> Total delivered
+                        </p>
+                        <p className="mt-1 text-2xl font-bold text-[#0F172A]">{totalDelivered}</p>
+                      </div>
+                      <div className={metricCard}>
+                        <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-[#64748B]">
+                          <BarChart3 className="h-3.5 w-3.5" aria-hidden="true" /> Open rate
+                        </p>
+                        <p className="mt-1 text-xl font-bold text-[#0E9E72]">Tracked via Resend</p>
+                      </div>
+                      <div className={metricCard}>
+                        <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-[#64748B]">
+                          <MousePointerClick className="h-3.5 w-3.5" aria-hidden="true" /> Click tracking
+                        </p>
+                        <p className="mt-1 text-xl font-bold text-[#0F172A]">CTA ready</p>
+                      </div>
+                    </div>
+                  )
+                })()}
+
+                <section aria-labelledby={`${uid}-list`}>
+                  <h2 id={`${uid}-list`} className="text-base font-bold text-[#0F172A]">
+                    Your broadcasts
+                  </h2>
+                  {list === null ? (
+                    <p className="mt-3 text-sm text-[#64748B]">Loading your broadcasts...</p>
+                  ) : list.length === 0 ? (
+                    <p className="mt-3 text-sm text-[#64748B]">
+                      No broadcasts yet. Choose New broadcast to build your first draft from this week of learning or launch a campaign.
+                    </p>
+                  ) : (
+                    <ul className="mt-3 divide-y divide-[#E2E8F0] rounded-[12px] border border-[#E2E8F0]">
+                      {list.map((n) => (
+                        <li key={n.id}>
+                          <button
+                            type="button"
+                            onClick={() => void open(n.id)}
+                            disabled={busy}
+                            className="flex w-full flex-wrap items-center justify-between gap-2 px-4 py-3 text-left transition-colors hover:bg-[#F8FAFC] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--emerald)]"
+                          >
+                            <span>
+                              <span className="block text-sm font-bold text-[#0F172A]">{n.title}</span>
+                              <span className="block text-xs text-[#64748B]">
+                                {formatRange(n.date_from, n.date_to)} · {className(n.class_id)}
+                                {n.status === 'sent' && typeof n.recipient_count === 'number' ? ` · Delivered to ${n.recipient_count}` : ''}
+                                {n.updated_at ? ` · Updated ${new Date(n.updated_at).toLocaleDateString('en-CA', { month: 'short', day: 'numeric', year: 'numeric' })}` : ''}
+                              </span>
+                            </span>
+                            <span className="flex flex-col items-end gap-1">
+                              <span
+                                className={`inline-flex items-center gap-1.5 rounded-[6px] border px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider ${
+                                  n.status === 'sent' || n.status === 'sending'
+                                    ? 'border-[#10B981]/30 bg-[#ECFDF5] text-[#0E9E72]'
+                                    : n.status === 'scheduled'
+                                      ? 'border-[#D97706]/30 bg-[#FFFBEB] text-[#D97706]'
+                                      : n.status === 'failed'
+                                        ? 'border-[#DC2626]/30 bg-[#FEF2F2] text-[#DC2626]'
+                                        : 'border-[#E2E8F0] bg-[#F1F5F9] text-[#64748B]'
+                                }`}
+                              >
+                                {(n.status === 'sent' || n.status === 'sending') && (
+                                  <span className="h-1.5 w-1.5 rounded-[1px] bg-[#10B981]" aria-hidden="true" />
+                                )}
+                                {STATUS_LABEL[n.status] ?? 'Draft'}
+                              </span>
+                              {n.status === 'scheduled' && n.scheduled_for && (
+                                <span className="text-xs text-[#64748B]">{formatScheduledFor(n.scheduled_for, timeZone)}</span>
+                              )}
+                            </span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </section>
+              </div>
             )}
-          </section>
+          </div>
         </div>
       )}
 
@@ -941,10 +1027,10 @@ export default function NewslettersClient({
         <section className={`${card} space-y-4`} aria-labelledby={`${uid}-format`}>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h2 id={`${uid}-format`} className="text-base font-bold text-[var(--navy)]">
-                Choose Broadcast Format
+              <h2 id={`${uid}-format`} className="text-base font-bold text-[#0F172A]">
+                Choose broadcast format
               </h2>
-              <p className="text-xs text-[var(--slate)]">
+              <p className="text-xs text-[#64748B]">
                 Send a weekly learning recap or launch a targeted school campaign.
               </p>
             </div>
@@ -956,29 +1042,29 @@ export default function NewslettersClient({
             <button
               type="button"
               onClick={() => setBroadcastFormat('weekly_roundup')}
-              className={`rounded-xl border p-4 text-left transition-colors ${
+              className={`rounded-[12px] border-2 p-4 text-left transition-all ${
                 broadcastFormat === 'weekly_roundup'
-                  ? 'border-[var(--emerald)] bg-[var(--emerald-tint)]'
-                  : 'border-[var(--line)] bg-white hover:bg-[var(--bg-soft)]'
+                  ? 'border-[#0F172A] bg-[#ECFDF5] shadow-[3px_3px_0_#10B981]'
+                  : 'border-[#CBD5E1] bg-white hover:border-[#0F172A] hover:bg-[#F8FAFC]'
               }`}
             >
-              <p className="text-sm font-bold text-[var(--navy)]">Weekly Roundup</p>
-              <p className="mt-1 text-xs text-[var(--slate)]">
+              <p className="text-sm font-bold text-[#0F172A]">Weekly roundup</p>
+              <p className="mt-1 text-xs text-[#64748B]">
                 Auto-fill from your weekly theme, classroom sessions, and skills practised.
               </p>
             </button>
             <button
               type="button"
               onClick={() => setBroadcastFormat('campaign')}
-              className={`rounded-xl border p-4 text-left transition-colors ${
+              className={`rounded-[12px] border-2 p-4 text-left transition-all ${
                 broadcastFormat === 'campaign'
-                  ? 'border-[var(--emerald)] bg-[var(--emerald-tint)]'
-                  : 'border-[var(--line)] bg-white hover:bg-[var(--bg-soft)]'
+                  ? 'border-[#0F172A] bg-[#ECFDF5] shadow-[3px_3px_0_#10B981]'
+                  : 'border-[#CBD5E1] bg-white hover:border-[#0F172A] hover:bg-[#F8FAFC]'
               }`}
             >
-              <p className="text-sm font-bold text-[var(--navy)]">Campaign Broadcast</p>
-              <p className="mt-1 text-xs text-[var(--slate)]">
-                1-click templates for Open Houses, Summer Camp, DEKKO Donor Reports, &amp; Alerts.
+              <p className="text-sm font-bold text-[#0F172A]">Campaign broadcast</p>
+              <p className="mt-1 text-xs text-[#64748B]">
+                Templates for Open Houses, Summer Camp, DEKKO donor reports, &amp; alerts.
               </p>
             </button>
           </div>
@@ -988,35 +1074,35 @@ export default function NewslettersClient({
       {screen.kind === 'setup' && broadcastFormat === 'campaign' && (
         <section className={`${card} space-y-4`} aria-labelledby={`${uid}-templates`}>
           <div>
-            <h2 id={`${uid}-templates`} className="text-base font-bold text-[var(--navy)]">
-              1-Click Campaign Templates
+            <h2 id={`${uid}-templates`} className="text-base font-bold text-[#0F172A]">
+              Campaign templates
             </h2>
-            <p className="mt-0.5 text-xs text-[var(--slate)]">
-              Pick a pre-built campaign with Call-to-Action buttons and recommended audience segments.
+            <p className="mt-0.5 text-xs text-[#64748B]">
+              Pick a pre-built campaign with call-to-action buttons and recommended audience segments.
             </p>
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             {CAMPAIGN_TEMPLATES.map((tpl) => (
-              <div key={tpl.id} className="flex flex-col justify-between rounded-xl border border-[var(--line)] bg-[var(--bg-soft)] p-4">
+              <div key={tpl.id} className="flex flex-col justify-between rounded-[12px] border border-[#CBD5E1] bg-[#F8FAFC] p-4 shadow-[2px_2px_0_#0F172A]">
                 <div>
-                  <span className="inline-block rounded-full border border-[var(--line)] bg-white px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800">
+                  <span className="inline-block rounded-[6px] border border-[#10B981]/30 bg-[#ECFDF5] px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider text-[#0E9E72]">
                     {tpl.category}
                   </span>
-                  <h3 className="mt-2 text-sm font-bold text-[var(--navy)]">{tpl.name}</h3>
-                  <p className="mt-1 text-xs leading-relaxed text-[var(--slate)]">{tpl.description}</p>
+                  <h3 className="mt-2 text-sm font-bold text-[#0F172A]">{tpl.name}</h3>
+                  <p className="mt-1 text-xs leading-relaxed text-[#64748B]">{tpl.description}</p>
                 </div>
                 <button
                   type="button"
                   onClick={() => startCampaignFromTemplate(tpl)}
                   className={`${btnPrimary} mt-4 w-full`}
                 >
-                  Use Template
+                  Use template
                 </button>
               </div>
             ))}
           </div>
-          <div className="border-t border-[var(--line)] pt-4">
-            <h3 className="text-sm font-bold text-[var(--navy)]">Or start a blank campaign</h3>
+          <div className="border-t border-[#E2E8F0] pt-4">
+            <h3 className="text-sm font-bold text-[#0F172A]">Or start a blank campaign</h3>
             <div className="mt-2 flex flex-wrap gap-2">
               <input
                 type="text"
@@ -1025,8 +1111,8 @@ export default function NewslettersClient({
                 placeholder="e.g., Spring Garden Workday & Potluck"
                 className={`${field} max-w-md flex-1`}
               />
-              <button type="button" className={btnSecondary} onClick={startBlankCampaign}>
-                Create Blank Campaign
+              <button type="button" className={btnOutline} onClick={startBlankCampaign}>
+                Create blank campaign
               </button>
             </div>
           </div>
@@ -1036,11 +1122,11 @@ export default function NewslettersClient({
       {screen.kind === 'setup' && broadcastFormat === 'weekly_roundup' && (
         <section className={`${card} space-y-4`} aria-labelledby={`${uid}-studio`}>
           <div className="flex items-center gap-2">
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--emerald-tint)] text-emerald-900">
+            <span className="flex h-8 w-8 items-center justify-center rounded-[8px] border border-[#10B981]/30 bg-[#ECFDF5] text-[#0E9E72]">
               <PenLine className="h-4 w-4" aria-hidden="true" />
             </span>
-            <h2 id={`${uid}-studio`} className="text-base font-bold text-[var(--navy)]">
-              AI Broadcast Studio
+            <h2 id={`${uid}-studio`} className="text-base font-bold text-[#0F172A]">
+              Broadcast studio
             </h2>
           </div>
           <label className="block text-sm font-medium text-[var(--navy)]">
@@ -1067,7 +1153,7 @@ export default function NewslettersClient({
                     aria-label={`Remove ${p.name}`}
                     disabled={aiBusy}
                     onClick={() => setAiPhotos((list) => list.filter((_, j) => j !== i))}
-                    className="absolute -right-2 -top-2 flex h-5 w-5 items-center justify-center rounded-full border border-[var(--line)] bg-white text-[var(--navy)] shadow-sm hover:bg-[var(--bg-soft)]"
+                    className="absolute -right-2 -top-2 flex h-5 w-5 items-center justify-center rounded-[6px] border border-[#0F172A] bg-white text-[#0F172A] shadow-sm hover:bg-[#F1F5F9]"
                   >
                     <X className="h-3 w-3" aria-hidden="true" />
                   </button>
@@ -1129,10 +1215,10 @@ export default function NewslettersClient({
                   type="button"
                   aria-pressed={preset === key}
                   onClick={() => choosePreset(key)}
-                  className={`rounded-lg border px-3 py-2 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--emerald)] ${
+                  className={`rounded-[7px] border px-3 py-2 text-sm font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--emerald)] ${
                     preset === key
-                      ? 'border-[var(--emerald)] bg-[var(--emerald-tint)] text-emerald-900'
-                      : 'border-[var(--line)] bg-white text-[var(--navy)] hover:bg-[var(--bg-soft)]'
+                      ? 'border-2 border-[#0F172A] bg-[#ECFDF5] text-[#0E9E72]'
+                      : 'border-[#CBD5E1] bg-white text-[#0F172A] hover:bg-[#F1F5F9]'
                   }`}
                 >
                   {label}
@@ -1202,17 +1288,17 @@ export default function NewslettersClient({
 
       {screen.kind === 'edit' && editing && (
         <section aria-label="Broadcast editor" className="space-y-4">
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2.5">
             <button
               type="button"
-              className={btnSecondary}
+              className="inline-flex items-center justify-center gap-1.5 rounded-[7px] border-2 border-[#0F172A] bg-white px-3 py-1.5 text-xs font-bold text-[#0F172A] shadow-[2px_2px_0_#0F172A] transition-all hover:-translate-x-0.5 hover:-translate-y-0.5 hover:bg-[#F8FAFC] active:translate-x-0 active:translate-y-0"
               onClick={() => {
                 setScreen({ kind: 'list' })
                 setEditing(null)
                 setStatus(null)
               }}
             >
-              <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Back to broadcasts
+              <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" /> Back to broadcasts
             </button>
             <span className="text-sm text-[var(--slate)]">
               {formatRange(editing.dateFrom, editing.dateTo)} · {className(editing.classId || null)} ·{' '}
@@ -1259,13 +1345,13 @@ export default function NewslettersClient({
               </p>
             </div>
           ) : (
-            <div className="space-y-3 rounded-[12px] border border-[var(--line)] bg-[var(--bg-soft)] px-4 py-3 text-sm text-[var(--navy)]">
+            <div className="space-y-4 rounded-[12px] border-2 border-[#0F172A] bg-[#F8FAFC] px-4 py-4 text-sm text-[#0F172A] shadow-[3px_3px_0_#0F172A]">
               <div>
-                <p className="font-semibold">Target Audiences</p>
-                <p className="text-xs text-[var(--slate)]">
+                <p className="font-bold">Target audiences</p>
+                <p className="text-xs text-[#64748B]">
                   Select one or more segments. Duplicate email addresses across segments are automatically merged.
                 </p>
-                <div className="mt-2 flex flex-wrap gap-2">
+                <div className="mt-2.5 flex flex-wrap gap-2">
                   {TARGET_AUDIENCE_OPTIONS.map((opt) => {
                     const selected = targetAudiences.includes(opt.key)
                     return (
@@ -1274,30 +1360,61 @@ export default function NewslettersClient({
                         type="button"
                         aria-pressed={selected}
                         onClick={() => toggleTargetAudience(opt.key)}
-                        className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                        className={`inline-flex items-center gap-2 rounded-[6px] border-2 px-3 py-1.5 text-xs font-bold transition-all ${
                           selected
-                            ? 'border-[var(--emerald)] bg-[var(--emerald-tint)] text-emerald-900'
-                            : 'border-[var(--line)] bg-white text-[var(--navy)] hover:bg-slate-50'
+                            ? 'border-[#0F172A] bg-[#ECFDF5] text-[#0E9E72] shadow-[2px_2px_0_#0F172A]'
+                            : 'border-[#CBD5E1] bg-white text-[#0F172A] hover:border-[#0F172A]'
                         }`}
                       >
-                        {selected && <Check className="h-3.5 w-3.5 text-emerald-700" aria-hidden="true" />}
+                        {selected && <span className="h-2 w-2 rounded-[1px] bg-[#10B981]" aria-hidden="true" />}
                         {opt.label}
                       </button>
                     )
                   })}
                 </div>
               </div>
-              <div className="border-t border-[var(--line)] pt-3">
-                <p>This draft has not been sent to families.</p>
-                <div className="mt-3 flex flex-wrap gap-2">
-                  <button type="button" className={btnSecondary} onClick={() => void sendTest()} disabled={busy || dirty || !editing.id}>
+              {audienceGroups.length > 0 && (
+                <div className="border-t border-[#E2E8F0] pt-3">
+                  <p className="text-xs font-bold uppercase tracking-wider text-[#64748B]">Custom audience groups</p>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    {audienceGroups.map((group) => {
+                      const selected = targetGroupIds.includes(group.id)
+                      return (
+                        <button
+                          key={group.id}
+                          type="button"
+                          aria-pressed={selected}
+                          onClick={() => toggleTargetGroup(group.id)}
+                          className={`inline-flex items-center gap-2 rounded-[6px] border-2 px-3 py-1.5 text-xs font-bold transition-all ${
+                            selected
+                              ? 'border-[#0F172A] bg-[#ECFDF5] text-[#0E9E72] shadow-[2px_2px_0_#0F172A]'
+                              : 'border-[#CBD5E1] bg-white text-[#0F172A] hover:border-[#0F172A]'
+                          }`}
+                        >
+                          {selected && <span className="h-2 w-2 rounded-[1px] bg-[#10B981]" aria-hidden="true" />}
+                          {group.name} ({group.members.length})
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+              )}
+              <div className="border-t border-[#E2E8F0] pt-3">
+                <p className="text-xs font-medium text-[#64748B]">This draft has not been sent to families.</p>
+                <div className="mt-3 flex flex-wrap gap-2.5">
+                  <button
+                    type="button"
+                    className={btnOutline}
+                    onClick={() => void sendTest()}
+                    disabled={busy || dirty || !editing.id}
+                  >
                     Send me a test
                   </button>
                   <button type="button" className={btnPrimary} onClick={() => setConfirming(true)} disabled={busy || sendBlocked !== ''}>
                     <Send className="h-4 w-4" aria-hidden="true" /> Send to families
                   </button>
                   {scheduleAvailable && (
-                    <button type="button" className={btnSecondary} onClick={startScheduling} disabled={busy || sendBlocked !== ''}>
+                    <button type="button" className={btnOutline} onClick={startScheduling} disabled={busy || sendBlocked !== ''}>
                       <CalendarClock className="h-4 w-4" aria-hidden="true" /> Schedule send
                     </button>
                   )}
@@ -1464,13 +1581,13 @@ export default function NewslettersClient({
                   </div>
                 )}
                 {s.kind === 'cta' && (
-                  <div className="mt-3 rounded-xl border border-emerald-200 bg-emerald-50/40 p-3 space-y-2.5">
+                  <div className="mt-3 rounded-[12px] border border-[#10B981]/30 bg-[#ECFDF5]/60 p-3 space-y-2.5">
                     <div className="flex items-center justify-between">
-                      <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-900">
-                        <Link2 className="h-3.5 w-3.5" aria-hidden="true" /> Call-to-Action Button
+                      <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0E9E72]">
+                        <Link2 className="h-3.5 w-3.5" aria-hidden="true" /> Call-to-action button
                       </span>
                       {s.button_text?.trim() && s.button_url?.trim() && (
-                        <span className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--emerald)] px-3.5 py-1.5 text-xs font-semibold text-white">
+                        <span className="inline-flex items-center gap-1.5 rounded-[7px] border-2 border-[#0F172A] bg-[#10B981] px-3.5 py-1.5 text-xs font-bold text-[#0F172A]">
                           {s.button_text.trim()} <ExternalLink className="h-3 w-3" aria-hidden="true" />
                         </span>
                       )}
@@ -1615,7 +1732,7 @@ export default function NewslettersClient({
         ref={dialogRef}
         aria-labelledby={`${uid}-confirm`}
         onClose={() => setConfirming(false)}
-        className="w-[calc(100%-2rem)] max-w-md rounded-[12px] border border-[var(--line)] bg-white p-5 text-[var(--navy)] shadow-xl backdrop:bg-slate-900/40"
+        className="w-[calc(100%-2rem)] max-w-md rounded-[12px] border-2 border-[#0F172A] bg-white p-5 text-[#0F172A] shadow-[4px_4px_0_#0F172A] backdrop:bg-slate-900/40"
       >
         {confirming && editing && known && (
           <div>

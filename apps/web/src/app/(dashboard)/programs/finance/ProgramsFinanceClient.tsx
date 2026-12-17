@@ -321,17 +321,17 @@ export default function ProgramsFinanceClient({
             <button
               type="button"
               onClick={handleDownloadCsv}
-              className="inline-flex items-center justify-center gap-2 rounded-[7px] bg-[var(--navy)] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[var(--navy-hover)]"
+              className="inline-flex items-center justify-center gap-2 rounded-[7px] border-2 border-[#0F172A] bg-[#0F172A] px-4 py-2 text-sm font-bold text-white shadow-[3px_3px_0_#0F172A] transition-all hover:-translate-x-0.5 hover:-translate-y-0.5 hover:bg-[#1B2A4A] hover:shadow-[5px_5px_0_#0F172A]"
             >
               <Download className="h-4 w-4" />
-              Download Grant Report (CSV)
+              Download grant report (CSV)
             </button>
           ) : (
             <button
               type="button"
               onClick={() => setShowAddRecord(true)}
               disabled={programs.length === 0}
-              className="inline-flex items-center justify-center gap-2 rounded-[7px] bg-[var(--navy)] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[var(--navy-hover)] disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex items-center justify-center gap-2 rounded-[7px] border-2 border-[#0F172A] bg-[#0F172A] px-4 py-2 text-sm font-bold text-white shadow-[3px_3px_0_#0F172A] transition-all hover:-translate-x-0.5 hover:-translate-y-0.5 hover:bg-[#1B2A4A] hover:shadow-[5px_5px_0_#0F172A] disabled:cursor-not-allowed disabled:opacity-50"
             >
               <Plus className="h-4 w-4" />
               Add finance record
@@ -340,36 +340,42 @@ export default function ProgramsFinanceClient({
         </div>
       </header>
 
-      {/* Tabs */}
-      <div className="flex border-b border-[var(--line)]">
-        <button
-          type="button"
-          onClick={() => setActiveTab('ledger')}
-          className={`border-b-2 px-4 py-2.5 text-sm font-semibold transition-colors ${
-            activeTab === 'ledger'
-              ? 'border-[var(--navy)] text-[var(--navy)]'
-              : 'border-transparent text-slate-500 hover:text-slate-800'
-          }`}
-        >
-          Tuition, Aid &amp; Grants
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveTab('grant_reports')}
-          className={`border-b-2 px-4 py-2.5 text-sm font-semibold transition-colors ${
-            activeTab === 'grant_reports'
-              ? 'border-[var(--navy)] text-[var(--navy)]'
-              : 'border-transparent text-slate-500 hover:text-slate-800'
-          }`}
-        >
-          Grant &amp; Foundation Reports
-        </button>
-      </div>
+      {/* Physical Folder Tabs */}
+      <div>
+        <div role="tablist" aria-label="Finance sections" className="flex flex-wrap items-end gap-1.5">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'ledger'}
+            onClick={() => setActiveTab('ledger')}
+            className={`relative -mb-[2px] inline-flex items-center gap-2 rounded-t-[8px] border-2 border-[#0F172A] px-4 py-2.5 text-sm font-bold transition-colors ${
+              activeTab === 'ledger'
+                ? 'z-10 border-b-white bg-white text-[#0F172A] shadow-[inset_0_-3px_0_#10B981]'
+                : 'border-b-[#0F172A] bg-[#F1F5F9] text-[#64748B] hover:bg-[#E2E8F0] hover:text-[#0F172A]'
+            }`}
+          >
+            Tuition, Aid &amp; Grants
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'grant_reports'}
+            onClick={() => setActiveTab('grant_reports')}
+            className={`relative -mb-[2px] inline-flex items-center gap-2 rounded-t-[8px] border-2 border-[#0F172A] px-4 py-2.5 text-sm font-bold transition-colors ${
+              activeTab === 'grant_reports'
+                ? 'z-10 border-b-white bg-white text-[#0F172A] shadow-[inset_0_-3px_0_#10B981]'
+                : 'border-b-[#0F172A] bg-[#F1F5F9] text-[#64748B] hover:bg-[#E2E8F0] hover:text-[#0F172A]'
+            }`}
+          >
+            Grant &amp; Foundation Reports
+          </button>
+        </div>
 
-      {activeTab === 'ledger' && (
-        <>
-          <div className="grid gap-5 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.35fr)]">
-            <section className="overflow-hidden rounded-xl border border-[var(--line)] bg-white shadow-sm">
+        <div className="space-y-6 rounded-b-[12px] rounded-tr-[12px] border-2 border-[#0F172A] bg-white p-5 shadow-[4px_4px_0_#0F172A] sm:p-6">
+          {activeTab === 'ledger' && (
+            <>
+              <div className="grid gap-5 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.35fr)]">
+                <section className="overflow-hidden rounded-[12px] border border-[#CBD5E1] bg-white shadow-[2px_2px_0_#0F172A]">
               <div className="border-b border-slate-100 px-5 py-4">
                 <h2 className="text-sm font-bold text-[var(--navy)]">Enrollment finances</h2>
                 <p className="mt-1 text-xs text-slate-500">Select a learner to manage their balance.</p>
@@ -424,10 +430,10 @@ export default function ProgramsFinanceClient({
                         </div>
                         {canManageDeposits && (
                           <span
-                            className={`mt-2 inline-flex rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${
+                            className={`mt-2 inline-flex rounded-[6px] border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
                               record.depositStatus === 'paid'
-                                ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-                                : 'border-slate-200 bg-slate-50 text-slate-600'
+                                ? 'border-[#10B981]/30 bg-[#ECFDF5] text-[#0E9E72]'
+                                : 'border-[#E2E8F0] bg-[#F1F5F9] text-[#64748B]'
                             }`}
                           >
                             Deposit {record.depositStatus}
@@ -440,7 +446,7 @@ export default function ProgramsFinanceClient({
               )}
             </section>
 
-            <section className="min-w-0 rounded-xl border border-[var(--line)] bg-white shadow-sm">
+            <section className="min-w-0 rounded-[12px] border border-[#CBD5E1] bg-white shadow-[2px_2px_0_#0F172A]">
               {!selectedRecord || !selectedSummary ? (
                 <div className="flex min-h-80 items-center justify-center p-8 text-center">
                   <div>
@@ -680,9 +686,9 @@ export default function ProgramsFinanceClient({
                   Standard tuition schedules, seat deposits, and billing cycles for Giving Gardens nature programs.
                 </p>
               </div>
-              <span className="inline-flex items-center gap-1.5 self-start rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-800 sm:self-auto">
-                <Sparkles className="h-3.5 w-3.5 text-emerald-600" />
-                Active Tuition Schedules
+              <span className="inline-flex items-center gap-1.5 self-start rounded-[6px] border border-[#10B981]/30 bg-[#ECFDF5] px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider text-[#0E9E72] sm:self-auto">
+                <Sparkles className="h-3.5 w-3.5 text-[#10B981]" />
+                Active tuition schedules
               </span>
             </div>
 
@@ -807,14 +813,14 @@ export default function ProgramsFinanceClient({
                       <span className="text-2xl font-extrabold text-[var(--navy)]">
                         {comp.masteryRate}%
                       </span>
-                      <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">
+                      <span className="rounded-[6px] border border-[#10B981]/30 bg-[#ECFDF5] px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider text-[#0E9E72]">
                         Mastery
                       </span>
                     </div>
                     {/* Progress Bar */}
-                    <div className="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-slate-200">
+                    <div className="mt-2.5 h-2 w-full overflow-hidden rounded-[2px] bg-[#E2E8F0]">
                       <div
-                        className="h-full rounded-full bg-emerald-600 transition-all duration-500"
+                        className="h-full rounded-[2px] bg-[#10B981] transition-all duration-500"
                         style={{ width: `${comp.masteryRate}%` }}
                       />
                     </div>
@@ -888,14 +894,14 @@ export default function ProgramsFinanceClient({
                           <td className="px-4 py-3 font-medium">{formatProgramMoney(record.tuition)}</td>
                           <td className="px-4 py-3">
                             <span
-                              className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                              className={`inline-flex rounded-[6px] border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
                                 record.aidTier === 'full'
-                                  ? 'bg-emerald-100 text-emerald-800'
+                                  ? 'border-[#10B981]/30 bg-[#ECFDF5] text-[#0E9E72]'
                                   : record.aidTier === 'half'
-                                  ? 'bg-sky-100 text-sky-800'
+                                  ? 'border-[#0F172A]/20 bg-[#F1F5F9] text-[#0F172A]'
                                   : record.aidTier === 'quarter'
-                                  ? 'bg-purple-100 text-purple-800'
-                                  : 'bg-slate-100 text-slate-600'
+                                  ? 'border-[#D97706]/30 bg-[#FFFBEB] text-[#D97706]'
+                                  : 'border-[#E2E8F0] bg-[#F1F5F9] text-[#64748B]'
                               }`}
                             >
                               {aidTier?.label ?? record.aidTier}
@@ -924,6 +930,8 @@ export default function ProgramsFinanceClient({
           </section>
         </div>
       )}
+        </div>
+      </div>
 
       {showAddRecord && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/35 p-4">
@@ -931,7 +939,7 @@ export default function ProgramsFinanceClient({
             role="dialog"
             aria-modal="true"
             aria-labelledby="add-finance-title"
-            className="w-full max-w-md rounded-xl border border-[var(--line)] bg-white shadow-xl"
+            className="w-full max-w-md rounded-[12px] border-2 border-[#0F172A] bg-white shadow-[4px_4px_0_#0F172A]"
           >
             <div className="flex items-start justify-between border-b border-slate-100 px-6 py-5">
               <div>

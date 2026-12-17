@@ -439,43 +439,43 @@ export default function ProgramsContentClient({
             Campus programs
           </Link>
           <div className="flex items-center gap-2.5">
-            <h1 className="text-2xl font-bold tracking-tight text-[var(--navy)]">
-              Learning Blocks &amp; Schedules
+            <h1 className="text-2xl font-bold tracking-tight text-[#0F172A]">
+              Learning blocks &amp; schedules
             </h1>
-            <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-bold text-[var(--emerald-dark)] border border-emerald-200">
-              Session Studio
+            <span className="rounded-[6px] border border-[#10B981]/30 bg-[#ECFDF5] px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider text-[#0E9E72]">
+              Session studio
             </span>
           </div>
-          <p className="max-w-2xl text-sm text-[var(--slate)]">
+          <p className="max-w-2xl text-sm text-[#64748B]">
             Centralized curriculum sessions, outdoor stations, gear checklists, and family bulletins for{' '}
-            <strong className="text-[var(--navy)]">{schoolName}</strong>.
+            <strong className="text-[#0F172A]">{schoolName}</strong>.
           </p>
         </div>
 
         <button
           type="button"
           onClick={handleSave}
-          className={`inline-flex items-center gap-2 rounded-[7px] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-all ${
+          className={`inline-flex items-center gap-2 rounded-[7px] border-2 border-[#0F172A] px-4 py-2 text-sm font-bold shadow-[3px_3px_0_#0F172A] transition-all hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[5px_5px_0_#0F172A] active:translate-x-0 active:translate-y-0 active:shadow-none ${
             saved
-              ? 'bg-emerald-600 hover:bg-emerald-700'
-              : 'bg-[var(--navy)] hover:bg-[var(--navy-hover)]'
+              ? 'bg-[#10B981] text-[#0F172A] hover:bg-[#0E9E72] hover:text-white'
+              : 'bg-[#0F172A] text-white hover:bg-[#1B2A4A]'
           }`}
         >
           {saved ? <CheckCircle2 className="h-4 w-4" /> : <Save className="h-4 w-4" />}
-          {saved ? 'Saved Changes!' : 'Save Changes'}
+          {saved ? 'Saved changes!' : 'Save changes'}
         </button>
       </header>
 
       {/* Program & Cohort Selectors */}
-      <div className="flex flex-wrap items-end gap-4 rounded-[13px] border border-[var(--line)] bg-white p-4 shadow-xs">
+      <div className="flex flex-wrap items-end gap-4 rounded-[12px] border border-[#CBD5E1] bg-white p-4 shadow-[2px_2px_0_#0F172A]">
         <div className="space-y-1.5">
-          <label className="block text-xs font-bold uppercase tracking-wider text-[var(--slate)]">
+          <label className="block text-xs font-bold uppercase tracking-wider text-[#64748B]">
             Program
           </label>
           <select
             value={selectedProgramId}
             onChange={(e) => setSelectedProgramId(e.target.value)}
-            className="rounded-[7px] border border-[var(--line)] bg-white px-3.5 py-2 text-sm font-semibold text-[var(--navy)] shadow-xs outline-none transition focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500"
+            className="rounded-[7px] border border-[#CBD5E1] bg-white px-3.5 py-2 text-sm font-bold text-[#0F172A] outline-none transition focus:border-[#0F172A] focus:ring-2 focus:ring-[#10B981]"
           >
             {programs.map((p) => (
               <option key={p.id} value={p.id}>
@@ -486,13 +486,13 @@ export default function ProgramsContentClient({
         </div>
 
         <div className="space-y-1.5 min-w-[220px]">
-          <label className="block text-xs font-bold uppercase tracking-wider text-[var(--slate)]">
+          <label className="block text-xs font-bold uppercase tracking-wider text-[#64748B]">
             Cohort / Class
           </label>
           <select
             value={selectedCohortId}
             onChange={(e) => setSelectedCohortId(e.target.value)}
-            className="w-full rounded-[7px] border border-[var(--line)] bg-white px-3.5 py-2 text-sm font-semibold text-[var(--navy)] shadow-xs outline-none transition focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500"
+            className="w-full rounded-[7px] border border-[#CBD5E1] bg-white px-3.5 py-2 text-sm font-bold text-[#0F172A] outline-none transition focus:border-[#0F172A] focus:ring-2 focus:ring-[#10B981]"
           >
             {matchingCohorts.map((c) => (
               <option key={c.id} value={c.id}>
@@ -503,26 +503,26 @@ export default function ProgramsContentClient({
         </div>
 
         {selectedCohort && (
-          <div className="flex items-center gap-2 pb-2 text-xs text-slate-500">
-            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+          <div className="flex items-center gap-2 pb-2 text-xs text-[#64748B]">
+            <span className="h-1.5 w-1.5 rounded-[1px] bg-[#10B981]" />
             <span>
-              Scoping content for <strong className="text-[var(--navy)]">{selectedCohort.name}</strong>{' '}
-              in <strong className="text-[var(--navy)]">{selectedProgram?.name}</strong>
+              Scoping content for <strong className="text-[#0F172A]">{selectedCohort.name}</strong>{' '}
+              in <strong className="text-[#0F172A]">{selectedProgram?.name}</strong>
             </span>
           </div>
         )}
       </div>
 
       {/* Cohort Overview & Schedule Card */}
-      <section className="rounded-[13px] border border-[var(--line)] bg-white p-5 shadow-xs">
+      <section className="rounded-[12px] border-2 border-[#0F172A] bg-white p-5 shadow-[3px_3px_0_#0F172A]">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div className="space-y-2">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-blue-200 bg-blue-50 px-2.5 py-0.5 text-xs font-bold text-blue-800">
+              <span className="inline-flex items-center gap-1.5 rounded-[6px] border border-[#CBD5E1] bg-[#F1F5F9] px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider text-[#0F172A]">
                 <Layers className="h-3 w-3" />
                 {selectedProgram?.name || 'Nature Program'}
               </span>
-              <h2 className="text-lg font-bold text-[var(--navy)]">
+              <h2 className="text-lg font-bold text-[#0F172A]">
                 {selectedCohort?.name || 'Cohort Content'}
               </h2>
             </div>
@@ -551,10 +551,10 @@ export default function ProgramsContentClient({
           <button
             type="button"
             onClick={addBlock}
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-[7px] bg-[var(--navy)] px-3.5 py-2 text-xs font-bold text-white shadow-xs transition-colors hover:bg-[var(--navy-hover)]"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-[7px] border-2 border-[#0F172A] bg-[#0F172A] px-3.5 py-2 text-xs font-bold text-white shadow-[3px_3px_0_#0F172A] transition-all hover:-translate-x-0.5 hover:-translate-y-0.5 hover:bg-[#1B2A4A] hover:shadow-[5px_5px_0_#0F172A]"
           >
             <Plus className="h-3.5 w-3.5" />
-            Add Learning Block
+            Add learning block
           </button>
         </div>
       </section>
@@ -578,12 +578,12 @@ export default function ProgramsContentClient({
           return (
             <div
               key={block.id}
-              className="overflow-hidden rounded-[13px] border border-[var(--line)] bg-white shadow-xs transition-all hover:border-slate-300"
+              className="overflow-hidden rounded-[12px] border-2 border-[#0F172A] bg-white shadow-[3px_3px_0_#0F172A] transition-all"
             >
               {/* Block Header */}
-              <div className="flex items-center justify-between gap-3 border-b border-slate-100 bg-slate-50/70 px-5 py-3.5">
+              <div className="flex items-center justify-between gap-3 border-b border-[#E2E8F0] bg-[#F8FAFC] px-5 py-3.5">
                 <div className="flex flex-1 flex-wrap items-center gap-3">
-                  <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-[var(--navy)] text-xs font-bold text-white">
+                  <span className="inline-flex h-6 w-6 items-center justify-center rounded-[6px] bg-[#0F172A] text-xs font-bold text-white">
                     {index + 1}
                   </span>
                   <input

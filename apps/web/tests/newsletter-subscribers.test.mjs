@@ -46,6 +46,11 @@ test('parseTargetAudiences validates and deduplicates audience keys', () => {
   assert.deepEqual([...ext.parseTargetAudiences(['enrolled', 'grant_donor', 'enrolled', 'invalid'])], ['enrolled', 'grant_donor'])
 })
 
+test('parseTargetGroupIds validates and deduplicates custom group ids', () => {
+  assert.deepEqual([...ext.parseTargetGroupIds(null)], [])
+  assert.deepEqual([...ext.parseTargetGroupIds(['grp-1', ' grp-1 ', '', 123, 'grp-2'])], ['grp-1', 'grp-2'])
+})
+
 test('cta sections validate safe URLs, reject javascript: URLs, and render in email HTML & plain text', () => {
   const ok = nl.validateSection({
     id: 'cta-1',

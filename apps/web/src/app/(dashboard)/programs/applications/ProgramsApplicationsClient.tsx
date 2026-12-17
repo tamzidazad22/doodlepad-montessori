@@ -136,80 +136,86 @@ export default function ProgramsApplicationsClient({
         </p>
       </header>
 
-      {/* Navigation Tab Bar */}
-      <div className="flex flex-wrap gap-2 border-b border-[var(--line)]">
-        <button
-          type="button"
-          onClick={() => handleTabChange('applications')}
-          className={`-mb-px inline-flex items-center gap-2 border-b-2 px-1 pb-3 text-sm font-bold transition-colors ${
-            activeTab === 'applications'
-              ? 'border-[var(--emerald)] text-[var(--navy)]'
-              : 'border-transparent text-[var(--slate)] hover:text-[var(--navy)]'
-          }`}
-        >
-          Cohort Applications
-          <span className="rounded-full bg-[var(--bg-soft)] px-2 py-0.5 text-[11px] font-extrabold text-[var(--navy)]">
-            {applications.length}
-          </span>
-        </button>
-        <button
-          type="button"
-          onClick={() => handleTabChange('dropin')}
-          className={`-mb-px ml-2 inline-flex items-center gap-2 border-b-2 px-1 pb-3 text-sm font-bold transition-colors ${
-            activeTab === 'dropin'
-              ? 'border-[var(--emerald)] text-[var(--navy)]'
-              : 'border-transparent text-[var(--slate)] hover:text-[var(--navy)]'
-          }`}
-        >
-          Drop-In &amp; Guest Passes
-          <span className="rounded-full bg-[var(--bg-soft)] px-2 py-0.5 text-[11px] font-extrabold text-[var(--navy)]">
-            {registrations.length}
-          </span>
-        </button>
-      </div>
+      {/* Physical Folder Tab Navigation */}
+      <div>
+        <div role="tablist" aria-label="Admissions and registration tabs" className="flex flex-wrap items-end gap-1.5">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'applications'}
+            onClick={() => handleTabChange('applications')}
+            className={`relative -mb-[2px] inline-flex items-center gap-2 rounded-t-[8px] border-2 border-[#0F172A] px-4 py-2.5 text-sm font-bold transition-colors ${
+              activeTab === 'applications'
+                ? 'z-10 border-b-white bg-white text-[#0F172A] shadow-[inset_0_-3px_0_#10B981]'
+                : 'border-b-[#0F172A] bg-[#F1F5F9] text-[#64748B] hover:bg-[#E2E8F0] hover:text-[#0F172A]'
+            }`}
+          >
+            Cohort applications
+            <span className="rounded-[6px] border border-[#CBD5E1] bg-[#F8FAFC] px-1.5 py-0.5 text-[11px] font-bold text-[#0F172A]">
+              {applications.length}
+            </span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'dropin'}
+            onClick={() => handleTabChange('dropin')}
+            className={`relative -mb-[2px] inline-flex items-center gap-2 rounded-t-[8px] border-2 border-[#0F172A] px-4 py-2.5 text-sm font-bold transition-colors ${
+              activeTab === 'dropin'
+                ? 'z-10 border-b-white bg-white text-[#0F172A] shadow-[inset_0_-3px_0_#10B981]'
+                : 'border-b-[#0F172A] bg-[#F1F5F9] text-[#64748B] hover:bg-[#E2E8F0] hover:text-[#0F172A]'
+            }`}
+          >
+            Drop-in &amp; guest passes
+            <span className="rounded-[6px] border border-[#CBD5E1] bg-[#F8FAFC] px-1.5 py-0.5 text-[11px] font-bold text-[#0F172A]">
+              {registrations.length}
+            </span>
+          </button>
+        </div>
 
-      {activeTab === 'applications' ? (
-        <section className="space-y-4">
-          {programs.map((program) => {
-            const apps = applicationsByProgram.get(program.id) || []
-            const isCopied = copiedAppId === program.id
+        <div className="rounded-b-[12px] rounded-tr-[12px] border-2 border-[#0F172A] bg-white p-5 shadow-[4px_4px_0_#0F172A] sm:p-6">
+          {activeTab === 'applications' ? (
+            <section className="space-y-4">
+              {programs.map((program) => {
+                const apps = applicationsByProgram.get(program.id) || []
+                const isCopied = copiedAppId === program.id
 
-            return (
-              <div
-                key={program.id}
-                className="rounded-xl border border-[var(--line)] bg-white shadow-sm"
-              >
-                <div className="flex flex-col gap-3 border-b border-slate-100 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:px-6">
-                  <div className="min-w-0">
-                    <h2 className="text-sm font-bold text-[var(--navy)] truncate">
-                      {program.name}
-                    </h2>
-                    <p className="text-xs text-slate-500">
-                      {program.age_band} · {program.meeting_location || 'Campus'}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => void copyApplicationLink(program.id)}
-                    className={`inline-flex w-full sm:w-auto justify-center items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-all ${
-                      isCopied
-                        ? 'border-emerald-300 bg-emerald-50 text-emerald-700'
-                        : 'border-[var(--line)] bg-slate-50 text-[var(--navy)] hover:bg-slate-100'
-                    }`}
+                return (
+                  <div
+                    key={program.id}
+                    className="rounded-[12px] border border-[#CBD5E1] bg-white shadow-[2px_2px_0_#0F172A]"
                   >
-                    {isCopied ? (
-                      <>
-                        <Check className="h-3.5 w-3.5" />
-                        <span>Copied</span>
-                      </>
-                    ) : (
-                      <>
-                        <Link2 className="h-3.5 w-3.5" />
-                        <span>Copy Application Link</span>
-                      </>
-                    )}
-                  </button>
-                </div>
+                    <div className="flex flex-col gap-3 border-b border-[#E2E8F0] px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:px-6">
+                      <div className="min-w-0">
+                        <h2 className="truncate text-sm font-bold text-[#0F172A]">
+                          {program.name}
+                        </h2>
+                        <p className="text-xs text-[#64748B]">
+                          {program.age_band} · {program.meeting_location || 'Campus'}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => void copyApplicationLink(program.id)}
+                        className={`inline-flex w-full items-center justify-center gap-1.5 rounded-[7px] border-2 px-3 py-1.5 text-xs font-bold transition-all sm:w-auto ${
+                          isCopied
+                            ? 'border-[#0F172A] bg-[#ECFDF5] text-[#0E9E72] shadow-[2px_2px_0_#0F172A]'
+                            : 'border-[#0F172A] bg-white text-[#0F172A] shadow-[3px_3px_0_#0F172A] hover:-translate-x-0.5 hover:-translate-y-0.5 hover:bg-[#F8FAFC] hover:shadow-[4px_4px_0_#0F172A]'
+                        }`}
+                      >
+                        {isCopied ? (
+                          <>
+                            <Check className="h-3.5 w-3.5" />
+                            <span>Copied</span>
+                          </>
+                        ) : (
+                          <>
+                            <Link2 className="h-3.5 w-3.5" />
+                            <span>Copy application link</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
 
                 {apps.length > 0 ? (
                   <div className="divide-y divide-slate-100">
@@ -240,21 +246,21 @@ export default function ProgramsApplicationsClient({
                             </div>
                             <div className="flex shrink-0 flex-wrap items-center gap-2">
                               <span
-                                className={`inline-flex rounded-full border px-2 py-1 text-[10px] font-semibold ${
+                                className={`inline-flex rounded-[6px] border px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider ${
                                   app.waiver_signed
-                                    ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-                                    : 'border-slate-200 bg-slate-100 text-slate-600'
+                                    ? 'border-[#10B981]/30 bg-[#ECFDF5] text-[#0E9E72]'
+                                    : 'border-[#E2E8F0] bg-[#F1F5F9] text-[#64748B]'
                                 }`}
                               >
-                                {app.waiver_signed ? 'Caregiver Waiver Signed' : 'Independent / N/A'}
+                                {app.waiver_signed ? 'Caregiver waiver signed' : 'Independent / N/A'}
                               </span>
                               <span
-                                className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${
+                                className={`inline-flex items-center gap-1.5 rounded-[6px] border px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider ${
                                   app.status === 'approved'
-                                    ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                                    ? 'border-[#10B981]/30 bg-[#ECFDF5] text-[#0E9E72]'
                                     : app.status === 'rejected'
-                                      ? 'border-red-200 bg-red-50 text-red-700'
-                                      : 'border-amber-200 bg-amber-50 text-amber-700'
+                                      ? 'border-[#DC2626]/30 bg-[#FEF2F2] text-[#DC2626]'
+                                      : 'border-[#D97706]/30 bg-[#FFFBEB] text-[#D97706]'
                                 }`}
                               >
                                 {app.status === 'approved' ? (
@@ -335,24 +341,24 @@ export default function ProgramsApplicationsClient({
             return (
               <div
                 key={program.id}
-                className="rounded-xl border border-[var(--line)] bg-white shadow-sm"
+                className="rounded-[12px] border border-[#CBD5E1] bg-white shadow-[2px_2px_0_#0F172A]"
               >
-                <div className="flex flex-col gap-3 border-b border-slate-100 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:px-6">
+                <div className="flex flex-col gap-3 border-b border-[#E2E8F0] px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:px-6">
                   <div className="min-w-0">
-                    <h2 className="text-sm font-bold text-[var(--navy)] truncate">
+                    <h2 className="truncate text-sm font-bold text-[#0F172A]">
                       {program.name}
                     </h2>
-                    <p className="text-xs text-slate-500">
+                    <p className="text-xs text-[#64748B]">
                       {program.age_band} · {regs.length} registrations · {totalTickets} tickets
                     </p>
                   </div>
                   <button
                     type="button"
                     onClick={() => void copyDropinLink(program.id)}
-                    className={`inline-flex w-full sm:w-auto justify-center items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-all ${
+                    className={`inline-flex w-full items-center justify-center gap-1.5 rounded-[7px] border-2 px-3 py-1.5 text-xs font-bold transition-all sm:w-auto ${
                       isCopied
-                        ? 'border-emerald-300 bg-emerald-50 text-emerald-700'
-                        : 'border-[var(--line)] bg-slate-50 text-[var(--navy)] hover:bg-slate-100'
+                        ? 'border-[#0F172A] bg-[#ECFDF5] text-[#0E9E72] shadow-[2px_2px_0_#0F172A]'
+                        : 'border-[#0F172A] bg-white text-[#0F172A] shadow-[3px_3px_0_#0F172A] hover:-translate-x-0.5 hover:-translate-y-0.5 hover:bg-[#F8FAFC] hover:shadow-[4px_4px_0_#0F172A]'
                     }`}
                   >
                     {isCopied ? (
@@ -363,7 +369,7 @@ export default function ProgramsApplicationsClient({
                     ) : (
                       <>
                         <Link2 className="h-3.5 w-3.5" />
-                        <span>Copy Checkout Link</span>
+                        <span>Copy checkout link</span>
                       </>
                     )}
                   </button>
@@ -412,6 +418,8 @@ export default function ProgramsApplicationsClient({
           })}
         </section>
       )}
+        </div>
+      </div>
     </div>
   )
 }

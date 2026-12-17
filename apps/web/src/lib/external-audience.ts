@@ -8,6 +8,30 @@ export interface ExternalContact {
   created_at: string
 }
 
+export interface AudienceGroup {
+  id: string
+  name: string
+  description?: string
+  members: string[]
+  created_at: string
+}
+
+export function parseTargetGroupIds(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return []
+  const out: string[] = []
+  const seen = new Set<string>()
+  for (const item of raw) {
+    if (typeof item === 'string') {
+      const clean = item.trim()
+      if (clean && clean.length <= 100 && !seen.has(clean)) {
+        seen.add(clean)
+        out.push(clean)
+      }
+    }
+  }
+  return out
+}
+
 export const VALID_AUDIENCE_TAGS: ReadonlyArray<ExternalAudienceTag> = [
   'prospective',
   'grant_donor',

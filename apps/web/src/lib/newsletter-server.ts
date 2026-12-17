@@ -6,8 +6,8 @@ import { addDays, localDateTime } from '@/lib/week-calendar'
 import { listThemes } from '@/lib/weekly-theme-server'
 import { isNewsletterId } from '@/lib/newsletter-access'
 import { rangeError, type DraftSession, type DraftSkill, type Newsletter, type NewsletterInput, type NewsletterSummary } from '@/lib/newsletter'
-import { parseTargetAudiences, type ExternalAudienceTag, type TargetAudienceKey } from '@/lib/external-audience'
-import { getProspectiveInquiryEmails, listSchoolSubscribers } from '@/lib/newsletter-subscribers-server'
+import { parseTargetAudiences, parseTargetGroupIds, type ExternalAudienceTag, type TargetAudienceKey } from '@/lib/external-audience'
+import { getProspectiveInquiryEmails, listSchoolAudienceGroups, listSchoolSubscribers } from '@/lib/newsletter-subscribers-server'
 import type { WeeklyTheme } from '@/lib/weekly-theme'
 
 // Tenant-scoped newsletter data access (NL-1). Callers must already have authorized the actor
@@ -223,9 +223,16 @@ export async function resolveNewsletterAudienceRecipients(
   schoolId: string,
   classId: string | null,
   targetAudiences?: TargetAudienceKey[],
+  targetGroupIds?: string[],
 ): Promise<NewsletterRecipients | NewsletterFailure> {
   const db = admin()
-  const audiences = targetAudiences && targetAudiences.length > 0 ? parseTargetAudiences(targetAudiences) : (['enrolled'] as TargetAudienceKey[])
+  const groupIds = parseTargetGroupIds(targetGroupIds)
+  const audiences =
+    targetAudiences && targetAudiences.length > 0
+      ? parseTargetAudiences(targetAudiences)
+      : groupIds.length > 0
+        ? ([] as TargetAudienceKey[])
+        : (['enrolled'] as TargetAudienceKey[])
   const includeEnrolled = audiences.includes('enrolled')
   const externalTags = new Set<ExternalAudienceTag>(audiences.filter((a): a is ExternalAudienceTag => a !== 'enrolled'))
 
@@ -275,6 +282,17 @@ export async function resolveNewsletterAudienceRecipients(
     if (externalTags.has('prospective')) {
       const inquiryEmails = await getProspectiveInquiryEmails(schoolId)
       for (const email of inquiryEmails) {
+        rows.push({ email })
+      }
+    }
+  }
+
+  if (groupIds.length > 0) {
+    const groups = await listSchoolAudienceGroups(schoolId)
+    const selectedIds = new Set(groupIds)
+    for (const group of groups) {
+      if (!selectedIds.has(group.id)) continue
+      for (const email of group.members) {
         rows.push({ email })
       }
     }

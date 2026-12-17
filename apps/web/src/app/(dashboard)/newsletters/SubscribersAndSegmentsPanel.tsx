@@ -6,6 +6,7 @@ import {
   AUDIENCE_TAG_LABELS,
   parseExternalAudienceCsv,
   VALID_AUDIENCE_TAGS,
+  type AudienceGroup,
   type ExternalAudienceTag,
   type ExternalContact,
 } from '@/lib/external-audience'
@@ -23,25 +24,33 @@ export type SubscriberCounts = {
 }
 
 const btnPrimary =
-  'inline-flex items-center justify-center gap-2 rounded-lg bg-[var(--navy)] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[var(--navy-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--emerald)] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50'
+  'inline-flex items-center justify-center gap-2 rounded-[7px] border-2 border-[#0F172A] bg-[#0F172A] px-4 py-2 text-sm font-bold text-white shadow-[3px_3px_0_#0F172A] transition-all hover:-translate-x-0.5 hover:-translate-y-0.5 hover:bg-[#1B2A4A] hover:shadow-[5px_5px_0_#0F172A] active:translate-x-0 active:translate-y-0 active:shadow-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#10B981] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 disabled:translate-x-0 disabled:translate-y-0 disabled:shadow-none'
 const field =
-  'w-full rounded-lg border border-[var(--line)] bg-white px-3 py-2 text-sm text-[var(--navy)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--emerald)]'
-const card = 'rounded-[12px] border border-[var(--line)] bg-white p-4 sm:p-5'
+  'w-full rounded-[7px] border border-[#CBD5E1] bg-white px-3 py-2 text-sm text-[#0F172A] focus-visible:border-[#0F172A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#10B981]'
+const card = 'rounded-[12px] border-2 border-[#0F172A] bg-white p-4 sm:p-5 shadow-[3px_3px_0_#0F172A]'
 
 export default function SubscribersAndSegmentsPanel({
   contacts,
   counts,
   loading,
+  audienceGroups,
+  loadingGroups,
   onAddSingle,
   onBulkImport,
   onDelete,
+  onCreateGroup,
+  onDeleteGroup,
 }: {
   contacts: ExternalContact[]
   counts: SubscriberCounts | null
   loading: boolean
+  audienceGroups: AudienceGroup[]
+  loadingGroups: boolean
   onAddSingle: (input: { name: string; email: string; tag: ExternalAudienceTag }) => Promise<boolean>
   onBulkImport: (contacts: Array<{ name: string; email: string; tag: ExternalAudienceTag }>) => Promise<boolean>
   onDelete: (id: string) => Promise<void>
+  onCreateGroup: (input: { name: string; description?: string; members: string[] }) => Promise<boolean>
+  onDeleteGroup: (id: string) => Promise<void>
 }) {
   const uid = useId()
   const [name, setName] = useState('')
@@ -56,6 +65,43 @@ export default function SubscribersAndSegmentsPanel({
   const [dragActive, setDragActive] = useState(false)
   const [segmentFilter, setSegmentFilter] = useState<'all' | ExternalAudienceTag>('all')
   const [deletingId, setDeletingId] = useState<string | null>(null)
+
+  const [showGroupForm, setShowGroupForm] = useState(false)
+  const [groupName, setGroupName] = useState('')
+  const [groupDescription, setGroupDescription] = useState('')
+  const [selectedGroupEmails, setSelectedGroupEmails] = useState<string[]>([])
+  const [extraGroupEmails, setExtraGroupEmails] = useState('')
+  const [savingGroup, setSavingGroup] = useState(false)
+  const [deletingGroupId, setDeletingGroupId] = useState<string | null>(null)
+
+  function toggleGroupEmail(emailAddr: string) {
+    const clean = emailAddr.trim().toLowerCase()
+    setSelectedGroupEmails((prev) => (prev.includes(clean) ? prev.filter((e) => e !== clean) : [...prev, clean]))
+  }
+
+  async function handleCreateGroup(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const parsedExtras = extraGroupEmails
+      .split(/[\s,;]+/)
+      .map((e) => e.trim().toLowerCase())
+      .filter((e) => e.includes('@'))
+    const allEmails = [...new Set([...selectedGroupEmails, ...parsedExtras])]
+    if (!groupName.trim() || allEmails.length === 0) return
+    setSavingGroup(true)
+    const ok = await onCreateGroup({
+      name: groupName.trim(),
+      description: groupDescription.trim() || undefined,
+      members: allEmails,
+    })
+    setSavingGroup(false)
+    if (ok) {
+      setGroupName('')
+      setGroupDescription('')
+      setSelectedGroupEmails([])
+      setExtraGroupEmails('')
+      setShowGroupForm(false)
+    }
+  }
 
   async function handleAddSingle(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -104,63 +150,20 @@ export default function SubscribersAndSegmentsPanel({
     }
   }
 
-  const metricCards = [
-    {
-      key: 'enrolled',
-      label: 'Enrolled Families',
-      value: counts?.enrolled ?? 0,
-      hint: 'Auto-synced from active cohorts',
-    },
-    {
-      key: 'prospective',
-      label: 'Prospective & Waitlist',
-      value: counts?.prospective ?? contacts.filter((c) => c.tag === 'prospective').length,
-      hint: counts?.inquirySynced ? `${counts.inquirySynced} admissions inquiries synced` : 'Inquiries & waitlist signups',
-    },
-    {
-      key: 'grant_donor',
-      label: 'Grant Donors',
-      value: counts?.grant_donor ?? contacts.filter((c) => c.tag === 'grant_donor').length,
-      hint: 'DEKKO & philanthropic sponsors',
-    },
-    {
-      key: 'community',
-      label: 'Community Supporters',
-      value: counts?.community ?? contacts.filter((c) => c.tag === 'community').length,
-      hint: 'Local supporters & friends',
-    },
-    {
-      key: 'alumni',
-      label: 'Alumni',
-      value: counts?.alumni ?? contacts.filter((c) => c.tag === 'alumni').length,
-      hint: `${counts?.volunteer ?? contacts.filter((c) => c.tag === 'volunteer').length} volunteers`,
-    },
-  ]
-
   const filteredContacts = segmentFilter === 'all' ? contacts : contacts.filter((c) => c.tag === segmentFilter)
 
   return (
     <div className="space-y-5">
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-        {metricCards.map((m) => (
-          <div key={m.key} className={card}>
-            <p className="text-xs font-semibold uppercase tracking-wide text-[var(--slate)]">{m.label}</p>
-            <p className="mt-1.5 text-2xl font-bold text-[var(--navy)]">{loading ? '—' : m.value}</p>
-            <p className="mt-1 text-xs text-[var(--slate)]">{m.hint}</p>
-          </div>
-        ))}
-      </div>
-
       <div className="grid gap-5 lg:grid-cols-2">
         <section className={card} aria-labelledby={`${uid}-add`}>
-          <h2 id={`${uid}-add`} className="text-base font-bold text-[var(--navy)]">
-            Add Subscriber
+          <h2 id={`${uid}-add`} className="text-base font-bold text-[#0F172A]">
+            Add subscriber
           </h2>
-          <p className="mt-1 text-xs text-[var(--slate)]">
+          <p className="mt-1 text-xs text-[#64748B]">
             Add a donor, prospective parent, volunteer, or community supporter directly to your school list.
           </p>
           <form className="mt-4 space-y-3" onSubmit={(e) => void handleAddSingle(e)}>
-            <label className="block text-sm font-medium text-[var(--navy)]">
+            <label className="block text-sm font-medium text-[#0F172A]">
               Name
               <input
                 type="text"
@@ -171,7 +174,7 @@ export default function SubscribersAndSegmentsPanel({
                 className={`${field} mt-1`}
               />
             </label>
-            <label className="block text-sm font-medium text-[var(--navy)]">
+            <label className="block text-sm font-medium text-[#0F172A]">
               Email
               <input
                 type="email"
@@ -182,8 +185,8 @@ export default function SubscribersAndSegmentsPanel({
                 className={`${field} mt-1`}
               />
             </label>
-            <label className="block text-sm font-medium text-[var(--navy)]">
-              Audience Segment
+            <label className="block text-sm font-medium text-[#0F172A]">
+              Audience segment
               <select
                 value={tag}
                 onChange={(e) => setTag(e.target.value as ExternalAudienceTag)}
@@ -198,16 +201,16 @@ export default function SubscribersAndSegmentsPanel({
             </label>
             <button type="submit" className={btnPrimary} disabled={savingSingle || !name.trim() || !email.trim()}>
               <Plus className="h-4 w-4" aria-hidden="true" />
-              {savingSingle ? 'Saving...' : 'Add to Segment'}
+              {savingSingle ? 'Saving...' : 'Add to segment'}
             </button>
           </form>
         </section>
 
         <section className={card} aria-labelledby={`${uid}-csv`}>
-          <h2 id={`${uid}-csv`} className="text-base font-bold text-[var(--navy)]">
-            One-Click Mailchimp &amp; CSV Import
+          <h2 id={`${uid}-csv`} className="text-base font-bold text-[#0F172A]">
+            Upload Mailchimp CSV
           </h2>
-          <p id={`${uid}-format`} className="mt-1 text-xs text-[var(--slate)]">
+          <p id={`${uid}-format`} className="mt-1 text-xs text-[#64748B]">
             Supports Mailchimp exports (<code>Email Address,First Name,Last Name,Tags</code>) or <code>name,email,tag</code>.
             Contacts are saved permanently to your school.
           </p>
@@ -224,14 +227,14 @@ export default function SubscribersAndSegmentsPanel({
                 const dropped = e.dataTransfer.files?.[0]
                 if (dropped) void readCsvFile(dropped)
               }}
-              className={`rounded-xl border border-dashed p-4 text-center transition-colors ${
-                dragActive ? 'border-[var(--emerald)] bg-[var(--emerald-tint)]' : 'border-[var(--line)] bg-[var(--bg-soft)]'
+              className={`rounded-[12px] border border-dashed p-4 text-center transition-colors ${
+                dragActive ? 'border-[#10B981] bg-[rgba(16,185,129,0.13)]' : 'border-[#CBD5E1] bg-[#F1F5F9]'
               }`}
             >
-              <Upload className="mx-auto h-5 w-5 text-[var(--slate)]" aria-hidden="true" />
-              <p className="mt-1.5 text-xs font-medium text-[var(--navy)]">
+              <Upload className="mx-auto h-5 w-5 text-[#64748B]" aria-hidden="true" />
+              <p className="mt-1.5 text-xs font-medium text-[#0F172A]">
                 Drag and drop your Mailchimp CSV here, or{' '}
-                <label className="cursor-pointer font-semibold text-emerald-700 underline underline-offset-2">
+                <label className="cursor-pointer font-semibold text-[#0E9E72] underline underline-offset-2">
                   browse file
                   <input
                     type="file"
@@ -244,7 +247,7 @@ export default function SubscribersAndSegmentsPanel({
                 </label>
               </p>
             </div>
-            <label className="block text-sm font-medium text-[var(--navy)]">
+            <label className="block text-sm font-medium text-[#0F172A]">
               CSV contents
               <textarea
                 className={`${field} mt-1 font-mono text-xs`}
@@ -257,10 +260,10 @@ export default function SubscribersAndSegmentsPanel({
               />
             </label>
             <button type="submit" className={btnPrimary} disabled={reading || importing || !csvText.trim()}>
-              {importing ? 'Importing...' : reading ? 'Reading CSV...' : 'Import & Save Contacts'}
+              {importing ? 'Importing...' : reading ? 'Reading CSV...' : 'Import & save contacts'}
             </button>
             {errors.length > 0 && (
-              <ul role="alert" className="space-y-1 rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-800">
+              <ul role="alert" className="space-y-1 rounded-[7px] border border-[#DC2626]/30 bg-[#FEF2F2] p-3 text-xs text-[#DC2626]">
                 {errors.map((error) => (
                   <li key={error}>{error}</li>
                 ))}
@@ -273,24 +276,28 @@ export default function SubscribersAndSegmentsPanel({
       <section className={card} aria-labelledby={`${uid}-directory`}>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 id={`${uid}-directory`} className="text-base font-bold text-[var(--navy)]">
-              Subscriber Directory ({filteredContacts.length})
+            <h2 id={`${uid}-directory`} className="text-base font-bold text-[#0F172A]">
+              Subscriber directory ({filteredContacts.length})
             </h2>
-            <p className="text-xs text-[var(--slate)]">
+            <p className="text-xs text-[#64748B]">
               Persisted external contacts across your microschool segments.
             </p>
           </div>
-          <div className="flex flex-wrap gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="inline-flex items-center gap-1.5 rounded-[6px] border border-[#10B981]/30 bg-[#ECFDF5] px-2.5 py-1 text-xs font-bold text-[#0E9E72]">
+              <span className="h-1.5 w-1.5 rounded-[1px] bg-[#10B981]" aria-hidden="true" />
+              Enrolled families ({loading ? '—' : (counts?.enrolled ?? 0)})
+            </span>
             <button
               type="button"
               onClick={() => setSegmentFilter('all')}
-              className={`rounded-full border px-3 py-1 text-xs font-semibold ${
+              className={`rounded-[6px] border px-2.5 py-1 text-xs font-bold transition-colors ${
                 segmentFilter === 'all'
-                  ? 'border-[var(--emerald)] bg-[var(--emerald-tint)] text-emerald-900'
-                  : 'border-[var(--line)] bg-white text-[var(--slate)] hover:bg-[var(--bg-soft)]'
+                  ? 'border-[#0F172A] bg-[#0F172A] text-white'
+                  : 'border-[#CBD5E1] bg-white text-[#64748B] hover:bg-[#F1F5F9] hover:text-[#0F172A]'
               }`}
             >
-              All ({contacts.length})
+              All external ({contacts.length})
             </button>
             {VALID_AUDIENCE_TAGS.map((t) => {
               const count = contacts.filter((c) => c.tag === t).length
@@ -299,10 +306,10 @@ export default function SubscribersAndSegmentsPanel({
                   key={t}
                   type="button"
                   onClick={() => setSegmentFilter(t)}
-                  className={`rounded-full border px-3 py-1 text-xs font-semibold ${
+                  className={`rounded-[6px] border px-2.5 py-1 text-xs font-bold transition-colors ${
                     segmentFilter === t
-                      ? 'border-[var(--emerald)] bg-[var(--emerald-tint)] text-emerald-900'
-                      : 'border-[var(--line)] bg-white text-[var(--slate)] hover:bg-[var(--bg-soft)]'
+                      ? 'border-[#0F172A] bg-[#0F172A] text-white'
+                      : 'border-[#CBD5E1] bg-white text-[#64748B] hover:bg-[#F1F5F9] hover:text-[#0F172A]'
                   }`}
                 >
                   {AUDIENCE_TAG_LABELS[t]} ({count})
@@ -313,33 +320,33 @@ export default function SubscribersAndSegmentsPanel({
         </div>
 
         {loading ? (
-          <p className="mt-4 text-sm text-[var(--slate)]">Loading subscribers...</p>
+          <p className="mt-4 text-sm text-[#64748B]">Loading subscribers...</p>
         ) : filteredContacts.length === 0 ? (
-          <p className="mt-4 text-sm text-[var(--slate)]">
-            No external subscribers in this segment yet. Add a contact above, import a CSV, or share your Public Subscribe Link.
+          <p className="mt-4 text-sm text-[#64748B]">
+            No external subscribers in this segment yet. Add a contact above, import a CSV, or share your public subscribe link.
           </p>
         ) : (
-          <div className="mt-4 overflow-x-auto">
+          <div className="mt-4 overflow-x-auto rounded-[12px] border border-[#E2E8F0]">
             <table className="w-full text-left text-sm">
               <thead>
-                <tr className="border-b border-[var(--line)] text-xs font-semibold uppercase tracking-wide text-[var(--slate)]">
-                  <th className="py-2 pr-3">Name</th>
-                  <th className="py-2 pr-3">Email</th>
-                  <th className="py-2 pr-3">Segment</th>
-                  <th className="py-2 text-right">Action</th>
+                <tr className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-xs font-bold uppercase tracking-wide text-[#64748B]">
+                  <th className="px-3 py-2.5">Name</th>
+                  <th className="px-3 py-2.5">Email</th>
+                  <th className="px-3 py-2.5">Segment</th>
+                  <th className="px-3 py-2.5 text-right">Action</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[var(--line)]">
+              <tbody className="divide-y divide-[#E2E8F0]">
                 {filteredContacts.map((contact) => (
-                  <tr key={contact.id}>
-                    <td className="py-2.5 pr-3 font-medium text-[var(--navy)]">{contact.name}</td>
-                    <td className="py-2.5 pr-3 text-[var(--slate)]">{contact.email}</td>
-                    <td className="py-2.5 pr-3">
-                      <span className="inline-flex rounded-full border border-[var(--line)] bg-[var(--bg-soft)] px-2.5 py-0.5 text-xs font-medium text-[var(--navy)]">
+                  <tr key={contact.id} className="hover:bg-[#F8FAFC]">
+                    <td className="px-3 py-2.5 font-medium text-[#0F172A]">{contact.name}</td>
+                    <td className="px-3 py-2.5 text-[#64748B]">{contact.email}</td>
+                    <td className="px-3 py-2.5">
+                      <span className="inline-flex rounded-[6px] border border-[#E2E8F0] bg-[#F1F5F9] px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider text-[#0F172A]">
                         {AUDIENCE_TAG_LABELS[contact.tag]}
                       </span>
                     </td>
-                    <td className="py-2.5 text-right">
+                    <td className="px-3 py-2.5 text-right">
                       <button
                         type="button"
                         aria-label={`Remove ${contact.name}`}
@@ -349,7 +356,7 @@ export default function SubscribersAndSegmentsPanel({
                           await onDelete(contact.id)
                           setDeletingId(null)
                         }}
-                        className="inline-flex items-center gap-1 rounded-lg border border-[var(--line)] bg-white px-2.5 py-1 text-xs font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50"
+                        className="inline-flex items-center gap-1 rounded-[7px] border border-[#CBD5E1] bg-white px-2.5 py-1 text-xs font-bold text-[#DC2626] hover:bg-[#FEF2F2] disabled:opacity-50"
                       >
                         <Trash2 className="h-3.5 w-3.5" aria-hidden="true" /> Remove
                       </button>
@@ -358,6 +365,159 @@ export default function SubscribersAndSegmentsPanel({
                 ))}
               </tbody>
             </table>
+          </div>
+        )}
+      </section>
+
+      <section className={card} aria-labelledby={`${uid}-groups`}>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 id={`${uid}-groups`} className="text-base font-bold text-[#0F172A]">
+              Custom audience groups ({audienceGroups.length})
+            </h2>
+            <p className="text-xs text-[#64748B]">
+              Create reusable lists (e.g. Summer Camp 2027 Leads, DEKKO Major Donors) to target in future broadcasts.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowGroupForm((v) => !v)}
+            className={btnPrimary}
+          >
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            {showGroupForm ? 'Close form' : 'Create audience group'}
+          </button>
+        </div>
+
+        {showGroupForm && (
+          <form
+            onSubmit={(e) => void handleCreateGroup(e)}
+            className="mt-4 space-y-3 rounded-[12px] border border-[#CBD5E1] bg-[#F8FAFC] p-4"
+          >
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="block text-sm font-medium text-[#0F172A]">
+                Group name
+                <input
+                  type="text"
+                  required
+                  maxLength={80}
+                  value={groupName}
+                  onChange={(e) => setGroupName(e.target.value)}
+                  placeholder="Summer Camp 2027 Leads"
+                  className={`${field} mt-1`}
+                />
+              </label>
+              <label className="block text-sm font-medium text-[#0F172A]">
+                Description (optional)
+                <input
+                  type="text"
+                  maxLength={240}
+                  value={groupDescription}
+                  onChange={(e) => setGroupDescription(e.target.value)}
+                  placeholder="Parents who toured campus for summer camp"
+                  className={`${field} mt-1`}
+                />
+              </label>
+            </div>
+
+            {contacts.length > 0 && (
+              <div>
+                <p className="text-xs font-bold uppercase tracking-wider text-[#64748B]">
+                  Select from existing subscribers
+                </p>
+                <div className="mt-2 flex max-h-36 flex-wrap gap-1.5 overflow-y-auto rounded-[7px] border border-[#CBD5E1] bg-white p-2.5">
+                  {contacts.map((c) => {
+                    const clean = c.email.trim().toLowerCase()
+                    const checked = selectedGroupEmails.includes(clean)
+                    return (
+                      <button
+                        key={c.id}
+                        type="button"
+                        aria-pressed={checked}
+                        onClick={() => toggleGroupEmail(clean)}
+                        className={`rounded-[6px] border px-2.5 py-1 text-xs font-bold transition-colors ${
+                          checked
+                            ? 'border-[#0F172A] bg-[#ECFDF5] text-[#0E9E72]'
+                            : 'border-[#CBD5E1] bg-[#F8FAFC] text-[#0F172A] hover:border-[#0F172A]'
+                        }`}
+                      >
+                        {c.name} ({clean})
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            )}
+
+            <label className="block text-sm font-medium text-[#0F172A]">
+              Additional emails (comma or newline separated)
+              <textarea
+                rows={2}
+                value={extraGroupEmails}
+                onChange={(e) => setExtraGroupEmails(e.target.value)}
+                placeholder="parent1@example.com, donor@dekko.org"
+                className={`${field} mt-1 font-mono text-xs`}
+              />
+            </label>
+
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="submit"
+                className={btnPrimary}
+                disabled={savingGroup || !groupName.trim() || (selectedGroupEmails.length === 0 && !extraGroupEmails.trim())}
+              >
+                {savingGroup ? 'Saving...' : 'Save audience group'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowGroupForm(false)}
+                className="inline-flex items-center justify-center rounded-[7px] border border-[#CBD5E1] bg-white px-4 py-2 text-sm font-bold text-[#0F172A] hover:bg-[#F1F5F9]"
+              >
+                Cancel
+              </button>
+            </div>
+          </form>
+        )}
+
+        {loadingGroups ? (
+          <p className="mt-4 text-sm text-[#64748B]">Loading audience groups...</p>
+        ) : audienceGroups.length === 0 ? (
+          <p className="mt-4 text-sm text-[#64748B]">
+            No custom audience groups yet. Create a group above to save reusable recipient lists for broadcasts.
+          </p>
+        ) : (
+          <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            {audienceGroups.map((group) => (
+              <div
+                key={group.id}
+                className="flex items-start justify-between gap-3 rounded-[12px] border border-[#CBD5E1] bg-[#F8FAFC] p-4 shadow-[2px_2px_0_#0F172A]"
+              >
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="text-sm font-bold text-[#0F172A]">{group.name}</h3>
+                    <span className="rounded-[6px] border border-[#10B981]/30 bg-[#ECFDF5] px-2 py-0.5 text-[11px] font-bold text-[#0E9E72]">
+                      {group.members.length} {group.members.length === 1 ? 'member' : 'members'}
+                    </span>
+                  </div>
+                  {group.description && (
+                    <p className="mt-1 text-xs text-[#64748B]">{group.description}</p>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  aria-label={`Delete ${group.name}`}
+                  disabled={deletingGroupId === group.id}
+                  onClick={async () => {
+                    setDeletingGroupId(group.id)
+                    await onDeleteGroup(group.id)
+                    setDeletingGroupId(null)
+                  }}
+                  className="inline-flex shrink-0 items-center gap-1 rounded-[7px] border border-[#CBD5E1] bg-white px-2.5 py-1 text-xs font-bold text-[#DC2626] hover:bg-[#FEF2F2] disabled:opacity-50"
+                >
+                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" /> Delete
+                </button>
+              </div>
+            ))}
           </div>
         )}
       </section>
