@@ -3423,37 +3423,26 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
                       <Link
                         href={whiteboardHref(s.id, s.class_id)}
                         onClick={(e) => e.stopPropagation()}
+                        title="Launch Live Whiteboard"
                         className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--line)] bg-white px-3 py-1.5 text-xs font-semibold text-[var(--navy)] shadow-2xs hover:bg-slate-50 transition-colors"
                       >
                         <Presentation className="h-3.5 w-3.5 text-indigo-600" />
-                        Launch Live Whiteboard
+                        Whiteboard
                       </Link>
                       {meetUrl ? (
-                        <>
-                          <a
-                            href={meetUrl.startsWith('http') ? meetUrl : `https://${meetUrl}`}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            onClick={(e) => e.stopPropagation()}
-                            className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 transition-colors shadow-2xs"
-                          >
-                            <Video className="h-3.5 w-3.5 text-emerald-600" />
-                            Join Google Meet
-                          </a>
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            className="h-8 px-2 text-xs text-slate-600 hover:text-slate-900 rounded-lg inline-flex items-center gap-1"
-                            title="Change meeting link"
-                            onClick={(e) => {
-                              e.stopPropagation()
-                              openMeetingLinkModal(s)
-                            }}
-                          >
-                            <Pencil className="h-3 w-3" />
-                            <span className="hidden sm:inline">Change</span>
-                          </Button>
-                        </>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 transition-colors shadow-2xs"
+                          title="Virtual Class Link"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            openMeetingLinkModal(s)
+                          }}
+                        >
+                          <Video className="h-3.5 w-3.5 text-emerald-600" />
+                          Virtual Class
+                        </Button>
                       ) : (
                         <Button
                           variant="outline"
@@ -3465,7 +3454,7 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
                           }}
                         >
                           <Video className="h-3.5 w-3.5 text-slate-500" />
-                          + Add Google Meet
+                          + Add Virtual Class
                         </Button>
                       )}
                       {open && (
@@ -3745,7 +3734,7 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
                                     className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white shadow-2xs hover:bg-emerald-700 transition-colors"
                                   >
                                     <Video className="h-3.5 w-3.5" />
-                                    Join Meeting
+                                    Join Virtual Class
                                   </a>
                                 </div>
                               </div>
@@ -3762,7 +3751,7 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
                                   className="h-7 text-xs font-semibold text-slate-700 border-slate-300 bg-white hover:bg-slate-50"
                                 >
                                   <Video className="h-3.5 w-3.5 mr-1 text-slate-500" />
-                                  + Add Google Meet
+                                  + Add Virtual Class
                                 </Button>
                               </div>
                             )}
@@ -3888,7 +3877,7 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
                                   className="inline-flex items-center gap-1.5 rounded-lg border-2 border-[var(--navy)] bg-[var(--navy)] px-3 py-1.5 text-xs font-bold text-white shadow-2xs hover:bg-[var(--navy-hover)] transition-colors"
                                 >
                                   <Presentation className="h-3.5 w-3.5" />
-                                  Launch Live Whiteboard
+                                  Open Whiteboard
                                 </Link>
                               </div>
                             </div>
@@ -4652,119 +4641,141 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
       )}
 
       {/* Session Meeting Link Modal */}
-      {meetingLinkSession && (
-        <Dialog
-          open
-          onOpenChange={() => {
-            if (!meetingLinkSaving && !meetingLinkGenerating) {
-              setMeetingLinkSession(null)
-              setMeetingLinkError('')
-            }
-          }}
-        >
-          <DialogContent className="max-w-md">
-            <DialogHeader>
-              <DialogTitle className="flex items-center gap-2 text-sm font-bold">
-                <Video className="h-4 w-4 text-emerald-600" />
-                Live Class / Online Meeting Link
-              </DialogTitle>
-              <DialogDescription className="text-xs text-slate-500">
-                Set or update the Google Meet, Zoom, or Teams link for this session.
-              </DialogDescription>
-            </DialogHeader>
-            <div className="space-y-3 py-2">
-              {meetingLinkError && (
-                <p className="rounded-md bg-rose-50 p-2 text-xs font-medium text-rose-600 border border-rose-200">
-                  {meetingLinkError}
-                </p>
-              )}
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-slate-700">Meeting URL</label>
-                <div className="flex gap-2">
-                  <input
-                    type="url"
-                    placeholder="https://meet.google.com/xxx-yyyy-zzz"
-                    className="flex-1 rounded-md border border-[var(--line)] px-3 py-1.5 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                    value={meetingLinkInput}
-                    onChange={(e) => {
-                      setMeetingLinkError('')
-                      setMeetingLinkInput(e.target.value)
-                      setMeetingLinkPlaceholder(false)
-                    }}
-                  />
+      {meetingLinkSession && (() => {
+        const currentUrl = resolveMeetingUrl(meetingLinkSession, data?.classes.find((c) => c.id === meetingLinkSession.class_id)?.meet_url) || getSessionMeetUrl(meetingLinkSession, data?.classes)
+        return (
+          <Dialog
+            open
+            onOpenChange={() => {
+              if (!meetingLinkSaving && !meetingLinkGenerating) {
+                setMeetingLinkSession(null)
+                setMeetingLinkError('')
+              }
+            }}
+          >
+            <DialogContent className="max-w-md">
+              <DialogHeader>
+                <DialogTitle className="flex items-center gap-2 text-sm font-bold">
+                  <Video className="h-4 w-4 text-emerald-600" />
+                  Virtual Class
+                </DialogTitle>
+                <DialogDescription className="text-xs text-slate-500">
+                  {meetingLinkSession.activity_snapshot?.title || meetingLinkSession.title || meetingLinkSession.custom_topic || 'Class session'}
+                  {meetingLinkSession.starts_at ? ` · ${stamp(meetingLinkSession)}` : ''}
+                </DialogDescription>
+              </DialogHeader>
+              <div className="space-y-3 py-2">
+                {currentUrl && (
+                  <div className="rounded-lg border border-emerald-200 bg-emerald-50/70 p-3 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-emerald-950">Active Virtual Class Link</span>
+                    </div>
+                    <a
+                      href={currentUrl.startsWith('http') ? currentUrl : `https://${currentUrl}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white shadow-2xs hover:bg-emerald-700 transition-colors"
+                    >
+                      <Video className="h-4 w-4" />
+                      Join Virtual Class
+                    </a>
+                  </div>
+                )}
+                {meetingLinkError && (
+                  <p className="rounded-md bg-rose-50 p-2 text-xs font-medium text-rose-600 border border-rose-200">
+                    {meetingLinkError}
+                  </p>
+                )}
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold text-slate-700">
+                    {currentUrl ? 'Edit Link' : 'Virtual Class URL'}
+                  </label>
+                  <div className="flex gap-2">
+                    <input
+                      type="url"
+                      placeholder="https://zoom.us/j/... or https://meet.google.com/..."
+                      className="flex-1 rounded-md border border-[var(--line)] px-3 py-1.5 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                      value={meetingLinkInput}
+                      onChange={(e) => {
+                        setMeetingLinkError('')
+                        setMeetingLinkInput(e.target.value)
+                        setMeetingLinkPlaceholder(false)
+                      }}
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={meetingLinkGenerating || meetingLinkSaving}
+                      onClick={() => void generateMeetingLink()}
+                      className="shrink-0 gap-1 border-emerald-300 bg-emerald-50 text-xs font-semibold text-emerald-800 hover:bg-emerald-100"
+                    >
+                      {meetingLinkGenerating ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin text-emerald-700" />
+                      ) : (
+                        <Video className="h-3.5 w-3.5 text-emerald-700" />
+                      )}
+                      Generate Meet
+                    </Button>
+                  </div>
+                  {meetingLinkPlaceholder && (
+                    <p className="text-[11px] text-slate-500">
+                      A standard Google Meet room code was generated. You can customize or save it directly.
+                    </p>
+                  )}
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
+                {currentUrl ? (
                   <Button
                     type="button"
                     variant="outline"
                     size="sm"
-                    disabled={meetingLinkGenerating || meetingLinkSaving}
-                    onClick={() => void generateMeetingLink()}
-                    className="shrink-0 gap-1 border-emerald-300 bg-emerald-50 text-xs font-semibold text-emerald-800 hover:bg-emerald-100"
+                    disabled={meetingLinkSaving || meetingLinkGenerating}
+                    onClick={() => void saveMeetingLink('')}
+                    className="text-xs text-rose-600 hover:bg-rose-50 hover:text-rose-700 border-rose-200"
                   >
-                    {meetingLinkGenerating ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin text-emerald-700" />
+                    <Trash2 className="h-3.5 w-3.5 mr-1" />
+                    Clear Meeting Link
+                  </Button>
+                ) : (
+                  <div />
+                )}
+                <div className="flex items-center gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={meetingLinkSaving || meetingLinkGenerating}
+                    onClick={() => {
+                      setMeetingLinkSession(null)
+                      setMeetingLinkError('')
+                    }}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={meetingLinkSaving || meetingLinkGenerating}
+                    onClick={() => void saveMeetingLink(meetingLinkInput)}
+                    className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs"
+                  >
+                    {meetingLinkSaving ? (
+                      <>
+                        <Loader2 className="h-3.5 w-3.5 animate-spin mr-1" />
+                        Saving…
+                      </>
                     ) : (
-                      <Video className="h-3.5 w-3.5 text-emerald-700" />
+                      'Save'
                     )}
-                    Generate Meet
                   </Button>
                 </div>
-                {meetingLinkPlaceholder && (
-                  <p className="text-[11px] text-slate-500">
-                    A standard Google Meet room code was generated. You can customize or save it directly.
-                  </p>
-                )}
               </div>
-            </div>
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
-              {resolveMeetingUrl(meetingLinkSession, data?.classes.find((c) => c.id === meetingLinkSession.class_id)?.meet_url) ? (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={meetingLinkSaving || meetingLinkGenerating}
-                  onClick={() => void saveMeetingLink('')}
-                  className="text-xs text-rose-600 hover:bg-rose-50 hover:text-rose-700 border-rose-200"
-                >
-                  <Trash2 className="h-3.5 w-3.5 mr-1" />
-                  Clear Meeting Link
-                </Button>
-              ) : (
-                <div />
-              )}
-              <div className="flex items-center gap-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={meetingLinkSaving || meetingLinkGenerating}
-                  onClick={() => {
-                    setMeetingLinkSession(null)
-                    setMeetingLinkError('')
-                  }}
-                >
-                  Cancel
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  disabled={meetingLinkSaving || meetingLinkGenerating}
-                  onClick={() => void saveMeetingLink(meetingLinkInput)}
-                  className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs"
-                >
-                  {meetingLinkSaving ? (
-                    <>
-                      <Loader2 className="h-3.5 w-3.5 animate-spin mr-1" />
-                      Saving…
-                    </>
-                  ) : (
-                    'Save Meeting Link'
-                  )}
-                </Button>
-              </div>
-            </div>
-          </DialogContent>
-        </Dialog>
-      )}
+            </DialogContent>
+          </Dialog>
+        )
+      })()}
 
       {/* Upload Student Work Modal */}
       {uploadWorkModal && (
