@@ -20,13 +20,37 @@ export default async function StudentWhiteboardPage({
 
   const params = await searchParams
   const db = createAdminClient()
-  const { data: classRows } = await db
-    .from('school_classes')
-    .select('id,name')
-    .eq('school_id', student.school_id)
-    .eq('archived', false)
-    .contains('student_ids', [student.id])
-    .order('name')
+  let classRows: { id: string; name: string }[] = []
+  const studentClassId = (student as { class_id?: string | null }).class_id
+  if (studentClassId) {
+    const { data } = await db
+      .from('school_classes')
+      .select('id,name')
+      .eq('school_id', student.school_id)
+      .eq('archived', false)
+      .or(`contains(student_ids,{"${student.id}"}),id.eq.${studentClassId}`)
+      .order('name')
+    if (data && data.length) {
+      classRows = data as { id: string; name: string }[]
+    } else {
+      // Check fallback where class matches eq('id', student.class_id)
+      const { data: byId } = await db
+        .from('school_classes')
+        .select('id,name')
+        .eq('id', studentClassId)
+        .maybeSingle()
+      if (byId) classRows = [byId as { id: string; name: string }]
+    }
+  } else {
+    const { data } = await db
+      .from('school_classes')
+      .select('id,name')
+      .eq('school_id', student.school_id)
+      .eq('archived', false)
+      .contains('student_ids', [student.id])
+      .order('name')
+    classRows = (data ?? []) as { id: string; name: string }[]
+  }
   const name = `${student.first_name ?? ''} ${student.last_name ?? ''}`.trim() || 'Me'
   const classes: WhiteboardClass[] = (classRows ?? []).map((c) => ({ id: c.id as string, name: c.name as string, students: [{ id: student.id, name }] }))
   const ids = classes.map((c) => c.id)

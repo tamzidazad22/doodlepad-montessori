@@ -1429,6 +1429,15 @@ function Studio({
   const [saved, setSaved] = useState<{ teacher: SavedBoardFile | null; students: SavedStudentFile[] } | null>(null)
   const title = session?.title || klass.name
 
+  useEffect(() => {
+    if (message?.tone === 'ok') {
+      const timer = setTimeout(() => {
+        setMessage(null)
+      }, 4000)
+      return () => clearTimeout(timer)
+    }
+  }, [message])
+
   async function upload(dataUrl: string, filename: string): Promise<string> {
     const blob = await (await fetch(dataUrl)).blob()
     const form = new FormData()
@@ -2277,7 +2286,7 @@ function Studio({
       <input
         ref={bgFileInputRef}
         type="file"
-        accept="image/*"
+        accept="image/*,.pptx,.ppt,application/vnd.openxmlformats-officedocument.presentationml.presentation,application/vnd.ms-powerpoint"
         className="hidden"
         onChange={handleBackgroundUpload}
       />
@@ -2632,6 +2641,7 @@ function Studio({
               View in Session Schedule
             </Link>
           )}
+          <button type="button" onClick={() => setMessage(null)} className="rounded p-1 text-slate-400 hover:text-slate-600 transition-colors" aria-label="Dismiss notification"><X className="h-3.5 w-3.5" /></button>
         </div>
       )}
       {classroomMode === 'slates' && saved && gradebookEnabled && saved.students.length > 0 && (

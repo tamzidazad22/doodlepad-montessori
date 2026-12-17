@@ -208,11 +208,11 @@ export default async function AssignmentsPage() {
 
   // Load recent learning sessions
   const classIds = classes.map((c) => c.id)
-  let sessionRows: { id: string; class_id: string; starts_at: string; activity_snapshot: { title?: string } | null }[] = []
+  let sessionRows: { id: string; class_id: string; starts_at: string; ends_at?: string | null; activity_snapshot: { title?: string } | null }[] = []
   if (classIds.length) {
     const { data: sessData } = await db
       .from('learning_sessions')
-      .select('id,class_id,starts_at,activity_snapshot')
+      .select('id,class_id,starts_at,ends_at,activity_snapshot')
       .eq('school_id', schoolId)
       .in('class_id', classIds)
       .neq('status', 'cancelled')
@@ -225,6 +225,7 @@ export default async function AssignmentsPage() {
     id: s.id,
     class_id: s.class_id,
     starts_at: s.starts_at,
+    ends_at: s.ends_at ?? null,
     title: s.activity_snapshot?.title?.trim() || 'Session',
   }))
 

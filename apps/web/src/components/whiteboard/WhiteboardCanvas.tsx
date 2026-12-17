@@ -1046,6 +1046,11 @@ export default function BoardCanvas({
     }
 
     if (tool === 'text' || tool === 'sticky') {
+      if (tool === 'text') {
+        setSelectedId(null)
+        setTextEdit({ x: bx, y: by, value: '', variant: 'text', color, size: 32 })
+        return
+      }
       const target = findObjectAt(objects, bx, by)
       if (target && target.type !== 'image') {
         onSelectTool?.('select')
@@ -1059,7 +1064,7 @@ export default function BoardCanvas({
         dragOffsetRef.current = { dx: 0, dy: 0 }
         return
       }
-      setTextEdit({ x: bx, y: by, value: '', variant: tool === 'sticky' ? 'sticky' : 'text', color, size: 32 })
+      setTextEdit({ x: bx, y: by, value: '', variant: 'sticky', color, size: 32 })
       return
     }
 
@@ -1082,6 +1087,9 @@ export default function BoardCanvas({
     if (target && target.type === 'text') {
       setSelectedId(null)
       setTextEdit({ x: target.x, y: target.y, value: target.text, editId: target.id, variant: target.variant, color: target.color, size: target.size, bold: target.bold, align: target.align, ...(target.variant === 'sticky' ? { width: target.width ?? 220, height: target.height ?? 200 } : { ...(target.width ? { width: target.width } : {}), ...(target.height ? { height: target.height } : {}) }) })
+    } else if (!target || target.type === 'image' || target.type === 'shape') {
+      setSelectedId(null)
+      setTextEdit({ x: bx, y: by, value: '', variant: 'text', color, size: 32 })
     }
   }
 
@@ -1757,8 +1765,9 @@ export default function BoardCanvas({
                   }}
                   placeholder="Write sticky note..."
                   rows={Math.max(3, lines.length)}
-                  className="absolute outline-none resize-none transition-none"
+                  className="absolute z-20 outline-none resize-none transition-none"
                   style={{
+                    zIndex: 20,
                     left: textEdit.x * scale,
                     top: textEdit.y * scale,
                     width: w * scale,
@@ -1838,8 +1847,9 @@ export default function BoardCanvas({
                 }}
                 placeholder="Type text..."
                 rows={Math.max(1, lines.length)}
-                className="absolute outline-none resize-none overflow-hidden transition-none"
+                className="absolute z-20 outline-none resize-none overflow-hidden transition-none"
                 style={{
+                  zIndex: 20,
                   left: textEdit.x * scale,
                   top: textEdit.y * scale,
                   width: w,

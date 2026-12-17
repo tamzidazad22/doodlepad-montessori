@@ -17,9 +17,10 @@ import {
   Eraser,
   FileText,
   LayoutList,
+  Camera,
 } from 'lucide-react'
 import type { PDFDocumentLoadingTask, PDFDocumentProxy, RenderTask } from 'pdfjs-dist'
-import BoardCanvas, { exportBoardPng } from '@/components/whiteboard/WhiteboardCanvas'
+import BoardCanvas, { exportBoardPng, processImageFile } from '@/components/whiteboard/WhiteboardCanvas'
 import type { ToolId } from '@/components/whiteboard/WhiteboardCanvas'
 import { detectTemplateType } from '@/lib/template-doctor'
 import {
@@ -277,6 +278,20 @@ export default function StudentAssignmentSlate({
   const [lastTimeCheck, setLastTimeCheck] = useState(Date.now)
   const [viewMode, setViewMode] = useState<'single' | 'scroll'>('single')
   const scrollContainerRef = useRef<HTMLDivElement>(null)
+  const fileInputRef = useRef<HTMLInputElement>(null)
+  const [photoUploading, setPhotoUploading] = useState(false)
+
+  const handleInsertJournalPhoto = async (file: File) => {
+    try {
+      setPhotoUploading(true)
+      const imageObj = await processImageFile(file, 200, 150)
+      handleChange([...objects, imageObj])
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Could not attach journal photo.')
+    } finally {
+      setPhotoUploading(false)
+    }
+  }
 
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const pendingSave = useRef(Promise.resolve())
@@ -988,6 +1003,35 @@ export default function StudentAssignmentSlate({
             >
               <Trash2 className="h-3.5 w-3.5" />
               Clear
+            </button>
+          </div>
+
+          <div className="h-5 w-px bg-slate-200" />
+
+          {/* Attach Journal Photo */}
+          <div className="flex items-center gap-1">
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={(e) => {
+                const file = e.target.files?.[0]
+                if (file) {
+                  void handleInsertJournalPhoto(file)
+                  e.target.value = ''
+                }
+              }}
+            />
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={isReadOnly || photoUploading}
+              title="Upload Journal Photo"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 transition-colors disabled:opacity-40"
+            >
+              <Camera className="h-3.5 w-3.5 text-slate-600" />
+              <span>{photoUploading ? 'Attaching…' : 'Attach Journal Photo'}</span>
             </button>
           </div>
         </div>

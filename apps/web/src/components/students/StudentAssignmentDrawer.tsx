@@ -72,7 +72,14 @@ export default function StudentAssignmentDrawer({
   onOpenShowcase,
 }: AssignmentDrawerProps) {
   // Consolidated Response Mode Tab
-  const [responseTab, setResponseTab] = useState<SubmissionTab>('type')
+  const [responseTab, setResponseTab] = useState<SubmissionTab | null>('type')
+
+  const cancelSubmissionMethod = () => {
+    if (responseTab === 'type') {
+      setReflectionText('')
+    }
+    setResponseTab(null)
+  }
 
   // Selected background for Slate inside "Open My Slate"
   const [selectedBackgroundId, setSelectedBackgroundId] = useState<string>('blank')
@@ -689,9 +696,22 @@ export default function StudentAssignmentDrawer({
             {/* ----------------------------------------------------------------- */}
             <div className="space-y-4" data-testid="consolidated-submission-section">
               <div>
-                <label className="block text-xs font-bold tracking-wider text-slate-700 uppercase">
-                  How do you want to answer?
-                </label>
+                <div className="flex items-center justify-between">
+                  <label className="block text-xs font-bold tracking-wider text-slate-700 uppercase">
+                    How do you want to answer?
+                  </label>
+                  {responseTab && (
+                    <button
+                      type="button"
+                      onClick={cancelSubmissionMethod}
+                      className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-500 hover:bg-slate-50 hover:text-slate-700 transition-colors"
+                      aria-label="Remove or deselect submission method"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                      <span>Remove / Deselect</span>
+                    </button>
+                  )}
+                </div>
                 <div className="mt-2 flex flex-wrap gap-2">
                   {submissionTabs.map((tab) => {
                     const isActive = responseTab === tab.id
@@ -700,7 +720,7 @@ export default function StudentAssignmentDrawer({
                         key={tab.id}
                         type="button"
                         disabled={submitting}
-                        onClick={() => setResponseTab(tab.id)}
+                        onClick={() => setResponseTab(isActive ? null : tab.id)}
                         className={`inline-flex min-h-11 items-center gap-2 rounded-[11px] border px-4 py-2 text-xs font-semibold transition-all ${
                           isActive
                             ? 'border-[var(--navy)] bg-slate-50 font-bold text-slate-900 shadow-2xs'
@@ -717,6 +737,11 @@ export default function StudentAssignmentDrawer({
 
               {/* Dynamic Underlying Work Area */}
               <div className="rounded-[12px] border border-slate-200 bg-white p-4">
+                {responseTab === null && (
+                  <div className="py-2 text-xs text-slate-500">
+                    <span>No response method selected. You can submit only your attached photo/files below, or select a method above.</span>
+                  </div>
+                )}
                 {/* 1. Type */}
                 {responseTab === 'type' && (
                   <div className="space-y-2">

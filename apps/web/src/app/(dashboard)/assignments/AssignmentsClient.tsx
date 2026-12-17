@@ -481,6 +481,7 @@ export type SessionOption = {
   class_id: string
   title: string
   starts_at: string
+  ends_at?: string | null
 }
 
 export type StudentRosterItem = {
@@ -497,6 +498,26 @@ export type AssignmentsClientProps = {
   students: StudentRosterItem[]
   initialAssignments: AssignmentData[]
   initialSubmissions: SubmissionData[]
+}
+
+function formatSessionDateTime(startsAt?: string | null, endsAt?: string | null) {
+  if (!startsAt) return ''
+  try {
+    const start = new Date(startsAt)
+    if (isNaN(start.getTime())) return ''
+    const datePart = start.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })
+    const startTime = start.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+    if (endsAt) {
+      const end = new Date(endsAt)
+      if (!isNaN(end.getTime())) {
+        const endTime = end.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+        return `${datePart} · ${startTime} – ${endTime}`
+      }
+    }
+    return `${datePart} · ${startTime}`
+  } catch {
+    return ''
+  }
 }
 
 function formatDue(dateStr: string | null) {
@@ -1196,10 +1217,14 @@ export default function AssignmentsClient({
     }
   }
 
-  // Sessions filtered by chosen class in builder
+  // Sessions filtered by chosen class in builder, sorted chronologically by starts_at ascending
   const availableSessions = useMemo(() => {
-    if (!builderClassId) return sessions
-    return sessions.filter((s) => s.class_id === builderClassId)
+    const list = builderClassId ? sessions.filter((s) => s.class_id === builderClassId) : sessions
+    return [...list].sort((a, b) => {
+      const timeA = a.starts_at ? new Date(a.starts_at).getTime() : 0
+      const timeB = b.starts_at ? new Date(b.starts_at).getTime() : 0
+      return timeA - timeB
+    })
   }, [sessions, builderClassId])
 
   // Review Tray Helpers
@@ -2639,7 +2664,7 @@ export default function AssignmentsClient({
                                 >
                                   <span className="truncate pr-2">{s.title}</span>
                                   <span className="shrink-0 flex items-center gap-1.5 text-[11px] text-slate-400">
-                                    {s.starts_at ? new Date(s.starts_at).toLocaleDateString([], { month: 'short', day: 'numeric' }) : ''}
+                                    {formatSessionDateTime(s.starts_at, s.ends_at)}
                                     {isSelected ? (
                                       <Check className="h-3.5 w-3.5 text-indigo-600" />
                                     ) : (
@@ -2784,7 +2809,7 @@ export default function AssignmentsClient({
                           ref={builderFileInputRef}
                           multiple
                           disabled={builderSubmitting || builderFileUploading}
-                          accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.png,.jpg,.jpeg,.webp"
+                          accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.png,.jpg,.jpeg,.webp,application/vnd.openxmlformats-officedocument.presentationml.presentation,application/vnd.ms-powerpoint"
                           className="hidden"
                           onChange={(e) => {
                             const files = e.currentTarget.files
@@ -4692,7 +4717,7 @@ export default function AssignmentsClient({
                     <span>{studentFileUploading ? 'Uploading document…' : 'Attach Document / PDF (up to 10MB)'}</span>
                     <input
                       type="file"
-                      accept=".pdf,.doc,.docx,.txt,.rtf,.pages,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain"
+                      accept=".pdf,.doc,.docx,.ppt,.pptx,.txt,.rtf,.pages,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.presentationml.presentation,application/vnd.ms-powerpoint,text/plain"
                       className="hidden"
                       disabled={studentFileUploading}
                       onChange={(e) => {

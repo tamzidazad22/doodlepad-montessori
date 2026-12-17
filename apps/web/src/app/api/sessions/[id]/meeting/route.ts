@@ -88,13 +88,26 @@ export async function GET(
     if (!session) return NextResponse.json({ error: 'Session not found.' }, { status: 404 })
 
     const snap = (session.activity_snapshot ?? {}) as Record<string, unknown>
-    const configuredUrl = resolveSessionMeetingUrl(session)
+    let configuredUrl = resolveSessionMeetingUrl(session)
+    if (!configuredUrl && session.class_id) {
+      const admin = createAdminClient()
+      const { data: cls } = await admin
+        .from('school_classes')
+        .select('meet_url')
+        .eq('id', session.class_id)
+        .maybeSingle()
+      if (cls && typeof (cls as any).meet_url === 'string' && (cls as any).meet_url.trim()) {
+        configuredUrl = (cls as any).meet_url.trim()
+      }
+    }
     const effectiveUrl = (snap.meeting_url as string) || configuredUrl || null
 
     if (a.role === 'student') {
       let studentInClass = false
       if (session.class_id) {
-        if ((a.student as any)?.class_id === session.class_id) {
+        // Authorize student if enrolled via student?.class_id or school_classes.student_ids
+        const studentClassId = (a.student as { class_id?: string | null } | undefined)?.class_id
+        if (studentClassId === session.class_id) {
           studentInClass = true
         } else {
           const admin = createAdminClient()
