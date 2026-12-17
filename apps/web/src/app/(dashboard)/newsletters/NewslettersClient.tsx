@@ -876,21 +876,27 @@ export default function NewslettersClient({
 
       {screen.kind === 'list' && !unavailable && (
         <div className="space-y-6">
-          <div role="tablist" aria-label="Broadcast sections" className="flex border-b border-slate-200">
+          <div role="tablist" aria-label="Broadcast sections" className="relative flex gap-1 border-b border-[#E2E8F0]">
             <button
               type="button"
               role="tab"
               aria-selected={listTab === 'broadcasts'}
               onClick={() => setListTab('broadcasts')}
-              className={`inline-flex items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-semibold transition-colors ${
+              className={`-mb-px inline-flex items-center gap-2 rounded-t-[6px] border-b-2 px-4 py-3 text-sm transition-all ${
                 listTab === 'broadcasts'
-                  ? 'border-slate-900 text-slate-900'
-                  : 'border-transparent text-slate-500 hover:text-slate-800'
+                  ? 'border-[#10B981] bg-transparent font-bold text-[#0F172A]'
+                  : 'border-transparent font-semibold text-[#64748B] hover:bg-[#F1F5F9] hover:text-[#0F172A]'
               }`}
             >
               <Mail className="h-4 w-4" aria-hidden="true" /> Broadcasts &amp; Drafts
               {list && (
-                <span className="rounded-[6px] border border-[#CBD5E1] bg-[#F8FAFC] px-1.5 py-0.5 text-[11px] font-bold text-[#0F172A]">
+                <span
+                  className={`inline-flex items-center justify-center rounded-[4px] px-1.5 py-0.5 text-[11px] font-bold ${
+                    listTab === 'broadcasts'
+                      ? 'bg-[#ECFDF5] text-[#0E9E72]'
+                      : 'bg-[#F1F5F9] text-[#64748B]'
+                  }`}
+                >
                   {list.length}
                 </span>
               )}
@@ -900,14 +906,20 @@ export default function NewslettersClient({
               role="tab"
               aria-selected={listTab === 'subscribers'}
               onClick={() => setListTab('subscribers')}
-              className={`inline-flex items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-semibold transition-colors ${
+              className={`-mb-px inline-flex items-center gap-2 rounded-t-[6px] border-b-2 px-4 py-3 text-sm transition-all ${
                 listTab === 'subscribers'
-                  ? 'border-slate-900 text-slate-900'
-                  : 'border-transparent text-slate-500 hover:text-slate-800'
+                  ? 'border-[#10B981] bg-transparent font-bold text-[#0F172A]'
+                  : 'border-transparent font-semibold text-[#64748B] hover:bg-[#F1F5F9] hover:text-[#0F172A]'
               }`}
             >
               <Users className="h-4 w-4" aria-hidden="true" /> Subscribers &amp; Segments
-              <span className="rounded-[6px] border border-[#CBD5E1] bg-[#F8FAFC] px-1.5 py-0.5 text-[11px] font-bold text-[#0F172A]">
+              <span
+                className={`inline-flex items-center justify-center rounded-[4px] px-1.5 py-0.5 text-[11px] font-bold ${
+                  listTab === 'subscribers'
+                    ? 'bg-[#ECFDF5] text-[#0E9E72]'
+                    : 'bg-[#F1F5F9] text-[#64748B]'
+                }`}
+              >
                 {(subscriberCounts?.enrolled ?? 0) + (subscriberCounts?.totalExternal ?? externalContacts.length)}
               </span>
             </button>

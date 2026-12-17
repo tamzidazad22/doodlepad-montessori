@@ -340,16 +340,16 @@ export default function ProgramsFinanceClient({
 
       {/* Clean Underline Tabs */}
       <div className="space-y-6">
-        <div role="tablist" aria-label="Finance sections" className="flex border-b border-slate-200">
+        <div role="tablist" aria-label="Finance sections" className="relative flex gap-1 border-b border-[#E2E8F0]">
           <button
             type="button"
             role="tab"
             aria-selected={activeTab === 'ledger'}
             onClick={() => setActiveTab('ledger')}
-            className={`border-b-2 px-4 py-2.5 text-sm font-semibold transition-colors ${
+            className={`-mb-px inline-flex items-center gap-2 rounded-t-[6px] border-b-2 px-4 py-3 text-sm transition-all ${
               activeTab === 'ledger'
-                ? 'border-slate-900 text-slate-900'
-                : 'border-transparent text-slate-500 hover:text-slate-800'
+                ? 'border-[#10B981] bg-transparent font-bold text-[#0F172A]'
+                : 'border-transparent font-semibold text-[#64748B] hover:bg-[#F1F5F9] hover:text-[#0F172A]'
             }`}
           >
             Tuition, Aid &amp; Grants
@@ -359,10 +359,10 @@ export default function ProgramsFinanceClient({
             role="tab"
             aria-selected={activeTab === 'grant_reports'}
             onClick={() => setActiveTab('grant_reports')}
-            className={`border-b-2 px-4 py-2.5 text-sm font-semibold transition-colors ${
+            className={`-mb-px inline-flex items-center gap-2 rounded-t-[6px] border-b-2 px-4 py-3 text-sm transition-all ${
               activeTab === 'grant_reports'
-                ? 'border-slate-900 text-slate-900'
-                : 'border-transparent text-slate-500 hover:text-slate-800'
+                ? 'border-[#10B981] bg-transparent font-bold text-[#0F172A]'
+                : 'border-transparent font-semibold text-[#64748B] hover:bg-[#F1F5F9] hover:text-[#0F172A]'
             }`}
           >
             Grant &amp; Foundation Reports

@@ -182,7 +182,7 @@ export default function ProgramsClient({
 
       {/* Clean Underline Program Tabs & Unified Master Card */}
       <div className="space-y-6">
-        <nav aria-label="Program switcher" className="flex overflow-x-auto border-b border-slate-200 scrollbar-none">
+        <nav aria-label="Program switcher" className="relative flex gap-1 overflow-x-auto border-b border-[#E2E8F0] scrollbar-none">
           {programs.map((program) => {
             const isSelected = program.id === activeProgram?.id
             const pMeta = PROGRAM_METADATA[program.name]
@@ -194,20 +194,20 @@ export default function ProgramsClient({
                 key={program.id}
                 type="button"
                 onClick={() => setSelectedProgramId(program.id)}
-                className={`inline-flex shrink-0 items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-semibold transition-colors ${
+                className={`-mb-px inline-flex shrink-0 items-center gap-2 rounded-t-[6px] border-b-2 px-4 py-3 text-sm transition-all ${
                   isSelected
-                    ? 'border-slate-900 text-slate-900'
-                    : 'border-transparent text-slate-500 hover:text-slate-800'
+                    ? 'border-[#10B981] bg-transparent font-bold text-[#0F172A]'
+                    : 'border-transparent font-semibold text-[#64748B] hover:bg-[#F1F5F9] hover:text-[#0F172A]'
                 }`}
               >
                 <Icon className={`h-4 w-4 ${isSelected ? 'text-[#0E9E72]' : 'text-[#64748B]'}`} />
                 <span>{program.name}</span>
                 {cohortCount > 0 && (
                   <span
-                    className={`rounded-[6px] border px-1.5 py-0.5 text-[11px] font-bold ${
+                    className={`inline-flex items-center justify-center rounded-[4px] px-1.5 py-0.5 text-[11px] font-bold ${
                       isSelected
-                        ? 'border-[#10B981]/30 bg-[#ECFDF5] text-[#0E9E72]'
-                        : 'border-[#CBD5E1] bg-white text-[#64748B]'
+                        ? 'bg-[#ECFDF5] text-[#0E9E72]'
+                        : 'bg-[#F1F5F9] text-[#64748B]'
                     }`}
                   >
                     {cohortCount}
