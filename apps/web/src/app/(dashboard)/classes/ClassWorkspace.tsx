@@ -50,7 +50,6 @@ import {
   type ClassPerson,
   type ClassUnitActivity,
   type SchoolClass,
-  type Program,
   type CustomSubject,
   type ClassMaterial,
   type ClassMaterialType,
@@ -83,8 +82,6 @@ interface ClassWorkspaceProps {
   activities?: ClassUnitActivity[]
   availableGrades?: string[]
   allClasses?: SchoolClass[]
-  programs?: Program[]
-  multiProgramEnabled?: boolean
   onSwitchClass?: (classId: string) => void
   onAddSiblingClass?: (gradeName: string) => void
   onUpdate: (patch: Partial<ClassDraft>) => void
@@ -130,8 +127,6 @@ export default function ClassWorkspace({
   activities = [],
   availableGrades = [],
   allClasses = [],
-  programs = [],
-  multiProgramEnabled = false,
   onSwitchClass,
   onAddSiblingClass,
   onUpdate,
@@ -1938,24 +1933,6 @@ export default function ClassWorkspace({
                 </code>
               </span>
             </label>
-
-            {multiProgramEnabled && programs.length > 0 && (
-              <label className="block space-y-1.5">
-                <span className="text-xs font-semibold text-[var(--navy)]">Program (optional)</span>
-                <select
-                  value={d.program_id || ''}
-                  onChange={(e) => onUpdate({ program_id: e.target.value || null })}
-                  className="w-full rounded-md border border-[var(--line)] bg-white px-3 py-2 text-sm text-[var(--navy)] font-medium shadow-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
-                >
-                  <option value="">None (General school program)</option>
-                  {programs.map((prog) => (
-                    <option key={prog.id} value={prog.id}>
-                      {prog.name}{prog.age_band ? ` (${prog.age_band})` : ''}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
           </div>
 
           {/* Sibling Classes in this grade */}

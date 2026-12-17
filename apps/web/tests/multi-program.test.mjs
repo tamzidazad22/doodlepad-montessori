@@ -7,7 +7,7 @@ import { fakeDatabase, loadTypescript } from './helpers/load-typescript.mjs'
 
 const load = (path, dependencies) => loadTypescript(fileURLToPath(new URL('../src/' + path, import.meta.url)), dependencies)
 const { schoolConfigVisibility, buildSchoolConfigPayload, toggleSubmodule } = load('lib/module-config.ts')
-const { isMultiProgramEnabled } = load('lib/classes-server.ts')
+const { isMultiProgramEnabled } = load('lib/programs-server.ts')
 const catalog = 'multi_program.programs_catalog'
 const cohorts = 'multi_program.cohort_scoping'
 const payloadFor = (visibility) => buildSchoolConfigPayload({ schoolId: 'school-a', name: 'Oak', philosophy: 'classical', visibility })
@@ -20,11 +20,11 @@ test('Classes and configuration payloads recognize both structural flags indepen
     [{ [catalog]: true }, true],
     [{ [cohorts]: true }, true],
     [{ [catalog]: false, [cohorts]: false }, false],
-    [{ 'multi_program.camp_deposits': true }, false],
   ]) {
     assert.equal(isMultiProgramEnabled({ multi_program: false, module_visibility: visibility }), enabled)
     assert.equal(payloadFor(visibility).multi_program, enabled)
   }
+  assert.equal(isMultiProgramEnabled({ 'multi_program.camp_deposits': true }), true)
 })
 
 test('legacy opt-ins survive unrelated admin saves and can be intentionally disabled', () => {

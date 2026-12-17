@@ -56,6 +56,7 @@ export function navigationSection(role: UserRole, path: string, tab = ''): strin
   if (isOperatorRole(role)) {
     if (matchesPath(path, '/dashboard')) return 'home'
     if (matchesPath(path, '/profile')) return 'profile'
+    if (matchesPath(path, '/programs')) return 'programs'
     if (matchesPath(path, '/attendance') || matchesPath(path, '/daily-log')) return 'attendance'
     if (matchesPath(path, '/enrolment')) return 'enrolment'
     if (matchesPath(path, '/families')) return 'families'
@@ -161,6 +162,7 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
         {
           groupTitle: 'Learning & Studios',
           links: [
+            { href: '/programs', label: 'Campus Programs', section: 'programs', icon: 'curriculum', submodule: 'multi_program.programs_catalog' },
             { href: '/classes', label: 'Rooms', section: 'classes', icon: 'classes', module: 'scheduling', submodule: 'scheduling.timetables_routines', alternateSubmodule: 'scheduling.recurring_rooms' },
             { href: '/sessions', label: 'Daily Routine', section: 'schedule', icon: 'schedule', module: 'scheduling', submodule: 'scheduling.timetables_routines', alternateSubmodule: 'scheduling.recurring_rooms' },
             { href: '/curriculum', label: 'Learning Plans', section: 'curriculum', icon: 'curriculum', module: 'curriculum', submodule: 'curriculum.activity_library' },
@@ -219,6 +221,7 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
         {
           groupTitle: 'Learning & Studios',
           links: [
+            { href: '/programs', label: 'Campus Programs', section: 'programs', icon: 'curriculum', submodule: 'multi_program.programs_catalog' },
             { href: '/classes', label: 'Classrooms', section: 'classes', icon: 'classes', module: 'scheduling', submodule: 'scheduling.timetables_routines', alternateSubmodule: 'scheduling.recurring_rooms' },
             { href: '/sessions', label: 'Bell Schedule', section: 'schedule', icon: 'schedule', module: 'scheduling', submodule: 'scheduling.timetables_routines', alternateSubmodule: 'scheduling.recurring_rooms' },
             { href: '/curriculum', label: 'Curriculum & Units', section: 'curriculum', icon: 'curriculum', module: 'curriculum', submodule: 'curriculum.activity_library' },
@@ -279,6 +282,7 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
       {
         groupTitle: 'Learning & Studios',
         links: [
+          { href: '/programs', label: 'Campus Programs', section: 'programs', icon: 'curriculum', submodule: 'multi_program.programs_catalog' },
           { href: '/classes', label: 'Classes', section: 'classes', icon: 'classes', module: 'scheduling', submodule: 'scheduling.timetables_routines', alternateSubmodule: 'scheduling.recurring_rooms' },
           { href: '/sessions', label: 'Schedule', section: 'schedule', icon: 'schedule', module: 'scheduling', submodule: 'scheduling.timetables_routines', alternateSubmodule: 'scheduling.recurring_rooms' },
           { href: '/curriculum', label: 'Curriculum', section: 'curriculum', icon: 'curriculum', module: 'curriculum', submodule: 'curriculum.activity_library' },
