@@ -10,14 +10,14 @@ export default async function ParentNewslettersPage() {
   const newsletters = base.moduleVisibility.communication ? await loadParentNewsletters(base) : []
 
   return (
-    <PortalPage title="Newsletters" subtitle="Updates from your child's school about what we have been learning.">
+    <PortalPage title="Broadcasts" subtitle="Updates from your child's school about what we have been learning.">
       {!base.moduleVisibility.communication ? (
         <p className="rounded-[12px] border border-[var(--line)] bg-white p-5 text-sm text-[var(--slate)]">
-          Newsletters are not turned on for your school.
+          Broadcasts are not turned on for your school.
         </p>
       ) : newsletters.length === 0 ? (
         <p className="rounded-[12px] border border-[var(--line)] bg-white p-5 text-sm text-[var(--slate)]">
-          No newsletters yet. When your school sends one, you will find it here.
+          No broadcasts yet. When your school sends one, you will find it here.
         </p>
       ) : (
         <ul className="space-y-3">

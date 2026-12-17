@@ -21,7 +21,7 @@ export default async function ParentNewsletterPage({ params }: { params: Promise
         href="/parents/newsletters"
         className="mb-5 inline-flex rounded-lg text-sm font-semibold text-[var(--navy)] underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--emerald)]"
       >
-        Back to newsletters
+        Back to broadcasts
       </Link>
       <article className="space-y-6 rounded-[12px] border border-[var(--line)] bg-white p-4 sm:p-6">
         {newsletter.sections
@@ -34,7 +34,7 @@ export default async function ParentNewsletterPage({ params }: { params: Promise
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={s.imageUrl}
-                    alt={s.imageCaption || s.heading || 'Newsletter photo'}
+                    alt={s.imageCaption || s.heading || 'Broadcast photo'}
                     className="max-h-96 w-full rounded-lg border border-[var(--line)] object-cover"
                   />
                   {s.imageCaption && (

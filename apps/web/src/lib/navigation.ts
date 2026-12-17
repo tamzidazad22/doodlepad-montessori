@@ -155,7 +155,7 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
           links: [
             { href: '/parents', label: 'Messages', section: 'messages', icon: 'messages', module: 'communication' },
             { href: '/parents?tab=announcements', label: 'Announcements', section: 'announcements', icon: 'announcements', module: 'communication' },
-            { href: '/newsletters', label: 'Newsletters', section: 'newsletters', icon: 'newsletters', module: 'communication', submodule: 'newsletters.distribution', alternateSubmodule: 'newsletters.block_editor' },
+            { href: '/newsletters', label: 'Broadcasts', section: 'newsletters', icon: 'newsletters', module: 'communication', submodule: 'newsletters.distribution', alternateSubmodule: 'newsletters.block_editor' },
           ],
         },
         {
@@ -222,7 +222,7 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
           links: [
             { href: '/parents', label: 'Messages', section: 'messages', icon: 'messages', module: 'communication' },
             { href: '/parents?tab=announcements', label: 'Announcements', section: 'announcements', icon: 'announcements', module: 'communication' },
-            { href: '/newsletters', label: 'Newsletters', section: 'newsletters', icon: 'newsletters', module: 'communication', submodule: 'newsletters.distribution', alternateSubmodule: 'newsletters.block_editor' },
+            { href: '/newsletters', label: 'Broadcasts', section: 'newsletters', icon: 'newsletters', module: 'communication', submodule: 'newsletters.distribution', alternateSubmodule: 'newsletters.block_editor' },
           ],
         },
         {
@@ -291,7 +291,7 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
         links: [
           { href: '/parents', label: 'Messages', section: 'messages', icon: 'messages', module: 'communication' },
           { href: '/parents?tab=announcements', label: 'Announcements', section: 'announcements', icon: 'announcements', module: 'communication' },
-          { href: '/newsletters', label: 'Newsletters', section: 'newsletters', icon: 'newsletters', module: 'communication', submodule: 'newsletters.distribution', alternateSubmodule: 'newsletters.block_editor' },
+          { href: '/newsletters', label: 'Broadcasts', section: 'newsletters', icon: 'newsletters', module: 'communication', submodule: 'newsletters.distribution', alternateSubmodule: 'newsletters.block_editor' },
         ],
       },
       {
@@ -437,7 +437,7 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
       groupTitle: 'Family & School',
       links: [
         { href: '/parents/messages', label: 'Messages', section: 'messages', icon: 'messages', module: 'communication' },
-        { href: '/parents/newsletters', label: 'Newsletters', section: 'newsletters', icon: 'newsletters', module: 'communication', submodule: 'newsletters.distribution', alternateSubmodule: 'newsletters.block_editor' },
+        { href: '/parents/newsletters', label: 'Broadcasts', section: 'newsletters', icon: 'newsletters', module: 'communication', submodule: 'newsletters.distribution', alternateSubmodule: 'newsletters.block_editor' },
         { href: '/forms', label: 'Forms', section: 'forms', icon: 'forms', module: 'forms', submodule: 'forms.builder_templates', alternateSubmodule: 'forms.sharing_distribution' },
         { href: '/parents/billing', label: 'Billing', section: 'billing', icon: 'billing', module: 'billing', submodule: 'billing.tuition_invoicing' },
         { href: '/parents/education', label: 'Parent Education', section: 'education', icon: 'learning', module: 'curriculum', submodule: 'curriculum.parent_education' },

@@ -29,7 +29,7 @@ test('operator has grouped navigation sections', () => {
       'Profile',
       'Messages',
       'Announcements',
-      'Newsletters',
+      'Broadcasts',
       'Families',
       'Students',
       'Enrollment',
@@ -183,7 +183,7 @@ test('operator Communication group has separate Messages, Announcements and News
     assert.deepEqual(comm.links.map((l) => [l.label, l.href, l.section]), [
       ['Messages', '/parents', 'messages'],
       ['Announcements', '/parents?tab=announcements', 'announcements'],
-      ['Newsletters', '/newsletters', 'newsletters'],
+      ['Broadcasts', '/newsletters', 'newsletters'],
     ])
     assert.equal(new Set(comm.links.map((l) => l.icon)).size, 3)
   }

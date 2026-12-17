@@ -348,7 +348,7 @@ test('operator nav: Newsletters appears for every operator layout and needs the 
   for (const archetype of ['microschool', 'hybrid_microschool', 'elementary', 'childcare', undefined]) {
     const link = flat('operator', archetype).find((l) => l.href === '/newsletters')
     assert.ok(link, String(archetype))
-    assert.equal(link.label, 'Newsletters')
+    assert.equal(link.label, 'Broadcasts')
     assert.equal(link.module, 'communication')
     const hidden = nav.filterNavigationByModules(nav.primaryNavigation('operator', archetype), vis({ communication: false }), archetype).flatMap((g) => g.links)
     assert.equal(hidden.some((l) => l.href === '/newsletters'), false)

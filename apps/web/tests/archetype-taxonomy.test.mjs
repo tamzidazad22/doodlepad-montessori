@@ -114,7 +114,7 @@ test('operator primaryNavigation adapts structure and labels for childcare arche
     [
       { label: 'Messages', href: '/parents', module: 'communication', icon: 'messages' },
       { label: 'Announcements', href: '/parents?tab=announcements', module: 'communication', icon: 'announcements' },
-      { label: 'Newsletters', href: '/newsletters', module: 'communication', icon: 'newsletters' },
+      { label: 'Broadcasts', href: '/newsletters', module: 'communication', icon: 'newsletters' },
     ],
   )
 
@@ -193,7 +193,7 @@ test('operator primaryNavigation adapts structure and labels for microschool arc
     [
       { label: 'Messages', href: '/parents', module: 'communication', icon: 'messages' },
       { label: 'Announcements', href: '/parents?tab=announcements', module: 'communication', icon: 'announcements' },
-      { label: 'Newsletters', href: '/newsletters', module: 'communication', icon: 'newsletters' },
+      { label: 'Broadcasts', href: '/newsletters', module: 'communication', icon: 'newsletters' },
     ],
   )
 
@@ -274,7 +274,7 @@ test('operator primaryNavigation adapts structure and labels for elementary arch
     [
       { label: 'Messages', href: '/parents', module: 'communication', icon: 'messages' },
       { label: 'Announcements', href: '/parents?tab=announcements', module: 'communication', icon: 'announcements' },
-      { label: 'Newsletters', href: '/newsletters', module: 'communication', icon: 'newsletters' },
+      { label: 'Broadcasts', href: '/newsletters', module: 'communication', icon: 'newsletters' },
     ],
   )
 

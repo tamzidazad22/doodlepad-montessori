@@ -60,7 +60,7 @@ export default function SubscribeForm({
         <CheckCircle2 className="mx-auto h-10 w-10 text-emerald-700" aria-hidden="true" />
         <h2 className="mt-3 text-lg font-bold text-slate-900">You are subscribed</h2>
         <p className="mt-1.5 text-sm leading-relaxed text-slate-600">
-          Thank you for joining the {schoolName} newsletter. Updates will be sent to{' '}
+          Thank you for joining {schoolName} broadcasts. Updates will be sent to{' '}
           <span className="font-medium text-slate-900">{email.trim().toLowerCase()}</span>.
         </p>
         <button

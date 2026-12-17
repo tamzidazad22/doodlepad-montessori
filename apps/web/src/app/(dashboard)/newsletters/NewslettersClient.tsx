@@ -83,7 +83,7 @@ type Screen = { kind: 'list' } | { kind: 'setup' } | { kind: 'edit' }
 type ListTab = 'broadcasts' | 'subscribers'
 type Status = { tone: 'ok' | 'error'; text: string } | null
 
-const NOT_ON = "Newsletters aren't switched on for this school yet. Ask your Doodlepad administrator."
+const NOT_ON = "Broadcasts aren't switched on for this school yet. Ask your Doodlepad administrator."
 
 const btnPrimary =
   'inline-flex items-center justify-center gap-2 rounded-lg bg-[var(--navy)] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[var(--navy-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--emerald)] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50'
@@ -622,7 +622,7 @@ export default function NewslettersClient({
     if (!res.ok) {
       return setStatus({
         tone: 'error',
-        text: res.status === 409 ? 'Someone else changed this newsletter. Reopen it from the list to get the latest version, then redo your edits.' : res.error,
+        text: res.status === 409 ? 'Someone else changed this broadcast. Reopen it from the list to get the latest version, then redo your edits.' : res.error,
       })
     }
     const n = res.data.newsletter
@@ -757,9 +757,9 @@ export default function NewslettersClient({
     <div className="mx-auto max-w-6xl space-y-5 p-4 sm:p-6 lg:p-8">
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-[var(--navy)]">Newsletters &amp; Broadcasts</h1>
+          <h1 className="text-2xl font-bold text-[var(--navy)]">Broadcasts</h1>
           <p className="mt-0.5 text-sm text-[var(--slate)]">
-            Send weekly learning roundups, open house invitations, and donor impact updates without external email tools.
+            School campaigns, weekly roundups, and community broadcasts without external email tools.
           </p>
         </div>
         {screen.kind === 'list' && (
@@ -781,7 +781,7 @@ export default function NewslettersClient({
                 setScreen({ kind: 'setup' })
               }}
             >
-              <Plus className="h-4 w-4" aria-hidden="true" /> New newsletter
+              <Plus className="h-4 w-4" aria-hidden="true" /> New broadcast
             </button>
           </div>
         )}
@@ -833,7 +833,7 @@ export default function NewslettersClient({
 
       {unavailable && screen.kind === 'list' && (
         <div className={card}>
-          <h2 className="text-base font-bold text-[var(--navy)]">Newsletters are not available yet</h2>
+          <h2 className="text-base font-bold text-[var(--navy)]">Broadcasts are not available yet</h2>
           <p className="mt-1 text-sm text-[var(--slate)]">{NOT_ON}</p>
         </div>
       )}
@@ -886,13 +886,13 @@ export default function NewslettersClient({
 
           <section className={card} aria-labelledby={`${uid}-list`}>
             <h2 id={`${uid}-list`} className="text-base font-bold text-[var(--navy)]">
-              Your newsletters
+              Your broadcasts
             </h2>
             {list === null ? (
-              <p className="mt-3 text-sm text-[var(--slate)]">Loading your newsletters...</p>
+              <p className="mt-3 text-sm text-[var(--slate)]">Loading your broadcasts...</p>
             ) : list.length === 0 ? (
               <p className="mt-3 text-sm text-[var(--slate)]">
-                No newsletters yet. Choose New newsletter to build your first draft from this week of learning or launch a campaign.
+                No broadcasts yet. Choose New broadcast to build your first draft from this week of learning or launch a campaign.
               </p>
             ) : (
               <ul className="mt-3 divide-y divide-[var(--line)]">
@@ -1040,7 +1040,7 @@ export default function NewslettersClient({
               <PenLine className="h-4 w-4" aria-hidden="true" />
             </span>
             <h2 id={`${uid}-studio`} className="text-base font-bold text-[var(--navy)]">
-              AI Newsletter Studio
+              AI Broadcast Studio
             </h2>
           </div>
           <label className="block text-sm font-medium text-[var(--navy)]">
@@ -1165,7 +1165,7 @@ export default function NewslettersClient({
                 />
               </label>
             </div>
-            <p className="mt-2 text-xs text-[var(--slate)]">Up to 93 days, so a weekly or a monthly newsletter both work.</p>
+            <p className="mt-2 text-xs text-[var(--slate)]">Up to 93 days, so a weekly or a monthly broadcast both work.</p>
           </fieldset>
           <label className="mt-4 block text-sm font-medium text-[var(--navy)]">
             Who is it for?
@@ -1201,7 +1201,7 @@ export default function NewslettersClient({
       )}
 
       {screen.kind === 'edit' && editing && (
-        <section aria-label="Newsletter editor" className="space-y-4">
+        <section aria-label="Broadcast editor" className="space-y-4">
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
@@ -1212,7 +1212,7 @@ export default function NewslettersClient({
                 setStatus(null)
               }}
             >
-              <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Back to newsletters
+              <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Back to broadcasts
             </button>
             <span className="text-sm text-[var(--slate)]">
               {formatRange(editing.dateFrom, editing.dateTo)} · {className(editing.classId || null)} ·{' '}
@@ -1304,7 +1304,7 @@ export default function NewslettersClient({
                 </div>
                 <p className="mt-2 text-xs text-[var(--slate)]">
                   {sendBlocked ||
-                    `This would reach ${families(known?.count ?? 0)}${known?.capped ? ' (the first 200; one newsletter reaches up to 200 families)' : ''}.${scheduleAvailable ? ' If you schedule it, this is an estimate: families are checked again when it is sent. ' : ' '}A test goes only to your own email.`}
+                    `This would reach ${families(known?.count ?? 0)}${known?.capped ? ' (the first 200; one broadcast reaches up to 200 families)' : ''}.${scheduleAvailable ? ' If you schedule it, this is an estimate: families are checked again when it is sent. ' : ' '}A test goes only to your own email.`}
                 </p>
               </div>
             </div>
@@ -1370,14 +1370,14 @@ export default function NewslettersClient({
             </ul>
           )}
 
-          <article aria-label="Newsletter designer" className="mx-auto w-full max-w-2xl space-y-4 rounded-[16px] border border-[var(--line)] bg-[var(--bg-soft)] p-3 sm:p-5">
+          <article aria-label="Broadcast designer" className="mx-auto w-full max-w-2xl space-y-4 rounded-[16px] border border-[var(--line)] bg-[var(--bg-soft)] p-3 sm:p-5">
             <header className="rounded-[12px] border border-[var(--line)] bg-white p-4 sm:p-5">
               <p className="px-2 text-xs font-semibold uppercase tracking-wide text-[var(--slate)]">
                 {schoolName.trim() || 'Your school'} · {formatRange(editing.dateFrom, editing.dateTo)}
               </p>
               <InlineText
-                label="Newsletter title"
-                placeholder="Newsletter title"
+                label="Broadcast title"
+                placeholder="Broadcast title"
                 className="mt-1 text-2xl font-bold leading-tight text-[var(--navy)]"
                 value={editing.title}
                 max={MAX_TITLE_LENGTH}
@@ -1403,7 +1403,7 @@ export default function NewslettersClient({
                 {s.imageUrl ? (
                   <figure className="mt-2 px-2">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={s.imageUrl} alt={s.imageCaption || s.heading || 'Newsletter photo'} className="max-h-80 w-full rounded-lg border border-[var(--line)] object-cover" />
+                    <img src={s.imageUrl} alt={s.imageCaption || s.heading || 'Broadcast photo'} className="max-h-80 w-full rounded-lg border border-[var(--line)] object-cover" />
                     <InlineText
                       label={`Section ${i + 1} photo caption`}
                       placeholder="Add a caption"
@@ -1582,7 +1582,7 @@ export default function NewslettersClient({
               </div>
             )}
             {editing.sections.length >= MAX_SECTIONS && !readOnly && (
-              <p className="text-xs text-[var(--slate)]">A newsletter can have up to {MAX_SECTIONS} sections.</p>
+              <p className="text-xs text-[var(--slate)]">A broadcast can have up to {MAX_SECTIONS} sections.</p>
             )}
           </article>
 
@@ -1602,7 +1602,7 @@ export default function NewslettersClient({
           <details className={card}>
             <summary className="cursor-pointer text-sm font-semibold text-[var(--navy)]">Plain-text version</summary>
             <pre
-              aria-label="Newsletter preview"
+              aria-label="Broadcast preview"
               className="mt-2 max-h-[50vh] overflow-auto whitespace-pre-wrap break-words rounded-lg bg-[var(--bg-soft)] p-4 font-sans text-sm leading-relaxed text-[var(--navy)]"
             >
               {renderNewsletterText({ title: editing.title, date_from: editing.dateFrom, date_to: editing.dateTo, sections: editing.sections })}

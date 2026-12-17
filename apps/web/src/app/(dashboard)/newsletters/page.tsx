@@ -32,11 +32,11 @@ export default async function NewslettersPage() {
   } catch {
     return (
       <p role="alert" className="p-8 text-red-700">
-        Newsletters could not be loaded. Refresh to try again.
+        Broadcasts could not be loaded. Refresh to try again.
       </p>
     )
   }
-  if (!result.ok) return <Notice title="Newsletters" body={result.error} />
+  if (!result.ok) return <Notice title="Broadcasts" body={result.error} />
 
   let today = new Date().toISOString().slice(0, 10)
   let timeZone: string = DEFAULT_TIME_ZONE

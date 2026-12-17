@@ -95,12 +95,12 @@ test('page: operator only with the redirect and notice pattern', () => {
   assert.match(page, /!isOperatorRole\(role\)\) redirect\(getRoleHomePath\(role\)\)/)
   assert.match(page, /if \(!user\) redirect\('\/login'\)/)
   assert.match(page, /newsletterContext\(\)/)
-  assert.match(page, /<Notice title="Newsletters"/)
+  assert.match(page, /<Notice title="Broadcasts"/)
   assert.ok(existsSync(file('src/app/(dashboard)/newsletters/loading.tsx')))
 })
 
 test('client: 503 message, sending note, read-only sent, accessible status and counters', () => {
-  assert.match(client, /Newsletters aren't switched on for this school yet\. Ask your Doodlepad administrator\./)
+  assert.match(client, /Broadcasts aren't switched on for this school yet\. Ask your Doodlepad administrator\./)
   assert.match(client, /This draft has not been sent to families\./) // NL-2 replaced the NL-1 "Sending comes next" note
   assert.match(client, /aria-live="polite"/)
   assert.match(client, /status === 'sent'/)
@@ -130,7 +130,7 @@ test('brand: no sparkles or wands in the new files', () => {
 })
 
 test('NL-2 adds the nav entries; roles.ts needed no change', () => {
-  assert.match(src('src/lib/navigation.ts'), /href: '\/newsletters', label: 'Newsletters'/)
-  assert.match(src('src/lib/navigation.ts'), /href: '\/parents\/newsletters', label: 'Newsletters'/)
+  assert.match(src('src/lib/navigation.ts'), /href: '\/newsletters', label: 'Broadcasts'/)
+  assert.match(src('src/lib/navigation.ts'), /href: '\/parents\/newsletters', label: 'Broadcasts'/)
   assert.doesNotMatch(src('src/lib/auth/roles.ts'), /newsletters/)
 })

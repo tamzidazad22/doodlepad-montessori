@@ -81,7 +81,7 @@ test('parent navigation has a section for each page', () => {
     ['My Child', 'Family & School'],
   )
   const links = groups.flatMap((g) => g.links)
-  assert.deepEqual(links.map((l) => l.label), ['Home', 'Daily Feed', 'Schedule', 'Messages', 'Newsletters', 'Forms', 'Billing', 'Parent Education', 'My Family'])
+  assert.deepEqual(links.map((l) => l.label), ['Home', 'Daily Feed', 'Schedule', 'Messages', 'Broadcasts', 'Forms', 'Billing', 'Parent Education', 'My Family'])
   for (const l of links) assert.equal(nav.navigationSection('parent', l.href, ''), l.section, l.href)
 })
 

@@ -3,8 +3,8 @@ import { resolvePublicSchool } from '@/lib/newsletter-subscribers-server'
 import SubscribeForm from './SubscribeForm'
 
 export const metadata: Metadata = {
-  title: 'Subscribe to School Updates | Doodlepad',
-  description: 'Join our microschool newsletter for campus updates, open house invitations, and community stories.',
+  title: 'Subscribe to School Broadcasts | Doodlepad',
+  description: 'Join our microschool broadcasts for campus updates, open house invitations, and community stories.',
 }
 
 export const dynamic = 'force-dynamic'
@@ -31,7 +31,7 @@ export default async function PublicNewsletterSubscribePage({
             />
           )}
           <p className="text-xs font-semibold uppercase tracking-widest text-emerald-700">
-            Community &amp; Family Updates
+            Subscribe to School Broadcasts
           </p>
           <h1 className="mt-1.5 text-2xl font-bold tracking-tight text-slate-900">{schoolName}</h1>
           <p className="mt-2 text-sm leading-relaxed text-slate-600">
