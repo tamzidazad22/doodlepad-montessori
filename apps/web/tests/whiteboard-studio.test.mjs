@@ -58,12 +58,12 @@ test('the whiteboard link follows the curriculum module and submodule gates', ()
   assert.equal(has({ curriculum: true, 'curriculum.whiteboard_studio': true }), true)
 })
 
-test('whiteboard routes highlight their own section and only teaching staff can open them', () => {
+test('whiteboard routes highlight their own section and allow student redirects', () => {
   assert.equal(nav.navigationSection('operator', '/whiteboard'), 'whiteboard')
   assert.equal(nav.navigationSection('teacher_guide', '/whiteboard'), 'whiteboard')
   assert.equal(roles.canAccessPath('teacher_guide', '/whiteboard'), true)
   assert.equal(roles.canAccessPath('operator', '/whiteboard'), true)
-  assert.equal(roles.canAccessPath('student', '/whiteboard'), false)
+  assert.equal(roles.canAccessPath('student', '/whiteboard'), true)
   assert.equal(roles.canAccessPath('parent', '/whiteboard'), false)
   // The student surface lives under its own whiteboard section.
   assert.equal(roles.canAccessPath('student', '/student-work/whiteboard'), true)

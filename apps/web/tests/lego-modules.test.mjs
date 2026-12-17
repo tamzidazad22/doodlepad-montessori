@@ -61,13 +61,19 @@ test('module categories and settings cover all 12 modules', () => {
   const settingKeys = m.MODULE_SETTINGS.map((s) => s.key)
   assert.deepEqual(settingKeys.sort(), [...m.ALL_MODULE_KEYS].sort())
 
-  const categoryIds = m.MODULE_CATEGORIES.map((c) => c.id)
-  assert.deepEqual(categoryIds, ['academics', 'care', 'operations', 'finances', 'community'])
+  assert.deepEqual(m.MODULE_CATEGORIES.map(({ id, modules }) => [id, modules]), [
+    ['community', ['communication', 'feed']],
+    ['admissions', ['forms']],
+    ['academics', ['curriculum', 'portfolios', 'gradebook']],
+    ['operations', ['attendance', 'scheduling', 'daily_care', 'health_safety']],
+    ['finances', ['billing', 'vouchers_esa']],
+  ])
 
   for (const s of m.MODULE_SETTINGS) {
     assert.ok(s.label && typeof s.label === 'string', `${s.key} has label`)
     assert.ok(s.description && typeof s.description === 'string', `${s.key} has description`)
-    assert.ok(categoryIds.includes(s.category), `${s.key} category ${s.category} is valid`)
+    const category = m.MODULE_CATEGORIES.find((c) => c.id === s.category)
+    assert.ok(category?.modules.includes(s.key), `${s.key} belongs to ${s.category}`)
     assert.ok(Array.isArray(s.archetypes), `${s.key} has archetypes array`)
   }
 

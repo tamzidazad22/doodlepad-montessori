@@ -118,13 +118,13 @@ export interface SubmoduleDefinition {
 }
 
 export const DOMAINS: DomainDefinition[] = [
+  { key: 'community', name: 'Communication' },
   { key: 'admissions', name: 'Students & Admissions' },
-  { key: 'academics', name: 'Learning & Academics' },
+  { key: 'multi_program', name: 'Campus Management' },
+  { key: 'academics', name: 'Learning & Studios' },
   { key: 'operations', name: 'Daily Operations & Care' },
-  { key: 'finance', name: 'Finance & Staff' },
-  { key: 'community', name: 'Community & Communications' },
-  { key: 'administration', name: 'Administration & Governance' },
-  { key: 'multi_program', name: 'Multi-Program Campus Operations' },
+  { key: 'finance', name: 'Finance' },
+  { key: 'administration', name: 'Administration' },
 ]
 
 export const MODULE_DEFINITIONS: ModuleDefinition[] = [
@@ -374,7 +374,7 @@ export const DEFAULT_MODULE_VISIBILITY: ModuleVisibility = {
   ...ARCHETYPE_PRESETS.microschool,
 }
 
-export type ModuleCategoryKey = 'academics' | 'care' | 'operations' | 'finances' | 'community'
+export type ModuleCategoryKey = 'academics' | 'care' | 'operations' | 'finances' | 'community' | 'admissions'
 
 export interface ModuleCategory {
   id: ModuleCategoryKey
@@ -385,34 +385,34 @@ export interface ModuleCategory {
 
 export const MODULE_CATEGORIES: ModuleCategory[] = [
   {
-    id: 'academics',
-    label: 'Academics & Pedagogy',
-    description: 'Curriculum design, project portfolios, and student assessment.',
-    modules: ['portfolios', 'curriculum', 'gradebook'],
+    id: 'community',
+    label: 'Communication',
+    description: 'Direct messaging, announcements, and family photo stream.',
+    modules: ['communication', 'feed'],
   },
   {
-    id: 'care',
-    label: 'Care & Wellness',
-    description: 'Daily infant/toddler routines, health alerts, and emergency contacts.',
-    modules: ['daily_care', 'health_safety'],
+    id: 'admissions',
+    label: 'Students & Admissions',
+    description: 'Digital forms, enrollment packets, and liability waivers.',
+    modules: ['forms'],
+  },
+  {
+    id: 'academics',
+    label: 'Learning & Studios',
+    description: 'Curriculum design, project portfolios, and student assessment.',
+    modules: ['curriculum', 'portfolios', 'gradebook'],
   },
   {
     id: 'operations',
-    label: 'School Operations',
+    label: 'Daily Operations & Care',
     description: 'Attendance rosters, check-in kiosks, and studio timetables.',
-    modules: ['attendance', 'scheduling'],
+    modules: ['attendance', 'scheduling', 'daily_care', 'health_safety'],
   },
   {
     id: 'finances',
-    label: 'Tuition & Funding',
+    label: 'Finance',
     description: 'Invoicing, autopay, and state choice scholarship vouchers.',
     modules: ['billing', 'vouchers_esa'],
-  },
-  {
-    id: 'community',
-    label: 'Community & Enrollment',
-    description: 'Family photo stream, messaging, and digital enrollment forms.',
-    modules: ['communication', 'feed', 'forms'],
   },
 ]
 
@@ -450,14 +450,14 @@ export const MODULE_SETTINGS: ModuleSetting[] = [
     key: 'daily_care',
     label: 'Daily Care & Activity Logs',
     description: 'Nap times, bottle feedings, diapering, meal logs, and milestone updates for early learners.',
-    category: 'care',
+    category: 'operations',
     archetypes: ['childcare'],
   },
   {
     key: 'health_safety',
     label: 'Health & Safety',
     description: 'Medical alerts, severe allergies, immunization records, and emergency pickup contacts.',
-    category: 'care',
+    category: 'operations',
     archetypes: ['microschool', 'hybrid_microschool', 'childcare', 'elementary'],
   },
   {
@@ -506,7 +506,7 @@ export const MODULE_SETTINGS: ModuleSetting[] = [
     key: 'forms',
     label: 'Forms & Waivers',
     description: 'Digital enrollment packets, medical releases, field trip permission slips, and waivers.',
-    category: 'community',
+    category: 'admissions',
     archetypes: ['microschool', 'hybrid_microschool', 'childcare', 'elementary'],
   },
 ]

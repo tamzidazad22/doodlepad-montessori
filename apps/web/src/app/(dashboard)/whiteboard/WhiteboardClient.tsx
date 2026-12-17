@@ -2474,11 +2474,11 @@ function Studio({
                         {boardSession ? (
                           isFuture ? (
                             <span className="inline-flex items-center gap-1 rounded-md border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-700">
-                              Upcoming: {dateLabel(boardSession.starts_at)} · {boardSession.title}
+                              🔮 Upcoming: {dateLabel(boardSession.starts_at)} · {boardSession.title}
                             </span>
                           ) : (
                             <span className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-600">
-                              Past: {dateLabel(boardSession.starts_at)} · {boardSession.title}
+                              📅 Past: {dateLabel(boardSession.starts_at)} · {boardSession.title}
                             </span>
                           )
                         ) : (
