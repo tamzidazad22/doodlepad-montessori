@@ -580,7 +580,7 @@ export default function ClassesClient({
   }
 
   return (
-    <div className={compact ? 'space-y-5' : 'mx-auto max-w-6xl space-y-6 p-4 md:p-8'}>
+    <div className={compact ? 'space-y-5' : 'mx-auto max-w-6xl space-y-6 p-4 sm:p-6 md:p-8'}>
       {/* Dashboard Top Header */}
       {!compact && !editor && (
         <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--line)] pb-5">

@@ -316,11 +316,11 @@ export function TeacherDoorAttendanceCard({
                     )}
                   </div>
 
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
                       onClick={() => setPickupsFor(student)}
-                      className="flex min-h-[36px] items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 active:scale-95"
+                      className="flex w-full sm:w-auto min-h-[44px] items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 active:scale-95"
                     >
                       <UserCheck className="h-3.5 w-3.5" />
                       Pickups
@@ -330,7 +330,7 @@ export function TeacherDoorAttendanceCard({
                         type="button"
                         onClick={() => handleStudentCheck(student.id, 'in')}
                         disabled={isPending}
-                        className="flex min-h-[36px] items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 active:scale-95 disabled:opacity-50"
+                        className="flex w-full sm:w-auto min-h-[44px] items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 active:scale-95 disabled:opacity-50"
                       >
                         <LogIn className="h-3.5 w-3.5" />
                         Check in
@@ -341,7 +341,7 @@ export function TeacherDoorAttendanceCard({
                         type="button"
                         onClick={() => handleStudentCheck(student.id, 'out')}
                         disabled={isPending}
-                        className="flex min-h-[36px] items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 active:scale-95 disabled:opacity-50"
+                        className="flex w-full sm:w-auto min-h-[44px] items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 active:scale-95 disabled:opacity-50"
                       >
                         <LogOut className="h-3.5 w-3.5" />
                         Check out
@@ -353,7 +353,7 @@ export function TeacherDoorAttendanceCard({
                           <button
                             type="button"
                             disabled={isPending}
-                            className="min-h-[36px] rounded-lg px-2 py-1.5 text-xs font-semibold text-slate-500 hover:bg-slate-100 hover:text-slate-800 disabled:opacity-50"
+                            className="w-full sm:w-auto min-h-[44px] rounded-lg px-2 py-1.5 text-xs font-semibold text-slate-500 hover:bg-slate-100 hover:text-slate-800 disabled:opacity-50"
                           >
                             Undo / fix time
                           </button>

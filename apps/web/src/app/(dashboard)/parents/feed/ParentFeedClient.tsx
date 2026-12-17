@@ -107,7 +107,7 @@ export default function ParentFeedClient({
   return (
     <div className="space-y-6">
       {/* Selector Toolbar: Child Dropdown & Date Dropdown — STRICT NO PILL FILTERS */}
-      <div className="grid grid-cols-1 gap-3 rounded-[12px] border border-[var(--line)] bg-white p-4 shadow-xs sm:flex sm:flex-wrap sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-2.5 rounded-[12px] border border-[var(--line)] bg-white p-4 shadow-xs sm:flex-row sm:items-center sm:justify-between">
         {/* Child Selector */}
         {childrenList.length > 1 ? (
           <div className="flex min-w-0 items-center gap-2">
@@ -216,7 +216,7 @@ export default function ParentFeedClient({
         </div>
 
         {dateFiltered.length === 0 ? (
-          <div className="rounded-[13px] border border-dashed border-[var(--line)] bg-white p-12 text-center shadow-xs">
+          <div className="rounded-[13px] border border-dashed border-[var(--line)] bg-white p-6 sm:p-12 text-center shadow-xs">
             <Clock className="mx-auto h-8 w-8 text-slate-300" />
             <h3 className="mt-3 text-base font-bold text-[var(--navy)]">
               No daily moments posted yet for {isToday ? 'today' : selectedDate}

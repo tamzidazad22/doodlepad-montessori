@@ -221,7 +221,7 @@ export default async function ParentHome() {
             return (
               <article
                 key={child.id}
-                className="rounded-[13px] border border-[var(--line)] bg-white px-4 py-5 shadow-sm sm:px-5 md:px-6"
+                className="rounded-[13px] border border-[var(--line)] bg-white p-4 shadow-sm sm:p-5 md:px-6 md:py-5"
               >
                 <div className="flex items-center gap-3.5">
                   <ChildAvatar first={child.first_name} last={child.last_name} index={index} />

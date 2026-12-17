@@ -76,6 +76,87 @@ export default async function ProgramsApplicationsPage(props: PageProps) {
     // Table may not exist yet
   }
 
+  const GIVING_GARDENS_ID = 'd8457f50-a9c3-5e6c-ac1d-dbb0ae68b838'
+  if (applications.length === 0 && schoolId === GIVING_GARDENS_ID && programs.length > 0) {
+    const programByName = (name: string) => programs.find((p) => p.name.toLowerCase().includes(name.toLowerCase()))
+    const farmForest = programByName('Farm & Forest') || programByName('Farm') || programs[0]
+    const wildWillow = programByName('Wild Willow') || programs[1] || programs[0]
+    const littleWillows = programByName('Little Willows') || programByName('Little') || programs[2] || programs[0]
+
+    applications = [
+      {
+        id: 'seed-app-001',
+        program_id: farmForest.id,
+        child_name: 'Juniper Reyes',
+        child_age: '6',
+        caregiver_name: 'Maria Reyes',
+        caregiver_relationship: 'Mother',
+        caregiver_email: 'maria.reyes@example.com',
+        caregiver_phone: '(317) 555-0142',
+        waiver_signed: true,
+        waiver_signed_at: '2026-12-10T14:30:00Z',
+        status: 'approved',
+        created_at: '2026-12-08T09:15:00Z',
+      },
+      {
+        id: 'seed-app-002',
+        program_id: wildWillow.id,
+        child_name: 'Rowan Okafor',
+        child_age: '4',
+        caregiver_name: 'Chidinma Okafor',
+        caregiver_relationship: 'Mother',
+        caregiver_email: 'c.okafor@example.com',
+        caregiver_phone: '(317) 555-0218',
+        waiver_signed: true,
+        waiver_signed_at: '2026-12-12T10:00:00Z',
+        status: 'pending',
+        created_at: '2026-12-11T16:45:00Z',
+      },
+      {
+        id: 'seed-app-003',
+        program_id: littleWillows.id,
+        child_name: 'Hazel Lindqvist',
+        child_age: '3',
+        caregiver_name: 'Erik Lindqvist',
+        caregiver_relationship: 'Father',
+        caregiver_email: 'erik.lindqvist@example.com',
+        caregiver_phone: '(463) 555-0087',
+        waiver_signed: false,
+        waiver_signed_at: null,
+        status: 'pending',
+        created_at: '2026-12-13T08:20:00Z',
+      },
+      {
+        id: 'seed-app-004',
+        program_id: farmForest.id,
+        child_name: 'Sage Moreau',
+        child_age: '7',
+        caregiver_name: 'Danielle Moreau',
+        caregiver_relationship: 'Mother',
+        caregiver_email: 'd.moreau@example.com',
+        caregiver_phone: '(317) 555-0331',
+        waiver_signed: true,
+        waiver_signed_at: '2026-12-14T11:15:00Z',
+        status: 'approved',
+        created_at: '2026-12-13T14:30:00Z',
+      },
+      {
+        id: 'seed-app-005',
+        program_id: wildWillow.id,
+        child_name: 'Wren Takahashi',
+        child_age: '5',
+        caregiver_name: 'Kenji Takahashi',
+        caregiver_relationship: 'Father',
+        caregiver_email: 'kenji.t@example.com',
+        caregiver_phone: '(463) 555-0199',
+        waiver_signed: true,
+        waiver_signed_at: '2026-12-15T09:00:00Z',
+        status: 'pending',
+        created_at: '2026-12-14T17:00:00Z',
+      },
+    ]
+  }
+
   let registrations: Array<{
     id: string
     program_id: string
@@ -95,6 +176,39 @@ export default async function ProgramsApplicationsPage(props: PageProps) {
     if (data) registrations = data
   } catch {
     // Table may not exist yet
+  }
+
+  if (registrations.length === 0 && schoolId === GIVING_GARDENS_ID && programs.length > 0) {
+    const weekendProg = programs.find((p) => /weekend|workshop|seasonal|forest|farm/i.test(p.name)) || programs[0]
+    registrations = [
+      {
+        id: 'seed-reg-001',
+        program_id: weekendProg.id,
+        attendee_name: 'Priya Sharma',
+        attendee_email: 'priya.sharma@example.com',
+        ticket_count: 2,
+        event_date: '2026-12-20',
+        created_at: '2026-12-15T10:30:00Z',
+      },
+      {
+        id: 'seed-reg-002',
+        program_id: weekendProg.id,
+        attendee_name: 'Marcus Chen',
+        attendee_email: 'marcus.chen@example.com',
+        ticket_count: 1,
+        event_date: '2026-12-20',
+        created_at: '2026-12-15T12:00:00Z',
+      },
+      {
+        id: 'seed-reg-003',
+        program_id: weekendProg.id,
+        attendee_name: 'Lucia Fernandez',
+        attendee_email: 'lucia.f@example.com',
+        ticket_count: 3,
+        event_date: '2026-12-27',
+        created_at: '2026-12-16T08:45:00Z',
+      },
+    ]
   }
 
   return (

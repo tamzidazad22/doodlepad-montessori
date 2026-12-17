@@ -29,11 +29,11 @@ export default function ParentFamily({
   )
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4 sm:space-y-5">
       {families.map((family) => (
         <section
           key={family.id}
-          className="rounded-[13px] border border-[var(--line)] bg-white p-5"
+          className="rounded-[13px] border border-[var(--line)] bg-white p-4 sm:p-5"
           aria-label={`${family.name}’s family`}
         >
           <h2 className="mb-3 text-lg font-extrabold text-[var(--navy)]">

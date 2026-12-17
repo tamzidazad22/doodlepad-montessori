@@ -179,7 +179,7 @@ export default function ProgramsApplicationsClient({
                 key={program.id}
                 className="rounded-xl border border-[var(--line)] bg-white shadow-sm"
               >
-                <div className="flex items-center justify-between gap-4 border-b border-slate-100 px-6 py-4">
+                <div className="flex flex-col gap-3 border-b border-slate-100 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:px-6">
                   <div className="min-w-0">
                     <h2 className="text-sm font-bold text-[var(--navy)] truncate">
                       {program.name}
@@ -191,7 +191,7 @@ export default function ProgramsApplicationsClient({
                   <button
                     type="button"
                     onClick={() => void copyApplicationLink(program.id)}
-                    className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-all ${
+                    className={`inline-flex w-full sm:w-auto justify-center items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-all ${
                       isCopied
                         ? 'border-emerald-300 bg-emerald-50 text-emerald-700'
                         : 'border-[var(--line)] bg-slate-50 text-[var(--navy)] hover:bg-slate-100'
@@ -226,7 +226,7 @@ export default function ProgramsApplicationsClient({
                             aria-expanded={isExpanded}
                             aria-controls={`application-details-${app.id}`}
                             onClick={() => setExpandedId(isExpanded ? null : app.id)}
-                            className="flex w-full items-center justify-between gap-4 px-6 py-3 text-left transition-colors hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-500"
+                            className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-500 sm:gap-4 sm:px-6"
                           >
                             <div className="min-w-0">
                               <p className="truncate text-sm font-medium text-[var(--navy)]">
@@ -238,7 +238,7 @@ export default function ProgramsApplicationsClient({
                                   : `${app.caregiver_name} · ${app.caregiver_email}`}
                               </p>
                             </div>
-                            <div className="flex shrink-0 items-center gap-2">
+                            <div className="flex shrink-0 flex-wrap items-center gap-2">
                               <span
                                 className={`inline-flex rounded-full border px-2 py-1 text-[10px] font-semibold ${
                                   app.waiver_signed
@@ -337,7 +337,7 @@ export default function ProgramsApplicationsClient({
                 key={program.id}
                 className="rounded-xl border border-[var(--line)] bg-white shadow-sm"
               >
-                <div className="flex items-center justify-between gap-4 border-b border-slate-100 px-6 py-4">
+                <div className="flex flex-col gap-3 border-b border-slate-100 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:px-6">
                   <div className="min-w-0">
                     <h2 className="text-sm font-bold text-[var(--navy)] truncate">
                       {program.name}
@@ -349,7 +349,7 @@ export default function ProgramsApplicationsClient({
                   <button
                     type="button"
                     onClick={() => void copyDropinLink(program.id)}
-                    className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-all ${
+                    className={`inline-flex w-full sm:w-auto justify-center items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-all ${
                       isCopied
                         ? 'border-emerald-300 bg-emerald-50 text-emerald-700'
                         : 'border-[var(--line)] bg-slate-50 text-[var(--navy)] hover:bg-slate-100'
