@@ -51,6 +51,24 @@ test('parseTargetGroupIds validates and deduplicates custom group ids', () => {
   assert.deepEqual([...ext.parseTargetGroupIds(['grp-1', ' grp-1 ', '', 123, 'grp-2'])], ['grp-1', 'grp-2'])
 })
 
+test('parseTargetProgramIds validates and deduplicates program ids', () => {
+  assert.deepEqual([...ext.parseTargetProgramIds(null)], [])
+  assert.deepEqual([...ext.parseTargetProgramIds(['prog-1', ' prog-1 ', '', 123, 'prog-2'])], ['prog-1', 'prog-2'])
+  assert.deepEqual([...ext.parseTargetProgramIds('prog-1,prog-2, prog-1 ')], ['prog-1', 'prog-2'])
+})
+
+test('parseTargetMemberEmails validates, cleans, lowercases and deduplicates emails', () => {
+  assert.deepEqual([...ext.parseTargetMemberEmails(null)], [])
+  assert.deepEqual(
+    [...ext.parseTargetMemberEmails(['Parent@Example.com ', 'parent@example.com', 'invalid-email', 'Other@School.org'])],
+    ['parent@example.com', 'other@school.org'],
+  )
+  assert.deepEqual(
+    [...ext.parseTargetMemberEmails('Parent@Example.com, other@school.org , parent@example.com')],
+    ['parent@example.com', 'other@school.org'],
+  )
+})
+
 test('cta sections validate safe URLs, reject javascript: URLs, and render in email HTML & plain text', () => {
   const ok = nl.validateSection({
     id: 'cta-1',

@@ -6,7 +6,7 @@ import { addDays, localDateTime } from '@/lib/week-calendar'
 import { listThemes } from '@/lib/weekly-theme-server'
 import { isNewsletterId } from '@/lib/newsletter-access'
 import { rangeError, type DraftSession, type DraftSkill, type Newsletter, type NewsletterInput, type NewsletterSummary } from '@/lib/newsletter'
-import { parseTargetAudiences, parseTargetGroupIds, type ExternalAudienceTag, type TargetAudienceKey } from '@/lib/external-audience'
+import { parseTargetAudiences, parseTargetGroupIds, parseTargetProgramIds, parseTargetMemberEmails, type ExternalAudienceTag, type TargetAudienceKey, type ProgramMember } from '@/lib/external-audience'
 import { getProspectiveInquiryEmails, listSchoolAudienceGroups, listSchoolSubscribers } from '@/lib/newsletter-subscribers-server'
 import type { WeeklyTheme } from '@/lib/weekly-theme'
 
@@ -224,13 +224,17 @@ export async function resolveNewsletterAudienceRecipients(
   classId: string | null,
   targetAudiences?: TargetAudienceKey[],
   targetGroupIds?: string[],
+  targetProgramIds?: string[],
+  targetProgramMemberEmails?: string[],
 ): Promise<NewsletterRecipients | NewsletterFailure> {
   const db = admin()
   const groupIds = parseTargetGroupIds(targetGroupIds)
+  const programIds = parseTargetProgramIds(targetProgramIds)
+  const programMemberEmails = parseTargetMemberEmails(targetProgramMemberEmails)
   const audiences =
     targetAudiences && targetAudiences.length > 0
       ? parseTargetAudiences(targetAudiences)
-      : groupIds.length > 0
+      : groupIds.length > 0 || programIds.length > 0
         ? ([] as TargetAudienceKey[])
         : (['enrolled'] as TargetAudienceKey[])
   const includeEnrolled = audiences.includes('enrolled')
@@ -272,6 +276,11 @@ export async function resolveNewsletterAudienceRecipients(
     if (failed) return { ok: false, error: 'The families could not be loaded.', status: 500 }
   }
 
+  if (programIds.length > 0) {
+    const progRows = await resolveProgramAudienceRows(schoolId, programIds, programMemberEmails)
+    rows.push(...progRows)
+  }
+
   if (externalTags.size > 0) {
     const { subscribers } = await listSchoolSubscribers(schoolId)
     for (const sub of subscribers) {
@@ -303,6 +312,8 @@ export async function resolveNewsletterAudienceRecipients(
   ]
   return { ok: true, emails: unique.slice(0, MAX_RECIPIENTS), total: unique.length, className }
 }
+
+
 
 // ---------------------------------------------------------------------------------------------
 // Auto-fill inputs
@@ -432,4 +443,162 @@ export async function gatherNewsletterInputs(
   }
 
   return { themes, sessions, skills }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Program Audience Resolution
+
+export type { ProgramMember }
+
+const PROGRAM_ROSTER_COLUMNS = 'id,student_ids'
+const PROGRAM_MEMBER_COLUMNS = 'id,name,program_id,student_ids'
+
+export async function resolveProgramAudienceRows(
+  schoolId: string,
+  programIds: string[],
+  allowedAddresses: string[],
+): Promise<Array<{ email: string }>> {
+  const db = admin()
+  const { data: progClasses } = await db
+    .from('school_classes')
+    .select(PROGRAM_ROSTER_COLUMNS)
+    .eq('school_id', schoolId)
+    .eq('archived', false)
+    .in('program_id', programIds)
+  const studentIds = new Set<string>()
+  for (const c of (progClasses ?? []) as { student_ids: string[] | null }[]) {
+    for (const sid of c.student_ids ?? []) {
+      if (typeof sid === 'string' && sid) studentIds.add(sid)
+    }
+  }
+  const familyIds = new Set<string>()
+  for (const ids of chunks([...studentIds], CHUNK)) {
+    const kids = await db
+      .from('students')
+      .select('family_id')
+      .eq('school_id', schoolId)
+      .eq('status', 'active')
+      .in('id', ids)
+    for (const k of (kids.data ?? []) as { family_id: string | null }[]) {
+      if (k.family_id) familyIds.add(k.family_id)
+    }
+  }
+  const rows: Array<{ email: string }> = []
+  for (const ids of chunks([...familyIds], CHUNK)) {
+    const fams = await db
+      .from('families')
+      .select('email')
+      .eq('school_id', schoolId)
+      .eq('status', 'active')
+      .in('id', ids)
+    for (const f of (fams.data ?? []) as { email: unknown }[]) {
+      if (typeof f.email === 'string' && f.email.includes('@')) {
+        rows.push({ email: f.email.trim().toLowerCase() })
+      }
+    }
+  }
+  const allowed = allowedAddresses.length > 0 ? new Set(allowedAddresses) : null
+  if (!allowed) return rows
+  return rows.filter((r) => allowed.has(r.email))
+}
+
+export async function getProgramMembersForSchool(
+  schoolId: string,
+  programId?: string,
+): Promise<ProgramMember[]> {
+  const db = admin()
+  let query = db
+    .from('school_classes')
+    .select(PROGRAM_MEMBER_COLUMNS)
+    .eq('school_id', schoolId)
+    .eq('archived', false)
+  if (programId) {
+    query = query.eq('program_id', programId)
+  } else {
+    query = query.not('program_id', 'is', null)
+  }
+  const { data: classesData, error: cErr } = await query
+  if (cErr || !classesData) return []
+
+  const classMap = new Map<string, { id: string; name: string; program_id: string }>()
+  const studentToClass = new Map<string, { classId: string; className: string; programId: string }>()
+  const allStudentIds: string[] = []
+
+  for (const c of classesData as Array<{ id: string; name: string; program_id: string | null; student_ids: string[] | null }>) {
+    if (!c.program_id) continue
+    classMap.set(c.id, { id: c.id, name: c.name, program_id: c.program_id })
+    for (const sid of c.student_ids ?? []) {
+      if (typeof sid === 'string' && sid) {
+        allStudentIds.push(sid)
+        studentToClass.set(sid, { classId: c.id, className: c.name, programId: c.program_id })
+      }
+    }
+  }
+
+  if (allStudentIds.length === 0) return []
+
+  const uniqueStudentIds = Array.from(new Set(allStudentIds))
+  const students: Array<{ id: string; first_name: string | null; last_name: string | null; family_id: string | null }> = []
+
+  for (const ids of chunks(uniqueStudentIds, CHUNK)) {
+    const { data: sData } = await db
+      .from('students')
+      .select('id,first_name,last_name,family_id')
+      .eq('school_id', schoolId)
+      .eq('status', 'active')
+      .in('id', ids)
+    if (sData) students.push(...sData)
+  }
+
+  const familyIds = Array.from(new Set(students.map((s) => s.family_id).filter((fid): fid is string => Boolean(fid))))
+  const familiesMap = new Map<string, { id: string; name: string; email: string }>()
+
+  for (const ids of chunks(familyIds, CHUNK)) {
+    const { data: fData } = await db
+      .from('families')
+      .select('id,name,email')
+      .eq('school_id', schoolId)
+      .eq('status', 'active')
+      .in('id', ids)
+    if (fData) {
+      for (const f of fData) {
+        if (typeof f.email === 'string' && f.email.includes('@')) {
+          familiesMap.set(f.id, {
+            id: f.id,
+            name: f.name || f.email.split('@')[0] || 'Family',
+            email: f.email.trim().toLowerCase(),
+          })
+        }
+      }
+    }
+  }
+
+  const seenKeys = new Set<string>()
+  const results: ProgramMember[] = []
+
+  for (const s of students) {
+    if (!s.family_id) continue
+    const fam = familiesMap.get(s.family_id)
+    if (!fam) continue
+    const classInfo = studentToClass.get(s.id)
+    if (!classInfo) continue
+
+    const studentName = [s.first_name, s.last_name].filter(Boolean).join(' ') || 'Student'
+    const dedupeKey = `${classInfo.programId}:${fam.email}`
+    if (seenKeys.has(dedupeKey)) continue
+    seenKeys.add(dedupeKey)
+
+    results.push({
+      id: `${classInfo.programId}:${fam.id}:${s.id}`,
+      programId: classInfo.programId,
+      familyId: fam.id,
+      address: fam.email,
+      familyName: fam.name,
+      studentName,
+      className: classInfo.className,
+    })
+  }
+
+  results.sort((a, b) => a.familyName.localeCompare(b.familyName))
+  return results
 }

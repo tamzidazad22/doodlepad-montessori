@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useId, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 import {
   ArrowDown,
   ArrowLeft,
@@ -56,14 +56,16 @@ import {
   type AudienceGroup,
   type ExternalAudienceTag,
   type ExternalContact,
+  type ProgramMember,
   type TargetAudienceKey,
 } from '@/lib/external-audience'
+import type { Program } from '@/lib/classes'
 import NewsletterSectionSettings from './NewsletterSectionSettings'
 import SubscribersAndSegmentsPanel, { type DatabaseContact, type SubscriberCounts } from './SubscribersAndSegmentsPanel'
 import { RichContentEditor } from '@/components/ui/RichContentEditor'
 import { RichContentRenderer } from '@/components/ui/RichContentRenderer'
 
-type ClassOption = { id: string; name: string }
+type ClassOption = { id: string; name: string; program_id?: string | null }
 type Editing = {
   id: string | null
   version: number
@@ -218,6 +220,7 @@ function Counter({ value, max }: { value: number; max: number }) {
 
 export default function NewslettersClient({
   classes,
+  programs = [],
   today,
   schoolId = '',
   schoolName,
@@ -226,6 +229,7 @@ export default function NewslettersClient({
   scheduleAvailable,
 }: {
   classes: ClassOption[]
+  programs?: Program[]
   today: string
   schoolId?: string
   schoolName: string
@@ -254,6 +258,11 @@ export default function NewslettersClient({
   const [loadingGroups, setLoadingGroups] = useState(true)
   const [targetAudiences, setTargetAudiences] = useState<TargetAudienceKey[]>(['enrolled'])
   const [targetGroupIds, setTargetGroupIds] = useState<string[]>([])
+  const [targetProgramIds, setTargetProgramIds] = useState<string[]>([])
+  const [selectedProgramMemberKeys, setSelectedProgramMemberKeys] = useState<Record<string, string[]>>({})
+  const [programMembers, setProgramMembers] = useState<Record<string, ProgramMember[]>>({})
+  const [loadingProgramMembers, setLoadingProgramMembers] = useState(false)
+  const [openProgramPickerId, setOpenProgramPickerId] = useState<string | null>(null)
   const [copiedLink, setCopiedLink] = useState(false)
   const [confirming, setConfirming] = useState(false)
   const [scheduling, setScheduling] = useState(false)
@@ -297,6 +306,20 @@ export default function NewslettersClient({
     }
   }, [])
 
+  const loadProgramMembers = useCallback(async () => {
+    setLoadingProgramMembers(true)
+    const res = await request<{ members: ProgramMember[] }>('/api/newsletters/program-members')
+    setLoadingProgramMembers(false)
+    if (res.ok && Array.isArray(res.data.members)) {
+      const grouped: Record<string, ProgramMember[]> = {}
+      for (const m of res.data.members) {
+        if (!grouped[m.programId]) grouped[m.programId] = []
+        grouped[m.programId].push(m)
+      }
+      setProgramMembers(grouped)
+    }
+  }, [])
+
   const loadList = useCallback(async () => {
     const res = await request<{ newsletters: NewsletterSummary[] }>('/api/newsletters')
     if (res.ok) {
@@ -315,20 +338,89 @@ export default function NewslettersClient({
     void loadList()
     void loadSubscribers()
     void loadAudienceGroups()
-  }, [loadList, loadSubscribers, loadAudienceGroups])
+    void loadProgramMembers()
+  }, [loadList, loadSubscribers, loadAudienceGroups, loadProgramMembers])
 
   // How many families/subscribers a saved draft would reach. Only a count comes back, never an address.
+  const getProgramAllAddresses = useCallback(
+    (programId: string): string[] => {
+      const members = programMembers[programId] || []
+      return Array.from(new Set(members.map((m) => m.address.trim().toLowerCase()).filter(Boolean)))
+    },
+    [programMembers],
+  )
+
+  const isProgramMemberSelected = useCallback(
+    (programId: string, address: string): boolean => {
+      const selected = selectedProgramMemberKeys[programId]
+      if (selected === undefined) return true
+      return selected.includes(address.trim().toLowerCase())
+    },
+    [selectedProgramMemberKeys],
+  )
+
+  const toggleProgramMemberAddress = useCallback(
+    (programId: string, address: string) => {
+      const norm = address.trim().toLowerCase()
+      setSelectedProgramMemberKeys((curr) => {
+        const existing = curr[programId] ?? getProgramAllAddresses(programId)
+        const next = existing.includes(norm)
+          ? existing.filter((e) => e !== norm)
+          : [...existing, norm]
+        return { ...curr, [programId]: next }
+      })
+    },
+    [getProgramAllAddresses],
+  )
+
+  const selectAllProgramMembers = useCallback(
+    (programId: string) => {
+      const all = getProgramAllAddresses(programId)
+      setSelectedProgramMemberKeys((curr) => ({ ...curr, [programId]: all }))
+    },
+    [getProgramAllAddresses],
+  )
+
+  const deselectAllProgramMembers = useCallback((programId: string) => {
+    setSelectedProgramMemberKeys((curr) => ({ ...curr, [programId]: [] }))
+  }, [])
+
+  function toggleTargetProgram(id: string) {
+    setTargetProgramIds((prev) => {
+      if (prev.includes(id)) {
+        if (prev.length === 1 && targetAudiences.length === 0 && targetGroupIds.length === 0) return prev
+        if (openProgramPickerId === id) setOpenProgramPickerId(null)
+        return prev.filter((pid) => pid !== id)
+      }
+      return [...prev, id]
+    })
+  }
+
+  const resolvedTargetMemberAddresses = useMemo(() => {
+    if (targetProgramIds.length === 0) return []
+    const hasCustom = targetProgramIds.some((pid) => selectedProgramMemberKeys[pid] !== undefined)
+    if (!hasCustom) return []
+    const allSelected = new Set<string>()
+    for (const pid of targetProgramIds) {
+      const addresses = selectedProgramMemberKeys[pid] ?? getProgramAllAddresses(pid)
+      for (const a of addresses) allSelected.add(a)
+    }
+    return allSelected.size === 0 ? ['__none__'] : Array.from(allSelected)
+  }, [targetProgramIds, selectedProgramMemberKeys, getProgramAllAddresses])
+
   const draftId =
     screen.kind === 'edit' && (editing?.status === 'draft' || editing?.status === 'scheduled' || editing?.status === 'failed')
       ? (editing.id ?? null)
       : null
   const audiencesParam = targetAudiences.join(',')
   const groupIdsParam = targetGroupIds.join(',')
+  const programIdsParam = targetProgramIds.join(',')
+  const memberAddressesParam = resolvedTargetMemberAddresses.join(',')
   useEffect(() => {
     if (!draftId) return
     let cancelled = false
     void request<{ count: number; capped: boolean; emailConfigured: boolean }>(
-      `/api/newsletters/recipients?id=${encodeURIComponent(draftId)}&target_audiences=${encodeURIComponent(audiencesParam)}&target_group_ids=${encodeURIComponent(groupIdsParam)}`,
+      `/api/newsletters/recipients?id=${encodeURIComponent(draftId)}&target_audiences=${encodeURIComponent(audiencesParam)}&target_group_ids=${encodeURIComponent(groupIdsParam)}&target_program_ids=${encodeURIComponent(programIdsParam)}&target_member_addresses=${encodeURIComponent(memberAddressesParam)}`,
     ).then((res) => {
       if (cancelled) return
       setAudienceInfo(res.ok ? { id: draftId, ...res.data } : { id: draftId, failed: true })
@@ -336,7 +428,7 @@ export default function NewslettersClient({
     return () => {
       cancelled = true
     }
-  }, [draftId, audiencesParam, groupIdsParam])
+  }, [draftId, audiencesParam, groupIdsParam, programIdsParam, memberAddressesParam])
 
   async function addSubscriberSingle(input: { name: string; email: string; tag: ExternalAudienceTag }): Promise<boolean> {
     setStatus(null)
@@ -424,7 +516,7 @@ export default function NewslettersClient({
   function toggleTargetGroup(id: string) {
     setTargetGroupIds((prev) => {
       if (prev.includes(id)) {
-        if (prev.length === 1 && targetAudiences.length === 0) return prev
+        if (prev.length === 1 && targetAudiences.length === 0 && targetProgramIds.length === 0) return prev
         return prev.filter((g) => g !== id)
       }
       return [...prev, id]
@@ -446,7 +538,7 @@ export default function NewslettersClient({
   function toggleTargetAudience(key: TargetAudienceKey) {
     setTargetAudiences((prev) => {
       if (prev.includes(key)) {
-        if (prev.length === 1 && targetGroupIds.length === 0) return prev
+        if (prev.length === 1 && targetGroupIds.length === 0 && targetProgramIds.length === 0) return prev
         return prev.filter((k) => k !== key)
       }
       return [...prev, key]
@@ -456,6 +548,9 @@ export default function NewslettersClient({
   function startCampaignFromTemplate(template: CampaignTemplate) {
     setStatus(null)
     setTargetAudiences(template.suggestedAudiences)
+    setTargetProgramIds([])
+    setTargetGroupIds([])
+    setSelectedProgramMemberKeys({})
     setEditing({
       id: null,
       version: 0,
@@ -735,6 +830,8 @@ export default function NewslettersClient({
         confirm: true,
         target_audiences: targetAudiences,
         target_group_ids: targetGroupIds,
+        target_program_ids: targetProgramIds,
+        target_member_addresses: resolvedTargetMemberAddresses,
       }),
     })
     setBusy(false)
@@ -1391,6 +1488,129 @@ export default function NewslettersClient({
                   })}
                 </div>
               </div>
+              {programs.length > 0 && (
+                <div className="border-t border-[#E2E8F0] pt-3">
+                  <p className="text-xs font-bold uppercase tracking-wider text-[#64748B]">
+                    Programs ({programs.length})
+                  </p>
+                  <p className="mt-0.5 text-xs text-[#64748B]">
+                    Filter families by program, or pick specific people within a program.
+                  </p>
+                  <div className="mt-2.5 flex flex-wrap gap-2">
+                    {programs.map((prog) => {
+                      const selected = targetProgramIds.includes(prog.id)
+                      return (
+                        <button
+                          key={prog.id}
+                          type="button"
+                          aria-pressed={selected}
+                          onClick={() => toggleTargetProgram(prog.id)}
+                          className={`inline-flex items-center gap-2 rounded-[6px] border-2 px-3 py-1.5 text-xs font-bold transition-all ${
+                            selected
+                              ? 'border-[#0F172A] bg-[#ECFDF5] text-[#0E9E72] shadow-[2px_2px_0_#0F172A]'
+                              : 'border-[#CBD5E1] bg-white text-[#0F172A] hover:border-[#0F172A]'
+                          }`}
+                        >
+                          {selected && <span className="h-2 w-2 rounded-[1px] bg-[#10B981]" aria-hidden="true" />}
+                          {prog.name}
+                        </button>
+                      )
+                    })}
+                  </div>
+
+                  {targetProgramIds.map((progId) => {
+                    const prog = programs.find((p) => p.id === progId)
+                    if (!prog) return null
+                    const members = programMembers[progId] || []
+                    const selectedAddresses = selectedProgramMemberKeys[progId] ?? getProgramAllAddresses(progId)
+                    const peopleCount = members.length
+                    const isPickerOpen = openProgramPickerId === progId
+
+                    return (
+                      <div key={`picker-${progId}`} className="mt-2.5 rounded-[8px] border border-[#CBD5E1] bg-white p-3 shadow-sm">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setOpenProgramPickerId(isPickerOpen ? null : progId)}
+                            className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0F172A] hover:text-[#0E9E72] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--emerald)]"
+                          >
+                            <span>👥 Pick specific people in {prog.name} ({peopleCount > 0 ? `${selectedAddresses.length}/${peopleCount}` : peopleCount})</span>
+                            <span className="text-[10px] text-[#64748B]">
+                              {isPickerOpen ? '▲ Hide' : '▼ Show'}
+                            </span>
+                          </button>
+                          {isPickerOpen && peopleCount > 0 && (
+                            <div className="flex items-center gap-2 text-xs">
+                              <button
+                                type="button"
+                                onClick={() => selectAllProgramMembers(progId)}
+                                className="font-medium text-[#0E9E72] hover:underline"
+                              >
+                                Select all
+                              </button>
+                              <span className="text-[#CBD5E1]">|</span>
+                              <button
+                                type="button"
+                                onClick={() => deselectAllProgramMembers(progId)}
+                                className="font-medium text-[#64748B] hover:underline"
+                              >
+                                Deselect all
+                              </button>
+                            </div>
+                          )}
+                        </div>
+
+                        {isPickerOpen && (
+                          <div className="mt-2.5 border-t border-[#F1F5F9] pt-2">
+                            {loadingProgramMembers ? (
+                              <p className="py-2 text-xs text-[#64748B]">Loading people in {prog.name}...</p>
+                            ) : members.length === 0 ? (
+                              <p className="py-2 text-xs text-[#64748B]">No active families found in {prog.name}.</p>
+                            ) : (
+                              <div className="max-h-52 space-y-1.5 overflow-y-auto pr-1">
+                                {members.map((m) => {
+                                  const checked = isProgramMemberSelected(progId, m.address)
+                                  return (
+                                    <label
+                                      key={`${m.id}-${m.address}`}
+                                      className="flex cursor-pointer items-center justify-between gap-2 rounded-[6px] border border-transparent px-2 py-1 text-xs hover:border-[#E2E8F0] hover:bg-[#F8FAFC]"
+                                    >
+                                      <div className="flex items-center gap-2 min-w-0">
+                                        <input
+                                          type="checkbox"
+                                          checked={checked}
+                                          onChange={() => toggleProgramMemberAddress(progId, m.address)}
+                                          className="h-3.5 w-3.5 rounded border-[#CBD5E1] text-[#0E9E72] focus:ring-[var(--emerald)]"
+                                        />
+                                        <span className="font-semibold text-[#0F172A] truncate">
+                                          {m.studentName}
+                                        </span>
+                                        {m.familyName && (
+                                          <span className="text-[#64748B] truncate">
+                                            ({m.familyName})
+                                          </span>
+                                        )}
+                                      </div>
+                                      <div className="flex items-center gap-2 shrink-0">
+                                        <span className="rounded bg-[#F1F5F9] px-1.5 py-0.5 text-[10px] font-medium text-[#475569]">
+                                          {m.className}
+                                        </span>
+                                        <span className="text-[#94A3B8] text-[11px]">
+                                          {m.address}
+                                        </span>
+                                      </div>
+                                    </label>
+                                  )
+                                })}
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
               {audienceGroups.length > 0 && (
                 <div className="border-t border-[#E2E8F0] pt-3">
                   <p className="text-xs font-bold uppercase tracking-wider text-[#64748B]">Custom audience groups</p>

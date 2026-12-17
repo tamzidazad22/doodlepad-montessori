@@ -6,6 +6,7 @@ import ParentsClient from './ParentsClient'
 import ParentHome from './ParentHome'
 import { getRequestUser } from '@/lib/auth/request-user'
 import ChatWorkspace from '@/components/messaging/ChatWorkspace'
+import { getProgramsForSchool } from '@/lib/programs-server'
 
 /** Parents see their family home; the school sees its announcements & direct messages. */
 export default async function ParentsPage({
@@ -25,7 +26,8 @@ export default async function ParentsPage({
 
   const { schoolId } = await getPrimarySchoolContextForUser(user, role)
   let announcements: unknown[] = []
-  let classes: { id: string; name: string }[] = []
+  let classes: { id: string; name: string; program_id?: string | null }[] = []
+  let programs: { id: string; name: string }[] = []
 
   if (schoolId) {
     const { data } = await createAdminClient()
@@ -38,11 +40,12 @@ export default async function ParentsPage({
     announcements = data || []
     const { data: classRows } = await createAdminClient()
       .from('school_classes')
-      .select('id,name')
+      .select('id,name,program_id')
       .eq('school_id', schoolId)
       .eq('archived', false)
       .order('name')
-    classes = (classRows || []) as { id: string; name: string }[]
+    classes = (classRows || []) as { id: string; name: string; program_id?: string | null }[]
+    programs = await getProgramsForSchool(schoolId)
   }
 
   // The sidebar has separate Messages and Announcements links; ?tab=announcements picks the second view.
@@ -58,7 +61,7 @@ export default async function ParentsPage({
           ? 'Broadcast school-wide announcements to families and staff.'
           : 'Send direct messages to families and staff as the Office.'
       }
-      announcementsSlot={<ParentsClient initialAnnouncements={announcements as never} classes={classes} />}
+      announcementsSlot={<ParentsClient initialAnnouncements={announcements as never} classes={classes} programs={programs} />}
     />
   )
 }

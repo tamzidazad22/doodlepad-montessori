@@ -7,6 +7,7 @@ import { getSchoolTimeZone } from '@/lib/school-week'
 import { todayIn } from '@/lib/week-calendar'
 import { schedulingAvailable } from '@/lib/newsletter-schedule-server'
 import { DEFAULT_TIME_ZONE } from '@/lib/school-settings'
+import { getProgramsForSchool } from '@/lib/programs-server'
 import NewslettersClient from './NewslettersClient'
 
 function Notice({ title, body }: { title: string; body: string }) {
@@ -46,10 +47,12 @@ export default async function NewslettersPage() {
   } catch {
     // Fall back to the server date; the operator can still pick a custom range.
   }
-  const classes = result.ctx.classes.filter((c) => !c.archived).map((c) => ({ id: c.id, name: c.name }))
+  const classes = result.ctx.classes.filter((c) => !c.archived).map((c) => ({ id: c.id, name: c.name, program_id: c.program_id }))
+  const programs = await getProgramsForSchool(result.ctx.schoolId)
 
   return <NewslettersClient
       classes={classes}
+      programs={programs}
       today={today}
       timeZone={timeZone}
       scheduleAvailable={await schedulingAvailable()}

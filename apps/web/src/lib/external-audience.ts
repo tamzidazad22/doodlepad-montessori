@@ -16,6 +16,16 @@ export interface AudienceGroup {
   created_at: string
 }
 
+export interface ProgramMember {
+  id: string
+  programId: string
+  familyId: string
+  address: string
+  familyName: string
+  studentName: string
+  className: string
+}
+
 export function parseTargetGroupIds(raw: unknown): string[] {
   if (!Array.isArray(raw)) return []
   const out: string[] = []
@@ -30,6 +40,48 @@ export function parseTargetGroupIds(raw: unknown): string[] {
     }
   }
   return out
+}
+
+export function parseTargetProgramIds(raw: unknown): string[] {
+  if (Array.isArray(raw)) {
+    const out: string[] = []
+    const seen = new Set<string>()
+    for (const item of raw) {
+      if (typeof item === 'string') {
+        const clean = item.trim()
+        if (clean && clean.length <= 100 && !seen.has(clean)) {
+          seen.add(clean)
+          out.push(clean)
+        }
+      }
+    }
+    return out
+  }
+  if (typeof raw === 'string') {
+    return parseTargetProgramIds(raw.split(','))
+  }
+  return []
+}
+
+export function parseTargetMemberEmails(raw: unknown): string[] {
+  if (Array.isArray(raw)) {
+    const out: string[] = []
+    const seen = new Set<string>()
+    for (const item of raw) {
+      if (typeof item === 'string') {
+        const clean = item.trim().toLowerCase()
+        if (clean && clean.includes('@') && !seen.has(clean)) {
+          seen.add(clean)
+          out.push(clean)
+        }
+      }
+    }
+    return out
+  }
+  if (typeof raw === 'string') {
+    return parseTargetMemberEmails(raw.split(','))
+  }
+  return []
 }
 
 export const VALID_AUDIENCE_TAGS: ReadonlyArray<ExternalAudienceTag> = [

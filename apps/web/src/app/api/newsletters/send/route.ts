@@ -9,7 +9,7 @@ import { claimNewsletter, markClaimFailed } from '@/lib/newsletter-schedule-serv
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getSchoolProfile } from '@/lib/school-profile'
 import { siteOrigin } from '@/lib/site-origin'
-import { parseTargetAudiences, parseTargetGroupIds } from '@/lib/external-audience'
+import { parseTargetAudiences, parseTargetGroupIds, parseTargetProgramIds, parseTargetMemberEmails } from '@/lib/external-audience'
 import type { Newsletter } from '@/lib/newsletter'
 
 // Operator only. The school comes from the session, the content from the SAVED row, the recipients from
@@ -39,10 +39,16 @@ export async function POST(req: NextRequest) {
     const { id, version, mode, confirm } = parsed.value
     const rawAudiences = (body as Record<string, unknown>).target_audiences
     const targetGroupIds = parseTargetGroupIds((body as Record<string, unknown>).target_group_ids)
+    const targetProgramIds = parseTargetProgramIds((body as Record<string, unknown>).target_program_ids)
+    const targetMemberEmails = parseTargetMemberEmails(
+      (body as Record<string, unknown>).target_member_addresses ??
+      (body as Record<string, unknown>).target_member_emails ??
+      (body as Record<string, unknown>).selected_program_member_emails
+    )
     const targetAudiences =
       Array.isArray(rawAudiences) && rawAudiences.length > 0
         ? parseTargetAudiences(rawAudiences)
-        : targetGroupIds.length > 0
+        : targetGroupIds.length > 0 || targetProgramIds.length > 0
           ? []
           : parseTargetAudiences(rawAudiences)
 
@@ -55,9 +61,19 @@ export async function POST(req: NextRequest) {
     let className: string | null = null
     if (mode === 'all') {
       const resolved =
-        targetAudiences.length === 1 && targetAudiences[0] === 'enrolled' && targetGroupIds.length === 0
+        targetAudiences.length === 1 &&
+        targetAudiences[0] === 'enrolled' &&
+        targetGroupIds.length === 0 &&
+        targetProgramIds.length === 0
           ? await resolveNewsletterRecipients(c.ctx.schoolId, saved.class_id)
-          : await resolveNewsletterAudienceRecipients(c.ctx.schoolId, saved.class_id, targetAudiences, targetGroupIds)
+          : await resolveNewsletterAudienceRecipients(
+              c.ctx.schoolId,
+              saved.class_id,
+              targetAudiences,
+              targetGroupIds,
+              targetProgramIds,
+              targetMemberEmails,
+            )
       if (!resolved.ok) return errorResponse(resolved)
       emails = resolved.emails
       className = resolved.className

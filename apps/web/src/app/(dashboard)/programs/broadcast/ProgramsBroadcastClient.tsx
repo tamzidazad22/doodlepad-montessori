@@ -57,7 +57,7 @@ export default function ProgramsBroadcastClient({ schoolName, programs }: Props)
   const [dispatches, setDispatches] = useState<DispatchRecord[]>([])
   const [error, setError] = useState('')
 
-  // External audience state (Mailchimp replacement)
+  // External audience state
   const [externalContacts, setExternalContacts] = useState<ExternalContact[]>([])
   const [csvText, setCsvText] = useState('')
   const [importErrors, setImportErrors] = useState<string[]>([])
@@ -372,7 +372,7 @@ export default function ProgramsBroadcastClient({ schoolName, programs }: Props)
                       <span>Also deliver to External Audience ({externalContacts.length} contacts)</span>
                     </label>
                     <p className="pl-6 text-[11px] text-emerald-700">
-                      Replaces Mailchimp: Broadcast this update to imported grantors, donors, and community supporters.
+                      Broadcast this update to imported grantors, donors, and community supporters.
                     </p>
                   </div>
                 )}
@@ -483,7 +483,7 @@ export default function ProgramsBroadcastClient({ schoolName, programs }: Props)
                   Import External Audience (CSV)
                 </h2>
                 <p className="mt-1 text-xs text-slate-500">
-                  Import donor, volunteer, alumni, and community contact lists to replace Mailchimp.
+                  Import donor, volunteer, alumni, and community contact lists directly into your audience.
                 </p>
               </div>
               <button

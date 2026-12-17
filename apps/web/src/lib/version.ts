@@ -1,2 +1,2 @@
-export const APP_VERSION = '1.15.12'
-export const PRODUCT_VERSION = '1.5.12'
+export const APP_VERSION = '1.15.13'
+export const PRODUCT_VERSION = '1.5.13'
