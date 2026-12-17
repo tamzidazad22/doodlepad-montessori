@@ -577,37 +577,26 @@ export default function StaffTimesheetsClient({
             </div>
           </div>
 
-          {/* Program filter pill bar */}
-          <div className="flex flex-wrap items-center gap-2" data-testid="timesheets-program-filter">
-            <span className="text-xs font-semibold uppercase tracking-wider text-[var(--slate)] mr-1">
+          {/* Program filter dropdown */}
+          <div className="flex items-center gap-2" data-testid="timesheets-program-filter">
+            <label htmlFor="timesheets-program-select" className="text-xs font-semibold uppercase tracking-wider text-[var(--slate)]">
               Program:
-            </span>
-            {TIMESHEETS_PROGRAM_OPTIONS.map((prog) => {
-              const isSelected = selectedProgram === prog
-              const count = programStaffCounts[prog]
-              return (
-                <button
-                  key={prog}
-                  type="button"
-                  onClick={() => setSelectedProgram(prog)}
-                  aria-pressed={isSelected}
-                  className={`flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold transition-colors ${
-                    isSelected
-                      ? 'bg-[var(--navy)] text-white shadow-sm'
-                      : 'border border-[var(--line)] bg-[var(--bg-soft)] text-[var(--navy)] hover:bg-white hover:border-[var(--slate-light)]'
-                  }`}
-                >
-                  <span>{prog}</span>
-                  <span
-                    className={`rounded-full px-1.5 py-0.2 text-[10px] font-bold ${
-                      isSelected ? 'bg-white/20 text-white' : 'bg-slate-200 text-[var(--navy)]'
-                    }`}
-                  >
-                    {count}
-                  </span>
-                </button>
-              )
-            })}
+            </label>
+            <select
+              id="timesheets-program-select"
+              value={selectedProgram}
+              onChange={(e) => setSelectedProgram(e.target.value as TimesheetsProgramFilter)}
+              className="rounded-[7px] border border-[#E2E8F0] bg-white px-3 py-1.5 text-sm font-medium text-[#0F172A] shadow-sm transition-colors hover:border-slate-300 focus:border-[#10B981] focus:outline-none focus:ring-1 focus:ring-[#10B981]"
+            >
+              {TIMESHEETS_PROGRAM_OPTIONS.map((prog) => {
+                const count = programStaffCounts[prog]
+                return (
+                  <option key={prog} value={prog}>
+                    {prog} ({count})
+                  </option>
+                )
+              })}
+            </select>
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">

@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { Phone, ShieldAlert, Users, Clock, ArrowRight, UserCheck } from 'lucide-react'
+import { Phone, ShieldAlert, Users, Clock, ArrowRight, UserCheck, CalendarCheck, BookOpen } from 'lucide-react'
 import WeeklyThemeBanner from '@/components/WeeklyThemeBanner'
 import { loadCurrentTheme } from '@/lib/weekly-theme-server'
 import { weeklyThemesEnabled, type WeeklyTheme } from '@/lib/weekly-theme'
@@ -12,7 +12,6 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { schoolToday, formatTimeZoneLabel } from '@/lib/attendance-timeclock'
 import { detectArchetype } from '@/lib/modules'
 import { loadFieldTripRoster } from '@/lib/field-trip-server'
-import { TeacherDoorAttendanceCard } from '@/components/teacher/TeacherDoorAttendanceCard'
 
 function windowEdge(hours: number) {
   return new Date(new Date().getTime() + hours * 3600_000).toISOString()
@@ -69,7 +68,7 @@ export default async function TeacherHomePage() {
   const isChildcare = detectArchetype(moduleVisibility) === 'childcare'
   const showRoomLog = isChildcare && moduleVisibility.daily_care !== false && moduleVisibility['daily_care.infant_toddler_routines'] !== false
   const showAttendance = moduleVisibility.attendance !== false && moduleVisibility['attendance.student_roster'] !== false && moduleVisibility['attendance.daily_roster'] !== false
-  const showSessions = !isChildcare && moduleVisibility.scheduling !== false && moduleVisibility['scheduling.daily_sessions'] !== false && moduleVisibility['scheduling.timetables_routines'] !== false
+  const showSessions = moduleVisibility.scheduling !== false && moduleVisibility['scheduling.daily_sessions'] !== false && moduleVisibility['scheduling.timetables_routines'] !== false
 
   const hasCaregiverAttendance = Boolean(moduleVisibility['multi_program.caregiver_attendance'])
   const hasTimesheets = moduleVisibility['staff.timeclock_timesheets'] !== false
@@ -106,6 +105,17 @@ export default async function TeacherHomePage() {
         (s) => schoolToday(timeZone, new Date(s.starts_at)) === today,
       )
     }
+  }
+
+  let todayAttendanceCount = 0
+  if (showAttendance && workspace.schoolId && workspace.studentIds.length > 0) {
+    const { count } = await admin
+      .from('student_attendance')
+      .select('id', { count: 'exact', head: true })
+      .eq('school_id', workspace.schoolId)
+      .eq('date', today)
+      .in('student_id', workspace.studentIds)
+    todayAttendanceCount = count || 0
   }
 
   if (workspace.schoolId && workspace.studentIds.length > 0) {
@@ -192,34 +202,132 @@ export default async function TeacherHomePage() {
       {weeklyTheme && <WeeklyThemeBanner theme={weeklyTheme} />}
 
       {showAttendanceCard && (
-        <section aria-labelledby="door-attendance-heading" className="space-y-2">
-          {hasCaregiverAttendance && !showAttendance && (
-            <div className="flex items-center justify-between rounded-lg border border-emerald-200 bg-emerald-50/60 px-4 py-2.5 text-xs font-medium text-emerald-900">
-              <span className="flex items-center gap-2">
-                <UserCheck className="h-4 w-4 text-emerald-600" />
-                Caregiver Attendance Active · Quick check-in for arriving learners & drop-off guardians
-              </span>
-              <Link href="/attendance" className="font-semibold text-emerald-700 hover:underline">
-                Full roster →
-              </Link>
+        <section aria-labelledby="attendance-overview-heading" className="rounded-xl border border-[var(--line)] bg-white p-5 shadow-xs">
+          <div className="flex items-center justify-between gap-3 pb-3 border-b border-[var(--line)]">
+            <div className="flex items-center gap-2">
+              <CalendarCheck className="h-5 w-5 text-[var(--navy)]" />
+              <h2 id="attendance-overview-heading" className="font-semibold text-base text-[var(--navy)]">
+                Today&apos;s Attendance
+              </h2>
+            </div>
+            <Link
+              href="/attendance"
+              className="inline-flex items-center gap-1.5 rounded-[7px] border-2 border-[#0F172A] bg-[var(--navy)] px-3 py-1.5 text-xs font-bold text-white shadow-[2px_2px_0_#0F172A] hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[3px_3px_0_#0F172A] transition-all"
+            >
+              {todayAttendanceCount > 0 ? 'Full roster / View attendance' : 'Take attendance'}
+              <ArrowRight className="h-3 w-3" />
+            </Link>
+          </div>
+          <div className="mt-4 flex flex-wrap items-center gap-6">
+            <div className="text-center">
+              <p className="text-2xl font-bold text-[var(--navy)]">{workspace.studentIds.length}</p>
+              <p className="text-xs text-slate-500">Enrolled learners</p>
+            </div>
+            <div className="text-center">
+              <p className={`text-2xl font-bold ${todayAttendanceCount > 0 ? 'text-emerald-600' : 'text-amber-600'}`}>
+                {todayAttendanceCount}
+              </p>
+              <p className="text-xs text-slate-500">Checked in today</p>
+            </div>
+            <div className="flex items-center gap-1.5">
+              {todayAttendanceCount > 0 ? (
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">
+                  <UserCheck className="h-3.5 w-3.5" />
+                  Attendance taken
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-700">
+                  Not yet taken
+                </span>
+              )}
+            </div>
+          </div>
+          {(hasTimesheets || hasCaregiverAttendance) && (
+            <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-[var(--line)] pt-3">
+              {hasTimesheets && (
+                <Link
+                  href="/staff?tab=timesheets"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--line)] bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                >
+                  <Clock className="h-3.5 w-3.5 text-slate-500" />
+                  Clock in / out
+                </Link>
+              )}
+              {hasCaregiverAttendance && (
+                <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700">
+                  <UserCheck className="h-3.5 w-3.5" />
+                  Caregiver attendance active
+                </span>
+              )}
             </div>
           )}
-          <TeacherDoorAttendanceCard
-            students={teacherStudents}
-            timeZone={timeZone}
-            today={today}
-            showStudentAttendance={isChildcare || Boolean(showAttendance) || hasCaregiverAttendance}
-          />
         </section>
       )}
 
-      {showAttendance && !isChildcare && (
-        <Link
-          href="/attendance"
-          className="inline-flex h-10 items-center rounded-[7px] bg-[var(--navy)] px-4 text-sm font-bold text-white"
-        >
-          Take daily attendance
-        </Link>
+      {showSessions && (
+        <section aria-labelledby="today-sessions" className="rounded-xl border border-[var(--line)] bg-white p-5 shadow-xs">
+          <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[var(--line)]">
+            <div className="flex items-center gap-2">
+              <BookOpen className="h-5 w-5 text-[var(--navy)]" />
+              <h2 id="today-sessions" className="font-semibold text-base text-[var(--navy)]">What&apos;s Planned for Today</h2>
+            </div>
+            <Link
+              href="/sessions"
+              className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 hover:underline"
+            >
+              Schedule a session
+              <ArrowRight className="h-3 w-3" />
+            </Link>
+          </div>
+          {sessionsFailed ? (
+            <p role="alert" className="mt-3 text-sm text-red-700">
+              Today&apos;s sessions could not be loaded. Refresh to try again.
+            </p>
+          ) : todaySessions.length ? (
+            <ul className="mt-3 divide-y divide-[var(--line)]">
+              {todaySessions.map((s) => {
+                const fmt = new Intl.DateTimeFormat('en-CA', { timeZone, timeStyle: 'short' })
+                const cls = workspace.classes.find((c) => c.id === s.class_id)
+                return (
+                  <li key={s.id}>
+                    <Link
+                      href={`/sessions?class=${encodeURIComponent(s.class_id)}`}
+                      className="flex flex-wrap justify-between gap-2 py-3 text-sm hover:bg-slate-50 -mx-2 px-2 rounded-md transition-colors"
+                    >
+                      <span className="font-medium text-[var(--navy)]">{s.activity_snapshot?.title || 'Session'}</span>
+                      <span className="text-slate-500">
+                        {cls?.name ? `${cls.name} · ` : ''}
+                        {fmt.format(new Date(s.starts_at))} – {fmt.format(new Date(s.ends_at))}
+                      </span>
+                    </Link>
+                  </li>
+                )
+              })}
+            </ul>
+          ) : (
+            <div className="mt-4 text-center py-4">
+              <BookOpen className="mx-auto h-8 w-8 text-slate-300" />
+              <p className="mt-2 text-sm text-slate-500">No sessions scheduled for today.</p>
+              <div className="mt-3 flex flex-wrap justify-center gap-2">
+                <Link
+                  href="/programs/content"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--line)] bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                >
+                  Cohort Content
+                  <ArrowRight className="h-3 w-3" />
+                </Link>
+                <Link
+                  href="/sessions"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--line)] bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                >
+                  View Sessions
+                  <ArrowRight className="h-3 w-3" />
+                </Link>
+              </div>
+            </div>
+          )}
+          <p className="mt-2 text-xs text-slate-400">Times shown in {formatTimeZoneLabel(timeZone)}.</p>
+        </section>
       )}
 
       {alertStudents.length > 0 && (
@@ -386,48 +494,6 @@ export default async function TeacherHomePage() {
         )}
       </section>
 
-      {showSessions && (
-        <section aria-labelledby="today-sessions">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 id="today-sessions" className="font-semibold">Today’s sessions</h2>
-            <Link
-              href="/sessions"
-              className="inline-flex h-10 items-center rounded-[7px] bg-[var(--navy)] px-4 text-sm font-bold text-white"
-            >
-              Schedule a session
-            </Link>
-          </div>
-          {sessionsFailed ? (
-            <p role="alert" className="mt-3 text-sm text-red-700">
-              Today’s sessions could not be loaded. Refresh to try again.
-            </p>
-          ) : todaySessions.length ? (
-            <ul className="mt-3 divide-y divide-[var(--line)]">
-              {todaySessions.map((s) => {
-                const fmt = new Intl.DateTimeFormat('en-CA', { timeZone, timeStyle: 'short' })
-                const cls = workspace.classes.find((c) => c.id === s.class_id)
-                return (
-                  <li key={s.id}>
-                    <Link
-                      href={`/sessions?class=${encodeURIComponent(s.class_id)}`}
-                      className="flex flex-wrap justify-between gap-2 py-4 text-sm"
-                    >
-                      <span className="font-medium">{s.activity_snapshot?.title || 'Session'}</span>
-                      <span className="text-slate-500">
-                        {cls?.name ? `${cls.name} · ` : ''}
-                        {fmt.format(new Date(s.starts_at))} – {fmt.format(new Date(s.ends_at))}
-                      </span>
-                    </Link>
-                  </li>
-                )
-              })}
-            </ul>
-          ) : (
-            <p className="mt-3 text-sm text-slate-500">No sessions scheduled for today.</p>
-          )}
-          <p className="mt-2 text-xs text-slate-500">Times shown in {formatTimeZoneLabel(timeZone)}.</p>
-        </section>
-      )}
     </div>
   )
 }
