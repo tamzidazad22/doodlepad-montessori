@@ -3,12 +3,20 @@ import { randomUUID } from 'node:crypto'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { normalizeModuleVisibility } from '@/lib/modules'
 import {
+  AUDIENCE_TAG_LABELS,
   normalizeAudienceTag,
   VALID_AUDIENCE_TAGS,
   type AudienceGroup,
   type ExternalAudienceTag,
   type ExternalContact,
 } from '@/lib/external-audience'
+
+export type DatabaseContact = {
+  id: string
+  name: string
+  email: string
+  category: string
+}
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const INQUIRY_STATUSES = ['inquiry', 'offer_sent', 'submitted', 'waitlist', 'waitlisted']
@@ -82,6 +90,79 @@ export async function getEnrolledFamilyCount(schoolId: string): Promise<number> 
   } catch {
     return 0
   }
+}
+
+export async function listAllSchoolContacts(
+  schoolId: string,
+  externalSubscribers: ExternalContact[],
+): Promise<DatabaseContact[]> {
+  const byEmail = new Map<string, DatabaseContact>()
+
+  try {
+    const db = createAdminClient()
+    const [familiesRes, inquiriesRes] = await Promise.all([
+      db
+        .from('families')
+        .select('id, email, name')
+        .eq('school_id', schoolId)
+        .eq('status', 'active')
+        .limit(1000),
+      db
+        .from('enrolment_applications')
+        .select('id, parent_email, parent_first_name, parent_last_name')
+        .eq('school_id', schoolId)
+        .in('status', INQUIRY_STATUSES)
+        .limit(1000),
+    ])
+
+    if (!familiesRes.error && Array.isArray(familiesRes.data)) {
+      for (const row of familiesRes.data as Array<{ id?: unknown; email?: unknown; name?: unknown }>) {
+        if (typeof row.email !== 'string') continue
+        const email = row.email.trim().toLowerCase()
+        if (!email.includes('@') || byEmail.has(email)) continue
+        const name =
+          typeof row.name === 'string' && row.name.trim()
+            ? row.name.trim()
+            : email.split('@')[0] || 'Enrolled Family'
+        const id = typeof row.id === 'string' && row.id ? `family:${row.id}` : `family:${email}`
+        byEmail.set(email, { id, name, email, category: 'Enrolled Family' })
+      }
+    }
+
+    if (!inquiriesRes.error && Array.isArray(inquiriesRes.data)) {
+      for (const row of inquiriesRes.data as Array<{
+        id?: unknown
+        parent_email?: unknown
+        parent_first_name?: unknown
+        parent_last_name?: unknown
+      }>) {
+        if (typeof row.parent_email !== 'string') continue
+        const email = row.parent_email.trim().toLowerCase()
+        if (!email.includes('@') || byEmail.has(email)) continue
+        const first = typeof row.parent_first_name === 'string' ? row.parent_first_name.trim() : ''
+        const last = typeof row.parent_last_name === 'string' ? row.parent_last_name.trim() : ''
+        const fullName = [first, last].filter(Boolean).join(' ')
+        const name = fullName || email.split('@')[0] || 'Prospective'
+        const id = typeof row.id === 'string' && row.id ? `inquiry:${row.id}` : `inquiry:${email}`
+        byEmail.set(email, { id, name, email, category: 'Prospective' })
+      }
+    }
+  } catch {
+    // Return whatever external contacts we have if Supabase is unreachable
+  }
+
+  for (const sub of externalSubscribers) {
+    const email = sub.email.trim().toLowerCase()
+    if (!email.includes('@') || byEmail.has(email)) continue
+    byEmail.set(email, {
+      id: `ext:${sub.id}`,
+      name: sub.name,
+      email,
+      category: AUDIENCE_TAG_LABELS[sub.tag] ?? 'Subscriber',
+    })
+  }
+
+  return [...byEmail.values()].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }))
 }
 
 export async function listSchoolSubscribers(schoolId: string): Promise<{

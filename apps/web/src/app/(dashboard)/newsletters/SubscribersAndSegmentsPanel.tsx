@@ -11,6 +11,13 @@ import {
   type ExternalContact,
 } from '@/lib/external-audience'
 
+export type DatabaseContact = {
+  id: string
+  name: string
+  email: string
+  category: string
+}
+
 export type SubscriberCounts = {
   enrolled: number
   prospective: number
@@ -31,6 +38,7 @@ const card = 'rounded-[12px] border border-slate-200 bg-white p-4 sm:p-5 shadow-
 
 export default function SubscribersAndSegmentsPanel({
   contacts,
+  allContacts,
   counts,
   loading,
   audienceGroups,
@@ -42,6 +50,7 @@ export default function SubscribersAndSegmentsPanel({
   onDeleteGroup,
 }: {
   contacts: ExternalContact[]
+  allContacts: DatabaseContact[]
   counts: SubscriberCounts | null
   loading: boolean
   audienceGroups: AudienceGroup[]
@@ -70,6 +79,7 @@ export default function SubscribersAndSegmentsPanel({
   const [groupName, setGroupName] = useState('')
   const [groupDescription, setGroupDescription] = useState('')
   const [selectedGroupEmails, setSelectedGroupEmails] = useState<string[]>([])
+  const [contactSearch, setContactSearch] = useState('')
   const [extraGroupEmails, setExtraGroupEmails] = useState('')
   const [savingGroup, setSavingGroup] = useState(false)
   const [deletingGroupId, setDeletingGroupId] = useState<string | null>(null)
@@ -98,6 +108,7 @@ export default function SubscribersAndSegmentsPanel({
       setGroupName('')
       setGroupDescription('')
       setSelectedGroupEmails([])
+      setContactSearch('')
       setExtraGroupEmails('')
       setShowGroupForm(false)
     }
@@ -420,34 +431,97 @@ export default function SubscribersAndSegmentsPanel({
               </label>
             </div>
 
-            {contacts.length > 0 && (
-              <div>
-                <p className="text-xs font-bold uppercase tracking-wider text-[#64748B]">
-                  Select from existing subscribers
-                </p>
-                <div className="mt-2 flex max-h-36 flex-wrap gap-1.5 overflow-y-auto rounded-[7px] border border-[#CBD5E1] bg-white p-2.5">
-                  {contacts.map((c) => {
-                    const clean = c.email.trim().toLowerCase()
-                    const checked = selectedGroupEmails.includes(clean)
-                    return (
-                      <button
-                        key={c.id}
-                        type="button"
-                        aria-pressed={checked}
-                        onClick={() => toggleGroupEmail(clean)}
-                        className={`rounded-[6px] border px-2.5 py-1 text-xs font-bold transition-colors ${
-                          checked
-                            ? 'border-[#0F172A] bg-[#ECFDF5] text-[#0E9E72]'
-                            : 'border-[#CBD5E1] bg-[#F8FAFC] text-[#0F172A] hover:border-[#0F172A]'
-                        }`}
-                      >
-                        {c.name} ({clean})
-                      </button>
-                    )
-                  })}
+            {(() => {
+              const q = contactSearch.trim().toLowerCase()
+              const filteredDbContacts = q
+                ? allContacts.filter(
+                    (c) =>
+                      c.name.toLowerCase().includes(q) ||
+                      c.email.toLowerCase().includes(q) ||
+                      c.category.toLowerCase().includes(q),
+                  )
+                : allContacts
+
+              return (
+                <div className="space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-xs font-bold uppercase tracking-wider text-[#64748B]">
+                      Pick contacts from database ({selectedGroupEmails.length} selected)
+                    </p>
+                    {filteredDbContacts.length > 0 && (
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const toAdd = filteredDbContacts.map((c) => c.email.trim().toLowerCase())
+                            setSelectedGroupEmails((prev) => [...new Set([...prev, ...toAdd])])
+                          }}
+                          className="rounded-[6px] border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-[#0F172A] hover:bg-slate-100"
+                        >
+                          Select all ({filteredDbContacts.length})
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const toRemove = new Set(filteredDbContacts.map((c) => c.email.trim().toLowerCase()))
+                            setSelectedGroupEmails((prev) => prev.filter((e) => !toRemove.has(e)))
+                          }}
+                          className="rounded-[6px] border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-100"
+                        >
+                          Deselect all
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
+                  <input
+                    type="search"
+                    value={contactSearch}
+                    onChange={(e) => setContactSearch(e.target.value)}
+                    placeholder="Search contacts by name or email..."
+                    aria-label="Search contacts by name or email"
+                    className={field}
+                  />
+
+                  <div className="max-h-52 overflow-y-auto rounded-[8px] border border-slate-200 bg-white divide-y divide-slate-100">
+                    {allContacts.length === 0 ? (
+                      <p className="px-3 py-4 text-xs text-slate-500">
+                        No contacts in the database yet. Add subscribers above or paste additional emails below.
+                      </p>
+                    ) : filteredDbContacts.length === 0 ? (
+                      <p className="px-3 py-4 text-xs text-slate-500">
+                        No contacts match &ldquo;{contactSearch}&rdquo;.
+                      </p>
+                    ) : (
+                      filteredDbContacts.map((c) => {
+                        const clean = c.email.trim().toLowerCase()
+                        const checked = selectedGroupEmails.includes(clean)
+                        return (
+                          <label
+                            key={c.id}
+                            className="flex cursor-pointer items-center justify-between gap-3 px-3 py-2 text-xs hover:bg-slate-50"
+                          >
+                            <span className="flex min-w-0 items-center gap-2.5">
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                onChange={() => toggleGroupEmail(clean)}
+                                className="h-4 w-4 shrink-0 rounded-[4px] border border-slate-300 text-[#10B981] focus:ring-[#10B981]"
+                              />
+                              <span className="truncate font-semibold text-[#0F172A]">{c.name}</span>
+                              <span className="truncate text-slate-500">&lt;{clean}&gt;</span>
+                            </span>
+                            <span className="shrink-0 rounded-[4px] border border-slate-200 bg-[#F1F5F9] px-2 py-0.5 text-[11px] font-semibold text-[#475569]">
+                              {c.category}
+                            </span>
+                          </label>
+                        )
+                      })
+                    )}
+                  </div>
                 </div>
-              </div>
-            )}
+              )
+            })()}
 
             <label className="block text-sm font-medium text-[#0F172A]">
               Additional emails (comma or newline separated)

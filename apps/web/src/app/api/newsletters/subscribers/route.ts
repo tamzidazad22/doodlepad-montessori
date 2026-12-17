@@ -3,6 +3,7 @@ import { BAD_BODY, errorResponse, newsletterContext, readBody, serverError } fro
 import { normalizeAudienceTag, type ExternalAudienceTag } from '@/lib/external-audience'
 import {
   deleteSchoolSubscriber,
+  listAllSchoolContacts,
   listSchoolSubscribers,
   resolvePublicSchool,
   upsertSchoolSubscribers,
@@ -47,8 +48,10 @@ export async function GET() {
     if (!c.ok) return errorResponse(c)
 
     const { subscribers, enrolledCount, inquiryCount } = await listSchoolSubscribers(c.ctx.schoolId)
+    const allContacts = await listAllSchoolContacts(c.ctx.schoolId, subscribers)
     return NextResponse.json({
       subscribers,
+      allContacts,
       counts: buildCounts(subscribers, enrolledCount, inquiryCount),
     })
   } catch (e) {
@@ -92,9 +95,13 @@ export async function POST(req: NextRequest) {
       }
 
       const result = await upsertSchoolSubscribers(c.ctx.schoolId, incomingList, { replace })
-      const { enrolledCount, inquiryCount } = await listSchoolSubscribers(c.ctx.schoolId)
+      const [{ enrolledCount, inquiryCount }, allContacts] = await Promise.all([
+        listSchoolSubscribers(c.ctx.schoolId),
+        listAllSchoolContacts(c.ctx.schoolId, result.subscribers),
+      ])
       return NextResponse.json({
         subscribers: result.subscribers,
+        allContacts,
         added: result.added,
         updated: result.updated,
         counts: buildCounts(result.subscribers, enrolledCount, inquiryCount),
@@ -141,9 +148,13 @@ export async function DELETE(req: NextRequest) {
     if (!id) return errorResponse({ status: 400, error: 'Choose a subscriber to remove.' })
 
     const subscribers = await deleteSchoolSubscriber(c.ctx.schoolId, id)
-    const { enrolledCount, inquiryCount } = await listSchoolSubscribers(c.ctx.schoolId)
+    const [{ enrolledCount, inquiryCount }, allContacts] = await Promise.all([
+      listSchoolSubscribers(c.ctx.schoolId),
+      listAllSchoolContacts(c.ctx.schoolId, subscribers),
+    ])
     return NextResponse.json({
       subscribers,
+      allContacts,
       counts: buildCounts(subscribers, enrolledCount, inquiryCount),
     })
   } catch (e) {

@@ -59,7 +59,7 @@ import {
   type TargetAudienceKey,
 } from '@/lib/external-audience'
 import NewsletterSectionSettings from './NewsletterSectionSettings'
-import SubscribersAndSegmentsPanel, { type SubscriberCounts } from './SubscribersAndSegmentsPanel'
+import SubscribersAndSegmentsPanel, { type DatabaseContact, type SubscriberCounts } from './SubscribersAndSegmentsPanel'
 import { RichContentEditor } from '@/components/ui/RichContentEditor'
 import { RichContentRenderer } from '@/components/ui/RichContentRenderer'
 
@@ -247,6 +247,7 @@ export default function NewslettersClient({
   const [savedSnapshot, setSavedSnapshot] = useState('')
   const [audienceInfo, setAudienceInfo] = useState<Audience | null>(null)
   const [externalContacts, setExternalContacts] = useState<ExternalContact[]>([])
+  const [allContacts, setAllContacts] = useState<DatabaseContact[]>([])
   const [subscriberCounts, setSubscriberCounts] = useState<SubscriberCounts | null>(null)
   const [loadingSubscribers, setLoadingSubscribers] = useState(true)
   const [audienceGroups, setAudienceGroups] = useState<AudienceGroup[]>([])
@@ -278,10 +279,11 @@ export default function NewslettersClient({
 
   const loadSubscribers = useCallback(async () => {
     setLoadingSubscribers(true)
-    const res = await request<{ subscribers: ExternalContact[]; counts: SubscriberCounts }>('/api/newsletters/subscribers')
+    const res = await request<{ subscribers: ExternalContact[]; allContacts?: DatabaseContact[]; counts: SubscriberCounts }>('/api/newsletters/subscribers')
     setLoadingSubscribers(false)
     if (res.ok) {
       setExternalContacts(res.data.subscribers)
+      if (res.data.allContacts) setAllContacts(res.data.allContacts)
       setSubscriberCounts(res.data.counts)
     }
   }, [])
@@ -338,7 +340,7 @@ export default function NewslettersClient({
 
   async function addSubscriberSingle(input: { name: string; email: string; tag: ExternalAudienceTag }): Promise<boolean> {
     setStatus(null)
-    const res = await request<{ subscribers: ExternalContact[]; counts: SubscriberCounts }>('/api/newsletters/subscribers', {
+    const res = await request<{ subscribers: ExternalContact[]; allContacts?: DatabaseContact[]; counts: SubscriberCounts }>('/api/newsletters/subscribers', {
       method: 'POST',
       body: JSON.stringify(input),
     })
@@ -347,6 +349,7 @@ export default function NewslettersClient({
       return false
     }
     setExternalContacts(res.data.subscribers)
+    if (res.data.allContacts) setAllContacts(res.data.allContacts)
     setSubscriberCounts(res.data.counts)
     setStatus({ tone: 'ok', text: `${input.name} saved to ${AUDIENCE_TAG_LABELS[input.tag]}.` })
     return true
@@ -354,7 +357,7 @@ export default function NewslettersClient({
 
   async function bulkImportSubscribers(contacts: Array<{ name: string; email: string; tag: ExternalAudienceTag }>): Promise<boolean> {
     setStatus(null)
-    const res = await request<{ subscribers: ExternalContact[]; counts: SubscriberCounts; added: number; updated: number }>(
+    const res = await request<{ subscribers: ExternalContact[]; allContacts?: DatabaseContact[]; counts: SubscriberCounts; added: number; updated: number }>(
       '/api/newsletters/subscribers',
       {
         method: 'POST',
@@ -366,6 +369,7 @@ export default function NewslettersClient({
       return false
     }
     setExternalContacts(res.data.subscribers)
+    if (res.data.allContacts) setAllContacts(res.data.allContacts)
     setSubscriberCounts(res.data.counts)
     setStatus({ tone: 'ok', text: `Imported ${res.data.added} new and updated ${res.data.updated} existing subscribers.` })
     return true
@@ -373,7 +377,7 @@ export default function NewslettersClient({
 
   async function removeSubscriber(id: string) {
     setStatus(null)
-    const res = await request<{ subscribers: ExternalContact[]; counts: SubscriberCounts }>(
+    const res = await request<{ subscribers: ExternalContact[]; allContacts?: DatabaseContact[]; counts: SubscriberCounts }>(
       `/api/newsletters/subscribers?id=${encodeURIComponent(id)}`,
       { method: 'DELETE' },
     )
@@ -382,6 +386,7 @@ export default function NewslettersClient({
       return
     }
     setExternalContacts(res.data.subscribers)
+    if (res.data.allContacts) setAllContacts(res.data.allContacts)
     setSubscriberCounts(res.data.counts)
     setStatus({ tone: 'ok', text: 'Subscriber removed.' })
   }
@@ -929,6 +934,7 @@ export default function NewslettersClient({
             {listTab === 'subscribers' ? (
               <SubscribersAndSegmentsPanel
                 contacts={externalContacts}
+                allContacts={allContacts}
                 counts={subscriberCounts}
                 loading={loadingSubscribers}
                 audienceGroups={audienceGroups}
