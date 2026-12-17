@@ -12,13 +12,10 @@ import {
   HeartHandshake,
   Sun,
   ShieldCheck,
-  CreditCard,
-  ShoppingBag,
-  Coins,
   Layers,
   AlertCircle,
+  ExternalLink,
 } from 'lucide-react'
-import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import {
   Dialog,
@@ -43,36 +40,27 @@ const PROGRAM_METADATA: Record<
   {
     icon: typeof TreePine
     badge?: string
-    badgeColor?: string
-    accentColor: string
-    policyHighlight?: 'caregiver' | 'deposit' | 'guest' | 'work_trade'
+    policyNote?: string
   }
 > = {
   'Wild Willow': {
     icon: TreePine,
-    accentColor: 'border-emerald-500 bg-emerald-50/50 text-emerald-900',
   },
   'Farm & Forest': {
     icon: Sprout,
-    accentColor: 'border-amber-500 bg-amber-50/50 text-amber-900',
   },
   'Little Willows': {
     icon: HeartHandshake,
-    badge: 'Caregiver Attending',
-    badgeColor: 'bg-rose-100 text-rose-800 border-rose-200',
-    accentColor: 'border-rose-500 bg-rose-50/50 text-rose-900',
-    policyHighlight: 'caregiver',
+    badge: 'Caregiver Required',
+    policyNote: 'Caregiver attendance and liability waiver required for all sessions',
   },
   'Teen Collective': {
     icon: Compass,
-    accentColor: 'border-sky-500 bg-sky-50/50 text-sky-900',
   },
   'Summer Camps': {
     icon: Sun,
     badge: '$14 Deposit',
-    badgeColor: 'bg-orange-100 text-orange-800 border-orange-200',
-    accentColor: 'border-orange-500 bg-orange-50/50 text-orange-900',
-    policyHighlight: 'deposit',
+    policyNote: '$14 deposit required at checkout with scheduled balance invoicing',
   },
 }
 
@@ -164,370 +152,243 @@ export default function ProgramsClient({
   const ActiveIcon = meta?.icon || Layers
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto pb-12">
-      {/* Header */}
-      <header className="rounded-2xl border border-[var(--line)] bg-white p-6 sm:p-8 shadow-sm">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-          <div className="space-y-1">
-            <p className="text-xs font-semibold uppercase tracking-wider text-emerald-700">
-              Multi-Program Operations
-            </p>
-            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[var(--navy)]">
-              Campus Programs
-            </h1>
-            <p className="text-sm sm:text-base text-[var(--slate)] max-w-2xl">
-              Manage multi-program offerings, age cohorts, meeting locations, and enrollment policies.
-            </p>
-          </div>
+    <div className="mx-auto max-w-6xl space-y-6 pb-12">
+      {/* Page Header */}
+      <header className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="space-y-1">
+          <h1 className="text-2xl font-bold tracking-tight text-[var(--navy)]">
+            Programs
+          </h1>
+          <p className="text-sm text-[var(--slate)]">
+            Manage multi-program offerings, age cohorts, and enrollment for {schoolName}.
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <Link
+            href="/programs/broadcast"
+            className="inline-flex items-center rounded-[7px] border border-[var(--line)] bg-white px-3.5 py-1.5 text-xs font-semibold text-[var(--navy)] shadow-sm transition-colors hover:bg-slate-50"
+          >
+            Broadcasts
+          </Link>
+          <Link
+            href="/programs/finance"
+            className="inline-flex items-center rounded-[7px] border border-[var(--line)] bg-white px-3.5 py-1.5 text-xs font-semibold text-[var(--navy)] shadow-sm transition-colors hover:bg-slate-50"
+          >
+            Finance &amp; Aid
+          </Link>
         </div>
       </header>
 
-      {/* Program Selector Grid / Tabs */}
-      <section className="space-y-2">
-        <div className="flex items-center justify-between">
-          <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500">
-            Select Active Program
-          </h2>
-          <span className="text-xs text-slate-400">{programs.length} programs active</span>
-        </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-          {programs.map((program) => {
-            const isSelected = program.id === selectedProgramId
-            const pMeta = PROGRAM_METADATA[program.name]
-            const Icon = pMeta?.icon || Layers
+      {/* Segmented Program Switcher */}
+      <nav aria-label="Program switcher" className="flex items-center gap-1 overflow-x-auto rounded-[9px] border border-slate-200/80 bg-slate-100/80 p-1 scrollbar-none">
+        {programs.map((program) => {
+          const isSelected = program.id === activeProgram?.id
+          const pMeta = PROGRAM_METADATA[program.name]
+          const Icon = pMeta?.icon || Layers
+          const cohortCount = classes.filter((c) => c.program_id === program.id).length
 
-            return (
-              <button
-                key={program.id}
-                type="button"
-                onClick={() => setSelectedProgramId(program.id)}
-                className={`flex flex-col justify-between text-left p-4 rounded-xl border transition-all ${
-                  isSelected
-                    ? 'border-emerald-600 bg-white ring-2 ring-emerald-500/20 shadow-md'
-                    : 'border-[var(--line)] bg-white hover:border-slate-300 hover:bg-slate-50/50 shadow-sm'
-                }`}
-              >
-                <div className="space-y-2">
-                  <div className="flex items-start justify-between gap-2">
-                    <div
-                      className={`p-2 rounded-lg ${
-                        isSelected ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-600'
-                      }`}
-                    >
-                      <Icon className="h-5 w-5" />
-                    </div>
-                    {pMeta?.badge && (
-                      <span
-                        className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${pMeta.badgeColor}`}
-                      >
-                        {pMeta.badge}
-                      </span>
-                    )}
-                  </div>
-                  <div>
-                    <h3 className="text-sm font-bold text-[var(--navy)] line-clamp-1">
-                      {program.name}
-                    </h3>
-                    <p className="text-xs font-medium text-emerald-700 mt-0.5 line-clamp-1">
-                      {program.age_band || 'All Ages'}
-                    </p>
-                  </div>
-                  <p className="text-xs text-slate-500 line-clamp-2">
-                    {program.description}
-                  </p>
-                </div>
+          return (
+            <button
+              key={program.id}
+              type="button"
+              onClick={() => setSelectedProgramId(program.id)}
+              className={`inline-flex items-center gap-2 rounded-[7px] px-3.5 py-1.5 text-xs font-medium transition-all shrink-0 ${
+                isSelected
+                  ? 'bg-white font-semibold text-[var(--navy)] shadow-sm'
+                  : 'text-slate-600 hover:bg-white/50 hover:text-[var(--navy)]'
+              }`}
+            >
+              <Icon className={`h-3.5 w-3.5 ${isSelected ? 'text-[var(--navy)]' : 'text-slate-400'}`} />
+              <span>{program.name}</span>
+              {cohortCount > 0 && (
+                <span
+                  className={`rounded-full px-1.5 py-0.2 text-[10px] font-semibold ${
+                    isSelected ? 'bg-slate-100 text-slate-700' : 'bg-slate-200/70 text-slate-500'
+                  }`}
+                >
+                  {cohortCount}
+                </span>
+              )}
+            </button>
+          )
+        })}
+      </nav>
 
-                <div className="mt-4 pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500">
-                  <span className="flex items-center gap-1">
-                    <MapPin className="h-3 w-3 text-slate-400" />
-                    <span className="truncate max-w-[110px]">{program.meeting_location || 'Campus'}</span>
-                  </span>
-                  <span className="font-semibold text-slate-700">
-                    {classes.filter((c) => c.program_id === program.id).length} cohorts
-                  </span>
-                </div>
-              </button>
-            )
-          })}
-        </div>
-      </section>
-
-      {/* Program Details View */}
+      {/* Unified Master Card */}
       {activeProgram && (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          {/* Left 2 Cols: Details & Cohorts */}
-          <div className="lg:col-span-2 space-y-6">
-            {/* Overview Card */}
-            <div className="rounded-xl border border-[var(--line)] bg-white p-6 shadow-sm space-y-4">
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div className="space-y-1">
-                  <div className="flex items-center gap-2">
-                    <div className="p-2 rounded-lg bg-emerald-100 text-emerald-800">
-                      <ActiveIcon className="h-5 w-5" />
-                    </div>
-                    <h2 className="text-xl font-bold text-[var(--navy)]">
-                      {activeProgram.name}
-                    </h2>
-                  </div>
-                  <p className="text-sm text-[var(--slate)] pt-1">
-                    {activeProgram.description}
-                  </p>
+        <section className="rounded-[13px] border border-[var(--line)] bg-white p-6 sm:p-8 shadow-sm space-y-7">
+          {/* Program Header */}
+          <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between border-b border-slate-100 pb-6">
+            <div className="space-y-2.5">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <div className="flex h-9 w-9 items-center justify-center rounded-[7px] bg-slate-100 text-[var(--navy)]">
+                  <ActiveIcon className="h-4 w-4" />
+                </div>
+                <div>
+                  <h2 className="text-xl font-bold tracking-tight text-[var(--navy)]">
+                    {activeProgram.name}
+                  </h2>
                 </div>
                 {meta?.badge && (
-                  <span
-                    className={`text-xs font-bold px-3 py-1 rounded-full border ${meta.badgeColor}`}
-                  >
+                  <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-medium text-slate-600">
                     {meta.badge}
                   </span>
                 )}
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
-                <div className="rounded-lg bg-slate-50 p-3 border border-slate-100">
-                  <span className="block text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
-                    Age Cohort
-                  </span>
-                  <span className="text-sm font-bold text-[var(--navy)]">
-                    {activeProgram.age_band || 'Open enrollment'}
-                  </span>
-                </div>
-                <div className="rounded-lg bg-slate-50 p-3 border border-slate-100">
-                  <span className="block text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
-                    Meeting Location
-                  </span>
-                  <span className="text-sm font-bold text-[var(--navy)] flex items-center gap-1">
-                    <MapPin className="h-3.5 w-3.5 text-slate-400" />
-                    <span>{activeProgram.meeting_location || 'Campus'}</span>
-                  </span>
-                </div>
-                <div className="rounded-lg bg-slate-50 p-3 border border-slate-100">
-                  <span className="block text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
-                    Total Learners
-                  </span>
-                  <span className="text-sm font-bold text-emerald-700">
-                    {totalLearnersInProgram} enrolled
-                  </span>
-                </div>
-              </div>
-            </div>
+              {activeProgram.description && (
+                <p className="max-w-2xl text-xs sm:text-sm text-[var(--slate)] leading-relaxed">
+                  {activeProgram.description}
+                </p>
+              )}
 
-            {/* Cohorts & Rosters */}
-            <div className="rounded-xl border border-[var(--line)] bg-white p-6 shadow-sm space-y-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h3 className="text-base font-bold text-[var(--navy)]">
-                    Cohorts & Rosters
-                  </h3>
-                  <p className="text-xs text-[var(--slate)]">
-                    Classrooms and cohorts dedicated to {activeProgram.name}.
-                  </p>
-                </div>
-                {isOperator && (
-                  <Button
-                    onClick={() => {
-                      setCohortError('')
-                      setNewCohortName(`${activeProgram.name} Cohort ${programClasses.length + 1}`)
-                      setNewCohortGradeNotes(activeProgram.age_band)
-                      setIsAddCohortOpen(true)
-                    }}
-                    className="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold px-3 py-1.5 rounded-lg shadow-sm"
-                  >
-                    <Plus className="h-4 w-4" />
-                    <span>Add Cohort</span>
-                  </Button>
+              {/* Quiet inline metadata line */}
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 pt-1 text-xs text-slate-500">
+                <span className="font-medium text-slate-700">
+                  {activeProgram.age_band || 'Open enrollment'}
+                </span>
+                <span className="text-slate-300">·</span>
+                <span className="inline-flex items-center gap-1">
+                  <MapPin className="h-3.5 w-3.5 text-slate-400" />
+                  <span>{activeProgram.meeting_location || 'Campus'}</span>
+                </span>
+                <span className="text-slate-300">·</span>
+                <span className="inline-flex items-center gap-1 font-medium text-slate-700">
+                  <Users className="h-3.5 w-3.5 text-slate-400" />
+                  <span>{totalLearnersInProgram} enrolled</span>
+                </span>
+                {meta?.policyNote && (
+                  <>
+                    <span className="text-slate-300">·</span>
+                    <span className="inline-flex items-center gap-1 text-slate-500">
+                      <ShieldCheck className="h-3.5 w-3.5 text-slate-400" />
+                      <span>{meta.policyNote}</span>
+                    </span>
+                  </>
                 )}
               </div>
 
-              {programClasses.length === 0 ? (
-                <div className="rounded-xl border-2 border-dashed border-slate-200 p-8 text-center space-y-3">
-                  <div className="mx-auto w-10 h-10 rounded-full bg-slate-100 flex items-center justify-center text-slate-400">
-                    <Users className="h-5 w-5" />
-                  </div>
-                  <div className="space-y-1">
-                    <p className="text-sm font-semibold text-[var(--navy)]">
-                      No cohorts assigned yet
-                    </p>
-                    <p className="text-xs text-slate-500 max-w-sm mx-auto">
-                      Create an age cohort or classroom roster specifically for {activeProgram.name}.
-                    </p>
-                  </div>
-                  {isOperator && (
-                    <Button
-                      onClick={() => {
-                        setCohortError('')
-                        setNewCohortName(`${activeProgram.name} Cohort 1`)
-                        setNewCohortGradeNotes(activeProgram.age_band)
-                        setIsAddCohortOpen(true)
-                      }}
-                      className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold"
+              {/* Public registration links */}
+              <div className="flex items-center gap-3 pt-1 text-xs">
+                <Link
+                  href={`/programs/apply/${activeProgram.id}`}
+                  target="_blank"
+                  className="inline-flex items-center gap-1 font-medium text-slate-500 transition-colors hover:text-[var(--navy)]"
+                >
+                  <span>Apply page</span>
+                  <ExternalLink className="h-3 w-3 text-slate-400" />
+                </Link>
+                <span className="text-slate-300">·</span>
+                <Link
+                  href={`/programs/checkout/${activeProgram.id}`}
+                  target="_blank"
+                  className="inline-flex items-center gap-1 font-medium text-slate-500 transition-colors hover:text-[var(--navy)]"
+                >
+                  <span>Drop-in checkout</span>
+                  <ExternalLink className="h-3 w-3 text-slate-400" />
+                </Link>
+              </div>
+            </div>
+
+            {isOperator && (
+              <button
+                type="button"
+                onClick={() => {
+                  setCohortError('')
+                  setNewCohortName(`${activeProgram.name} Cohort ${programClasses.length + 1}`)
+                  setNewCohortGradeNotes(activeProgram.age_band)
+                  setIsAddCohortOpen(true)
+                }}
+                className="inline-flex items-center justify-center gap-1.5 rounded-[7px] bg-[var(--navy)] px-3.5 py-2 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-[var(--navy-hover)] shrink-0"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                <span>Add Cohort</span>
+              </button>
+            )}
+          </div>
+
+          {/* Cohort list */}
+          <div className="space-y-3">
+            <div className="flex items-center justify-between">
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                Cohorts ({programClasses.length})
+              </h3>
+            </div>
+
+            {programClasses.length === 0 ? (
+              <div className="rounded-[10px] border border-dashed border-slate-200 py-12 text-center">
+                <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-full bg-slate-50 text-slate-400">
+                  <Users className="h-5 w-5" />
+                </div>
+                <p className="mt-3 text-sm font-semibold text-[var(--navy)]">
+                  No cohorts assigned yet
+                </p>
+                <p className="mt-1 text-xs text-slate-500">
+                  Add an age cohort or classroom roster for {activeProgram.name}.
+                </p>
+                {isOperator && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCohortError('')
+                      setNewCohortName(`${activeProgram.name} Cohort 1`)
+                      setNewCohortGradeNotes(activeProgram.age_band)
+                      setIsAddCohortOpen(true)
+                    }}
+                    className="mt-4 inline-flex items-center gap-1.5 rounded-[7px] bg-[var(--navy)] px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-[var(--navy-hover)]"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    <span>Add First Cohort</span>
+                  </button>
+                )}
+              </div>
+            ) : (
+              <div className="divide-y divide-slate-100 rounded-[10px] border border-[var(--line)] overflow-hidden">
+                {programClasses.map((c) => {
+                  const guide = teachers.find((t) => c.guide_ids?.includes(t.id))
+                  const studentCount = c.student_ids?.length || 0
+
+                  return (
+                    <div
+                      key={c.id}
+                      className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3.5 transition-colors hover:bg-slate-50/50"
                     >
-                      <Plus className="h-3.5 w-3.5 mr-1" /> Add First Cohort
-                    </Button>
-                  )}
-                </div>
-              ) : (
-                <div className="divide-y divide-slate-100 border rounded-xl overflow-hidden">
-                  {programClasses.map((c) => {
-                    const guide = teachers.find((t) => c.guide_ids?.includes(t.id))
-                    const studentCount = c.student_ids?.length || 0
-
-                    return (
-                      <div
-                        key={c.id}
-                        className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50/50 transition-colors"
-                      >
-                        <div className="space-y-1">
-                          <div className="flex items-center gap-2">
-                            <span className="text-sm font-bold text-[var(--navy)]">
-                              {c.name}
-                            </span>
-                            <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200 uppercase">
-                              {c.grouping === 'same_age' ? 'Same Age' : 'Mixed Age'}
-                            </span>
-                          </div>
-                          <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500">
-                            {c.grade_notes && (
-                              <span className="text-emerald-700 font-medium">
-                                {c.grade_notes}
-                              </span>
-                            )}
-                            <span>Guide: {guide?.name || 'Unassigned'}</span>
-                          </div>
+                      <div className="space-y-1">
+                        <div className="flex items-center gap-2">
+                          <span className="text-sm font-semibold text-[var(--navy)]">
+                            {c.name}
+                          </span>
+                          <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-600">
+                            {c.grouping === 'same_age' ? 'Same Age' : 'Mixed Age'}
+                          </span>
                         </div>
-
-                        <div className="flex items-center gap-3 self-end sm:self-center">
-                          <div className="text-right">
-                            <span className="text-sm font-bold text-[var(--navy)]">
-                              {studentCount}
-                            </span>
-                            <span className="text-xs text-slate-400 ml-1">students</span>
-                          </div>
+                        <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                          {c.grade_notes && (
+                            <span className="font-medium text-slate-700">{c.grade_notes}</span>
+                          )}
+                          {c.grade_notes && <span className="text-slate-300">·</span>}
+                          <span>Guide: {guide?.name || 'Unassigned'}</span>
                         </div>
                       </div>
-                    )
-                  })}
-                </div>
-              )}
-            </div>
-          </div>
 
-          {/* Right Col: Program Policies Card */}
-          <div className="space-y-6">
-            <div className="rounded-xl border border-[var(--line)] bg-white p-6 shadow-sm space-y-4">
-              <div className="flex items-center gap-2 border-b border-slate-100 pb-3">
-                <ShieldCheck className="h-5 w-5 text-emerald-600" />
-                <h3 className="text-sm font-bold text-[var(--navy)]">
-                  Program Policies & Governance
-                </h3>
-              </div>
-
-              <div className="space-y-3">
-                {/* 1. Caregiver Attendance Policy */}
-                <div
-                  className={`rounded-xl p-3.5 border transition-all ${
-                    activeProgram.name === 'Little Willows'
-                      ? 'border-rose-300 bg-rose-50/60 ring-1 ring-rose-200'
-                      : 'border-slate-200 bg-slate-50/50'
-                  }`}
-                >
-                  <div className="flex items-start gap-2.5">
-                    <HeartHandshake
-                      className={`h-4 w-4 mt-0.5 shrink-0 ${
-                        activeProgram.name === 'Little Willows'
-                          ? 'text-rose-600'
-                          : 'text-slate-500'
-                      }`}
-                    />
-                    <div className="space-y-1">
-                      <div className="flex items-center gap-1.5">
-                        <h4 className="text-xs font-bold text-[var(--navy)]">
-                          Caregiver Attendance Policy
-                        </h4>
-                        {activeProgram.name === 'Little Willows' && (
-                          <span className="text-[10px] font-bold text-rose-700 bg-rose-100 px-1.5 py-0.2 rounded">
-                            Active
-                          </span>
-                        )}
+                      <div className="flex items-center gap-3 self-end sm:self-center">
+                        <span className="text-xs text-slate-500">
+                          <strong className="font-semibold text-[var(--navy)]">{studentCount}</strong>{' '}
+                          {studentCount === 1 ? 'learner' : 'learners'}
+                        </span>
                       </div>
-                      <p className="text-xs text-slate-600 leading-relaxed">
-                        Attending caregiver/parent must accompany learner on roster with signed liability waiver (required for Little Willows parent-child cohort).
-                      </p>
                     </div>
-                  </div>
-                </div>
-
-                {/* 2. Camp Deposits Policy */}
-                <div
-                  className={`rounded-xl p-3.5 border transition-all ${
-                    activeProgram.name === 'Summer Camps'
-                      ? 'border-orange-300 bg-orange-50/60 ring-1 ring-orange-200'
-                      : 'border-slate-200 bg-slate-50/50'
-                  }`}
-                >
-                  <div className="flex items-start gap-2.5">
-                    <CreditCard
-                      className={`h-4 w-4 mt-0.5 shrink-0 ${
-                        activeProgram.name === 'Summer Camps'
-                          ? 'text-orange-600'
-                          : 'text-slate-500'
-                      }`}
-                    />
-                    <div className="space-y-1">
-                      <div className="flex items-center gap-1.5">
-                        <h4 className="text-xs font-bold text-[var(--navy)]">
-                          $14 Camp Deposit & Scheduled Balance
-                        </h4>
-                        {activeProgram.name === 'Summer Camps' && (
-                          <span className="text-[10px] font-bold text-orange-700 bg-orange-100 px-1.5 py-0.2 rounded">
-                            Active
-                          </span>
-                        )}
-                      </div>
-                      <p className="text-xs text-slate-600 leading-relaxed">
-                        Requires $14 non-refundable reservation deposit at checkout with automated scheduled balance invoicing prior to camp session start.
-                      </p>
-                    </div>
-                  </div>
-                </div>
-
-                {/* 3. Drop-in Guest Checkout */}
-                <div className="rounded-xl p-3.5 border border-slate-200 bg-slate-50/50">
-                  <div className="flex items-start gap-2.5">
-                    <ShoppingBag className="h-4 w-4 text-slate-500 mt-0.5 shrink-0" />
-                    <div className="space-y-1">
-                      <h4 className="text-xs font-bold text-[var(--navy)]">
-                        1-Page Drop-In Guest Checkout
-                      </h4>
-                      <p className="text-xs text-slate-600 leading-relaxed">
-                        Quick public registration link for adult evening workshops, drop-in community guest passes, and seasonal events without full enrollment contract overhead.
-                      </p>
-                    </div>
-                  </div>
-                </div>
-
-                {/* 4. Work-Trade Volunteer Credits */}
-                <div className="rounded-xl p-3.5 border border-slate-200 bg-slate-50/50">
-                  <div className="flex items-start gap-2.5">
-                    <Coins className="h-4 w-4 text-slate-500 mt-0.5 shrink-0" />
-                    <div className="space-y-1">
-                      <h4 className="text-xs font-bold text-[var(--navy)]">
-                        Work-Trade Credits & Grant Tiers
-                      </h4>
-                      <p className="text-xs text-slate-600 leading-relaxed">
-                        $10/hour volunteer work-trade credit invoice line items and DEKKO foundation financial aid adjustments applied to monthly tuition ledger.
-                      </p>
-                    </div>
-                  </div>
-                </div>
+                  )
+                })}
               </div>
-            </div>
+            )}
           </div>
-        </div>
+        </section>
       )}
 
       {/* Add Cohort Dialog */}
       <Dialog open={isAddCohortOpen} onOpenChange={setIsAddCohortOpen}>
-        <DialogContent className="sm:max-w-md">
+        <DialogContent className="sm:max-w-md rounded-[13px]">
           <DialogHeader>
             <DialogTitle className="text-lg font-bold text-[var(--navy)]">
               Add Cohort to {activeProgram?.name}
@@ -539,7 +400,7 @@ export default function ProgramsClient({
 
           <form onSubmit={handleCreateCohort} className="space-y-4 pt-2">
             {cohortError && (
-              <div className="rounded-lg bg-rose-50 p-3 border border-rose-200 text-xs text-rose-800 flex items-center gap-2">
+              <div className="flex items-center gap-2 rounded-[7px] border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800">
                 <AlertCircle className="h-4 w-4 shrink-0 text-rose-600" />
                 <span>{cohortError}</span>
               </div>
@@ -566,9 +427,9 @@ export default function ProgramsClient({
                 <button
                   type="button"
                   onClick={() => setNewCohortGrouping('same_age')}
-                  className={`p-2.5 rounded-lg border text-xs font-semibold text-center transition-colors ${
+                  className={`rounded-[7px] border p-2 text-xs font-semibold text-center transition-colors ${
                     newCohortGrouping === 'same_age'
-                      ? 'border-emerald-600 bg-emerald-50 text-emerald-800'
+                      ? 'border-[var(--navy)] bg-slate-100/80 text-[var(--navy)] font-bold'
                       : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
                   }`}
                 >
@@ -577,13 +438,13 @@ export default function ProgramsClient({
                 <button
                   type="button"
                   onClick={() => setNewCohortGrouping('mixed_age')}
-                  className={`p-2.5 rounded-lg border text-xs font-semibold text-center transition-colors ${
+                  className={`rounded-[7px] border p-2 text-xs font-semibold text-center transition-colors ${
                     newCohortGrouping === 'mixed_age'
-                      ? 'border-emerald-600 bg-emerald-50 text-emerald-800'
+                      ? 'border-[var(--navy)] bg-slate-100/80 text-[var(--navy)] font-bold'
                       : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
                   }`}
                 >
-                  Mixed Age (Multi-Grade)
+                  Mixed Age
                 </button>
               </div>
             </div>
@@ -607,7 +468,7 @@ export default function ProgramsClient({
               <select
                 value={newCohortGuideId}
                 onChange={(e) => setNewCohortGuideId(e.target.value)}
-                className="w-full rounded-md border border-[var(--line)] bg-white px-3 py-2 text-sm text-[var(--navy)] font-medium shadow-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                className="w-full rounded-[7px] border border-[var(--line)] bg-white px-3 py-2 text-sm font-medium text-[var(--navy)] shadow-sm outline-none transition focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500"
               >
                 <option value="">No Guide (assign later)</option>
                 {teachers.map((t) => (
@@ -618,23 +479,22 @@ export default function ProgramsClient({
               </select>
             </div>
 
-            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
-              <Button
+            <div className="flex items-center justify-end gap-2 border-t border-slate-100 pt-3">
+              <button
                 type="button"
-                variant="outline"
                 onClick={() => setIsAddCohortOpen(false)}
                 disabled={creatingCohort}
-                className="text-xs"
+                className="rounded-[7px] border border-[var(--line)] bg-white px-3.5 py-2 text-xs font-semibold text-slate-600 transition-colors hover:bg-slate-50 disabled:opacity-50"
               >
                 Cancel
-              </Button>
-              <Button
+              </button>
+              <button
                 type="submit"
                 disabled={creatingCohort}
-                className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold"
+                className="rounded-[7px] bg-[var(--navy)] px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-[var(--navy-hover)] disabled:opacity-50"
               >
                 {creatingCohort ? 'Creating...' : 'Create Cohort'}
-              </Button>
+              </button>
             </div>
           </form>
         </DialogContent>

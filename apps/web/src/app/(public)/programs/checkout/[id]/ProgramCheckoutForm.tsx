@@ -109,7 +109,7 @@ export default function ProgramCheckoutForm({
             required
             value={attendeeName}
             onChange={(e) => setAttendeeName(e.target.value)}
-            className="w-full rounded-lg border border-[var(--line)] bg-white px-3 py-2.5 text-sm text-[var(--navy)] shadow-sm placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+            className="w-full rounded-[7px] border border-[var(--line)] bg-white px-3 py-2 text-sm font-medium text-[var(--navy)] shadow-sm placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
             placeholder="Your full name"
           />
         </div>
@@ -124,7 +124,7 @@ export default function ProgramCheckoutForm({
             required
             value={attendeeEmail}
             onChange={(e) => setAttendeeEmail(e.target.value)}
-            className="w-full rounded-lg border border-[var(--line)] bg-white px-3 py-2.5 text-sm text-[var(--navy)] shadow-sm placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+            className="w-full rounded-[7px] border border-[var(--line)] bg-white px-3 py-2 text-sm font-medium text-[var(--navy)] shadow-sm placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
             placeholder="email@example.com"
           />
         </div>
@@ -138,7 +138,7 @@ export default function ProgramCheckoutForm({
               id="ticket-count"
               value={ticketCount}
               onChange={(e) => setTicketCount(Number(e.target.value))}
-              className="w-full rounded-lg border border-[var(--line)] bg-white px-3 py-2.5 text-sm text-[var(--navy)] shadow-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+              className="w-full rounded-[7px] border border-[var(--line)] bg-white px-3 py-2 text-sm font-medium text-[var(--navy)] shadow-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
             >
               {[1, 2, 3, 4, 5].map((n) => (
                 <option key={n} value={n}>
@@ -156,7 +156,7 @@ export default function ProgramCheckoutForm({
               type="date"
               value={eventDate}
               onChange={(e) => setEventDate(e.target.value)}
-              className="w-full rounded-lg border border-[var(--line)] bg-white px-3 py-2.5 text-sm text-[var(--navy)] shadow-sm placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+              className="w-full rounded-[7px] border border-[var(--line)] bg-white px-3 py-2 text-sm font-medium text-[var(--navy)] shadow-sm placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
             />
           </div>
         </div>
@@ -164,7 +164,7 @@ export default function ProgramCheckoutForm({
         <button
           type="submit"
           disabled={submitting}
-          className="w-full rounded-lg bg-[var(--navy)] px-4 py-3 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[var(--navy)]/90 disabled:opacity-50"
+          className="w-full rounded-[7px] bg-[var(--navy)] px-4 py-3 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[var(--navy)]/90 disabled:opacity-50"
         >
           {submitting ? 'Registering...' : 'Complete Registration'}
         </button>

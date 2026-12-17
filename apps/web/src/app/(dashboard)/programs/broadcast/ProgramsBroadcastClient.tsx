@@ -122,7 +122,7 @@ export default function ProgramsBroadcastClient({ schoolName, programs }: Props)
           type="button"
           onClick={() => setIsComposerOpen(true)}
           disabled={programs.length === 0}
-          className="inline-flex items-center justify-center gap-2 rounded-lg bg-[var(--navy)] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[var(--navy-hover)] disabled:cursor-not-allowed disabled:opacity-50"
+          className="inline-flex items-center justify-center gap-2 rounded-[7px] bg-[var(--navy)] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[var(--navy-hover)] disabled:cursor-not-allowed disabled:opacity-50"
         >
           <Plus className="h-4 w-4" aria-hidden="true" />
           Compose broadcast
@@ -246,7 +246,7 @@ export default function ProgramsBroadcastClient({ schoolName, programs }: Props)
                     value={programId}
                     onChange={(event) => setProgramId(event.target.value)}
                     required
-                    className="w-full rounded-lg border border-[var(--line)] bg-white px-3 py-2.5 text-sm text-[var(--navy)] outline-none transition focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500"
+                    className="w-full rounded-[7px] border border-[var(--line)] bg-white px-3 py-2 text-sm text-[var(--navy)] outline-none transition focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500"
                   >
                     <option value="" disabled>Choose a program</option>
                     {programs.map((program) => (
@@ -271,7 +271,7 @@ export default function ProgramsBroadcastClient({ schoolName, programs }: Props)
                       return (
                         <label
                           key={channel}
-                          className={`flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2.5 text-sm font-medium transition-colors ${
+                          className={`flex cursor-pointer items-center gap-2 rounded-[7px] border px-3 py-2.5 text-sm font-medium transition-colors ${
                             selected
                               ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
                               : 'border-[var(--line)] bg-white text-slate-600 hover:bg-slate-50'
@@ -303,7 +303,7 @@ export default function ProgramsBroadcastClient({ schoolName, programs }: Props)
                     maxLength={100}
                     required
                     placeholder="Weather update"
-                    className="w-full rounded-lg border border-[var(--line)] bg-white px-3 py-2.5 text-sm text-[var(--navy)] placeholder:text-slate-400 outline-none transition focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500"
+                    className="w-full rounded-[7px] border border-[var(--line)] bg-white px-3 py-2 text-sm text-[var(--navy)] placeholder:text-slate-400 outline-none transition focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500"
                   />
                 </div>
 
@@ -322,7 +322,7 @@ export default function ProgramsBroadcastClient({ schoolName, programs }: Props)
                     maxLength={500}
                     required
                     placeholder="Share the essential details families need."
-                    className="w-full resize-none rounded-lg border border-[var(--line)] bg-white px-3 py-2.5 text-sm leading-6 text-[var(--navy)] placeholder:text-slate-400 outline-none transition focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500"
+                    className="w-full resize-none rounded-[7px] border border-[var(--line)] bg-white px-3 py-2 text-sm leading-6 text-[var(--navy)] placeholder:text-slate-400 outline-none transition focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500"
                   />
                 </div>
               </div>
@@ -331,13 +331,13 @@ export default function ProgramsBroadcastClient({ schoolName, programs }: Props)
                 <button
                   type="button"
                   onClick={closeComposer}
-                  className="rounded-lg border border-[var(--line)] bg-white px-4 py-2 text-sm font-semibold text-slate-600 transition-colors hover:bg-slate-100"
+                  className="rounded-[7px] border border-[var(--line)] bg-white px-4 py-2 text-sm font-semibold text-slate-600 transition-colors hover:bg-slate-100"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="inline-flex items-center gap-2 rounded-lg bg-[var(--navy)] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[var(--navy-hover)]"
+                  className="inline-flex items-center gap-2 rounded-[7px] bg-[var(--navy)] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[var(--navy-hover)]"
                 >
                   <Send className="h-4 w-4" aria-hidden="true" />
                   Send broadcast

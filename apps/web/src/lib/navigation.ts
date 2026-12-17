@@ -57,7 +57,7 @@ export function navigationSection(role: UserRole, path: string, tab = ''): strin
     if (matchesPath(path, '/dashboard')) return 'home'
     if (matchesPath(path, '/profile')) return 'profile'
     if (matchesPath(path, '/programs/applications')) return 'program-applications'
-    if (matchesPath(path, '/programs/dropin')) return 'program-dropin'
+    if (matchesPath(path, '/programs/dropin')) return 'program-applications'
     if (matchesPath(path, '/programs/finance')) return 'program-finance'
     if (matchesPath(path, '/programs/broadcast')) return 'program-broadcast'
     if (matchesPath(path, '/programs')) return 'programs'
@@ -167,8 +167,7 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
           groupTitle: 'Campus Management',
           links: [
             { href: '/programs', label: 'Programs & Cohorts', section: 'programs', icon: 'curriculum', submodule: 'multi_program.programs_catalog' },
-            { href: '/programs/applications', label: 'Applications & Admissions', section: 'program-applications', icon: 'admissions', submodule: 'multi_program.program_applications' },
-            { href: '/programs/dropin', label: 'Drop-In & Guest Checkout', section: 'program-dropin', icon: 'forms', submodule: 'multi_program.dropin_guest_checkout' },
+            { href: '/programs/applications', label: 'Admissions & Registration', section: 'program-applications', icon: 'admissions', submodule: 'multi_program.program_applications' },
             { href: '/programs/finance', label: 'Deposits & Aid', section: 'program-finance', icon: 'billing', submodule: 'multi_program.camp_deposits' },
             { href: '/programs/broadcast', label: 'Program Broadcasts', section: 'program-broadcast', icon: 'announcements', submodule: 'multi_program.programs_catalog' },
           ],
@@ -235,8 +234,7 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
           groupTitle: 'Campus Management',
           links: [
             { href: '/programs', label: 'Programs & Cohorts', section: 'programs', icon: 'curriculum', submodule: 'multi_program.programs_catalog' },
-            { href: '/programs/applications', label: 'Applications & Admissions', section: 'program-applications', icon: 'admissions', submodule: 'multi_program.program_applications' },
-            { href: '/programs/dropin', label: 'Drop-In & Guest Checkout', section: 'program-dropin', icon: 'forms', submodule: 'multi_program.dropin_guest_checkout' },
+            { href: '/programs/applications', label: 'Admissions & Registration', section: 'program-applications', icon: 'admissions', submodule: 'multi_program.program_applications' },
             { href: '/programs/finance', label: 'Deposits & Aid', section: 'program-finance', icon: 'billing', submodule: 'multi_program.camp_deposits' },
             { href: '/programs/broadcast', label: 'Program Broadcasts', section: 'program-broadcast', icon: 'announcements', submodule: 'multi_program.programs_catalog' },
           ],
@@ -305,8 +303,7 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
         groupTitle: 'Campus Management',
         links: [
           { href: '/programs', label: 'Programs & Cohorts', section: 'programs', icon: 'curriculum', submodule: 'multi_program.programs_catalog' },
-          { href: '/programs/applications', label: 'Applications & Admissions', section: 'program-applications', icon: 'admissions', submodule: 'multi_program.program_applications' },
-          { href: '/programs/dropin', label: 'Drop-In & Guest Checkout', section: 'program-dropin', icon: 'forms', submodule: 'multi_program.dropin_guest_checkout' },
+          { href: '/programs/applications', label: 'Admissions & Registration', section: 'program-applications', icon: 'admissions', submodule: 'multi_program.program_applications' },
           { href: '/programs/finance', label: 'Deposits & Aid', section: 'program-finance', icon: 'billing', submodule: 'multi_program.camp_deposits' },
           { href: '/programs/broadcast', label: 'Program Broadcasts', section: 'program-broadcast', icon: 'announcements', submodule: 'multi_program.programs_catalog' },
         ],

@@ -137,7 +137,7 @@ export default function ProgramApplyForm({
               required
               value={childName}
               onChange={(e) => setChildName(e.target.value)}
-              className="w-full rounded-lg border border-[var(--line)] bg-white px-3 py-2.5 text-sm text-[var(--navy)] shadow-sm placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+              className="w-full rounded-[7px] border border-[var(--line)] bg-white px-3 py-2 text-sm font-medium text-[var(--navy)] shadow-sm placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
               placeholder="First and last name"
             />
           </div>
@@ -151,7 +151,7 @@ export default function ProgramApplyForm({
               required
               value={childAge}
               onChange={(e) => setChildAge(e.target.value)}
-              className="w-full rounded-lg border border-[var(--line)] bg-white px-3 py-2.5 text-sm text-[var(--navy)] shadow-sm placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+              className="w-full rounded-[7px] border border-[var(--line)] bg-white px-3 py-2 text-sm font-medium text-[var(--navy)] shadow-sm placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
               placeholder="e.g. 4 years old, or 03/15/2021"
             />
           </div>
@@ -179,7 +179,7 @@ export default function ProgramApplyForm({
               required
               value={caregiverName}
               onChange={(e) => setCaregiverName(e.target.value)}
-              className="w-full rounded-lg border border-[var(--line)] bg-white px-3 py-2.5 text-sm text-[var(--navy)] shadow-sm placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+              className="w-full rounded-[7px] border border-[var(--line)] bg-white px-3 py-2 text-sm font-medium text-[var(--navy)] shadow-sm placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
               placeholder={caregiverAttendanceRequired ? 'First and last name' : 'Parent or guardian name'}
             />
           </div>
@@ -193,7 +193,7 @@ export default function ProgramApplyForm({
                 required
                 value={caregiverRelationship}
                 onChange={(e) => setCaregiverRelationship(e.target.value as CaregiverRelationship | '')}
-                className="w-full rounded-lg border border-[var(--line)] bg-white px-3 py-2.5 text-sm text-[var(--navy)] shadow-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                className="w-full rounded-[7px] border border-[var(--line)] bg-white px-3 py-2 text-sm font-medium text-[var(--navy)] shadow-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
               >
                 <option value="">Select relationship</option>
                 {CAREGIVER_RELATIONSHIPS.map((relationship) => (
@@ -215,7 +215,7 @@ export default function ProgramApplyForm({
                 required={caregiverAttendanceRequired}
                 value={caregiverPhone}
                 onChange={(e) => setCaregiverPhone(e.target.value)}
-                className="w-full rounded-lg border border-[var(--line)] bg-white px-3 py-2.5 text-sm text-[var(--navy)] shadow-sm placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                className="w-full rounded-[7px] border border-[var(--line)] bg-white px-3 py-2 text-sm font-medium text-[var(--navy)] shadow-sm placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
                 placeholder="(555) 123-4567"
               />
             </div>
@@ -229,7 +229,7 @@ export default function ProgramApplyForm({
                 required
                 value={caregiverEmail}
                 onChange={(e) => setCaregiverEmail(e.target.value)}
-                className="w-full rounded-lg border border-[var(--line)] bg-white px-3 py-2.5 text-sm text-[var(--navy)] shadow-sm placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                className="w-full rounded-[7px] border border-[var(--line)] bg-white px-3 py-2 text-sm font-medium text-[var(--navy)] shadow-sm placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
                 placeholder="email@example.com"
               />
             </div>
@@ -280,7 +280,7 @@ export default function ProgramApplyForm({
             rows={3}
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
-            className="w-full rounded-lg border border-[var(--line)] bg-white px-3 py-2.5 text-sm text-[var(--navy)] shadow-sm placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500 resize-none"
+            className="w-full rounded-[7px] border border-[var(--line)] bg-white px-3 py-2 text-sm font-medium text-[var(--navy)] shadow-sm placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500 resize-none"
             placeholder="Anything else you'd like us to know"
           />
         </div>
@@ -288,7 +288,7 @@ export default function ProgramApplyForm({
         <button
           type="submit"
           disabled={submitting}
-          className="w-full rounded-lg bg-[var(--navy)] px-4 py-3 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[var(--navy)]/90 disabled:opacity-50"
+          className="w-full rounded-[7px] bg-[var(--navy)] px-4 py-3 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[var(--navy)]/90 disabled:opacity-50"
         >
           {submitting ? 'Submitting...' : 'Submit Application'}
         </button>

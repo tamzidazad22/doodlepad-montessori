@@ -1,3 +1,4 @@
+import { Suspense } from 'react'
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
@@ -8,10 +9,17 @@ import { getProgramsForSchool, isMultiProgramEnabled } from '@/lib/programs-serv
 import ProgramsApplicationsClient from './ProgramsApplicationsClient'
 
 export const metadata = {
-  title: 'Applications & Links | Doodlepad',
+  title: 'Admissions & Registration | Doodlepad',
 }
 
-export default async function ProgramsApplicationsPage() {
+interface PageProps {
+  searchParams?: Promise<{ tab?: string }> | { tab?: string }
+}
+
+export default async function ProgramsApplicationsPage(props: PageProps) {
+  const resolvedParams = props.searchParams ? await props.searchParams : {}
+  const initialTab = resolvedParams?.tab === 'dropin' ? 'dropin' : 'applications'
+
   const db = await createClient()
   const { data: { user } } = await db.auth.getUser()
   if (!user) redirect('/login')
@@ -35,6 +43,7 @@ export default async function ProgramsApplicationsPage() {
   const isEnabled = Boolean(
     school.multi_program ||
     visibility['multi_program.program_applications'] ||
+    visibility['multi_program.dropin_guest_checkout'] ||
     isMultiProgramEnabled(school.module_visibility)
   )
   if (!isEnabled) redirect('/programs')
@@ -67,12 +76,37 @@ export default async function ProgramsApplicationsPage() {
     // Table may not exist yet
   }
 
+  let registrations: Array<{
+    id: string
+    program_id: string
+    attendee_name: string
+    attendee_email: string
+    ticket_count: number
+    event_date: string | null
+    created_at: string
+  }> = []
+
+  try {
+    const { data } = await admin
+      .from('program_dropin_registrations')
+      .select('id, program_id, attendee_name, attendee_email, ticket_count, event_date, created_at')
+      .eq('school_id', schoolId)
+      .order('created_at', { ascending: false })
+    if (data) registrations = data
+  } catch {
+    // Table may not exist yet
+  }
+
   return (
-    <ProgramsApplicationsClient
-      schoolId={schoolId}
-      schoolName={school.name}
-      programs={programs}
-      applications={applications}
-    />
+    <Suspense fallback={null}>
+      <ProgramsApplicationsClient
+        schoolId={schoolId}
+        schoolName={school.name}
+        programs={programs}
+        applications={applications}
+        registrations={registrations}
+        initialTab={initialTab}
+      />
+    </Suspense>
   )
 }

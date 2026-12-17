@@ -196,7 +196,7 @@ export default function ProgramsFinanceClient({
           type="button"
           onClick={() => setShowAddRecord(true)}
           disabled={programs.length === 0}
-          className="inline-flex items-center justify-center gap-2 rounded-lg bg-[var(--navy)] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[var(--navy-hover)] disabled:cursor-not-allowed disabled:opacity-50"
+          className="inline-flex items-center justify-center gap-2 rounded-[7px] bg-[var(--navy)] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[var(--navy-hover)] disabled:cursor-not-allowed disabled:opacity-50"
         >
           <Plus className="h-4 w-4" />
           Add finance record
@@ -341,13 +341,13 @@ export default function ProgramsFinanceClient({
                           updateRecord(selectedRecord.id, { paymentLink: event.target.value })
                         }
                         placeholder={`https://payments.example/${schoolId.slice(0, 8)}`}
-                        className="min-w-0 flex-1 rounded-lg border border-[var(--line)] px-3 py-2 text-sm text-[var(--navy)] outline-none transition focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500"
+                        className="min-w-0 flex-1 rounded-[7px] border border-[var(--line)] px-3 py-2 text-sm text-[var(--navy)] outline-none transition focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500"
                       />
                       <button
                         type="button"
                         disabled={!selectedRecord.paymentLink}
                         onClick={() => void copyPaymentLink(selectedRecord)}
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--line)] bg-slate-50 px-3 text-xs font-semibold text-[var(--navy)] hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40"
+                        className="inline-flex items-center gap-1.5 rounded-[7px] border border-[var(--line)] bg-slate-50 px-3 text-xs font-semibold text-[var(--navy)] hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40"
                       >
                         {copiedId === selectedRecord.id ? (
                           <Check className="h-3.5 w-3.5 text-emerald-600" />
@@ -374,7 +374,7 @@ export default function ProgramsFinanceClient({
                       onChange={(event) =>
                         updateRecord(selectedRecord.id, { aidTier: event.target.value as AidTier })
                       }
-                      className="w-full rounded-lg border border-[var(--line)] bg-white px-3 py-2.5 text-sm text-[var(--navy)] outline-none transition focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500"
+                      className="w-full rounded-[7px] border border-[var(--line)] bg-white px-3 py-2 text-sm text-[var(--navy)] outline-none transition focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500"
                     >
                       {AID_TIERS.map((tier) => (
                         <option key={tier.value} value={tier.value}>
@@ -408,7 +408,7 @@ export default function ProgramsFinanceClient({
                       </div>
                       <label className="flex items-center gap-2 text-xs font-medium text-slate-600">
                         Hourly credit
-                        <span className="flex items-center rounded-lg border border-[var(--line)] bg-white px-2 py-1.5">
+                        <span className="flex items-center rounded-[7px] border border-[var(--line)] bg-white px-2 py-1.5">
                           $
                           <input
                             aria-label="Work-trade hourly credit"
@@ -424,7 +424,7 @@ export default function ProgramsFinanceClient({
                       </label>
                     </div>
 
-                    <form onSubmit={addWorkTrade} className="grid gap-3 rounded-lg bg-slate-50 p-4 sm:grid-cols-2">
+                    <form onSubmit={addWorkTrade} className="grid gap-3 rounded-[7px] bg-slate-50 p-4 sm:grid-cols-2">
                       {workError && (
                         <p className="sm:col-span-2 text-xs font-medium text-red-700">{workError}</p>
                       )}
@@ -433,7 +433,7 @@ export default function ProgramsFinanceClient({
                         type="date"
                         value={workDate}
                         onChange={(event) => setWorkDate(event.target.value)}
-                        className="rounded-lg border border-[var(--line)] bg-white px-3 py-2 text-sm text-[var(--navy)] outline-none focus:border-emerald-500"
+                        className="rounded-[7px] border border-[var(--line)] bg-white px-3 py-2 text-sm text-[var(--navy)] outline-none focus:border-emerald-500"
                       />
                       <input
                         aria-label="Volunteer hours"
@@ -443,25 +443,25 @@ export default function ProgramsFinanceClient({
                         value={workHours}
                         onChange={(event) => setWorkHours(event.target.value)}
                         placeholder="Hours"
-                        className="rounded-lg border border-[var(--line)] bg-white px-3 py-2 text-sm text-[var(--navy)] outline-none focus:border-emerald-500"
+                        className="rounded-[7px] border border-[var(--line)] bg-white px-3 py-2 text-sm text-[var(--navy)] outline-none focus:border-emerald-500"
                       />
                       <input
                         aria-label="Completed volunteer work"
                         value={workDescription}
                         onChange={(event) => setWorkDescription(event.target.value)}
                         placeholder="Completed work"
-                        className="rounded-lg border border-[var(--line)] bg-white px-3 py-2 text-sm text-[var(--navy)] outline-none focus:border-emerald-500 sm:col-span-2"
+                        className="rounded-[7px] border border-[var(--line)] bg-white px-3 py-2 text-sm text-[var(--navy)] outline-none focus:border-emerald-500 sm:col-span-2"
                       />
                       <button
                         type="submit"
-                        className="rounded-lg bg-[var(--navy)] px-3 py-2 text-xs font-semibold text-white hover:bg-[var(--navy-hover)] sm:col-span-2"
+                        className="rounded-[7px] bg-[var(--navy)] px-3 py-2 text-xs font-semibold text-white hover:bg-[var(--navy-hover)] sm:col-span-2"
                       >
                         Log volunteer credit
                       </button>
                     </form>
 
                     {selectedRecord.workTradeEntries.length > 0 && (
-                      <div className="divide-y divide-slate-100 rounded-lg border border-[var(--line)]">
+                      <div className="divide-y divide-slate-100 rounded-[7px] border border-[var(--line)]">
                         {selectedRecord.workTradeEntries.map((entry) => (
                           <div key={entry.id} className="flex items-center justify-between gap-4 px-3 py-2.5 text-xs">
                             <div className="min-w-0">
@@ -546,7 +546,7 @@ export default function ProgramsFinanceClient({
                     value={draft.learnerName}
                     onChange={(event) => setDraft({ ...draft, learnerName: event.target.value })}
                     placeholder="Full name"
-                    className="w-full rounded-lg border border-[var(--line)] px-3 py-2.5 text-sm font-normal outline-none focus:border-emerald-500"
+                    className="w-full rounded-[7px] border border-[var(--line)] px-3 py-2 text-sm font-normal outline-none focus:border-emerald-500"
                   />
                 </label>
                 <label className="space-y-1.5 text-xs font-semibold text-[var(--navy)]">
@@ -555,7 +555,7 @@ export default function ProgramsFinanceClient({
                     value={draft.householdName}
                     onChange={(event) => setDraft({ ...draft, householdName: event.target.value })}
                     placeholder="Family name"
-                    className="w-full rounded-lg border border-[var(--line)] px-3 py-2.5 text-sm font-normal outline-none focus:border-emerald-500"
+                    className="w-full rounded-[7px] border border-[var(--line)] px-3 py-2 text-sm font-normal outline-none focus:border-emerald-500"
                   />
                 </label>
               </div>
@@ -564,7 +564,7 @@ export default function ProgramsFinanceClient({
                 <select
                   value={draft.programId}
                   onChange={(event) => setDraft({ ...draft, programId: event.target.value })}
-                  className="w-full rounded-lg border border-[var(--line)] bg-white px-3 py-2.5 text-sm font-normal outline-none focus:border-emerald-500"
+                  className="w-full rounded-[7px] border border-[var(--line)] bg-white px-3 py-2 text-sm font-normal outline-none focus:border-emerald-500"
                 >
                   {programs.map((program) => (
                     <option key={program.id} value={program.id}>{program.name}</option>
@@ -574,7 +574,7 @@ export default function ProgramsFinanceClient({
               <div className={`grid gap-4 ${canManageDeposits ? 'sm:grid-cols-2' : ''}`}>
                 <label className="space-y-1.5 text-xs font-semibold text-[var(--navy)]">
                   Tuition
-                  <span className="flex items-center rounded-lg border border-[var(--line)] px-3">
+                  <span className="flex items-center rounded-[7px] border border-[var(--line)] px-3">
                     <span className="text-sm font-normal text-slate-400">$</span>
                     <input
                       type="number"
@@ -583,14 +583,14 @@ export default function ProgramsFinanceClient({
                       value={draft.tuition}
                       onChange={(event) => setDraft({ ...draft, tuition: event.target.value })}
                       placeholder="0.00"
-                      className="w-full px-2 py-2.5 text-sm font-normal outline-none"
+                      className="w-full px-2 py-2 text-sm font-normal outline-none"
                     />
                   </span>
                 </label>
                 {canManageDeposits && (
                   <label className="space-y-1.5 text-xs font-semibold text-[var(--navy)]">
                     Non-refundable deposit
-                    <span className="flex items-center rounded-lg border border-[var(--line)] px-3">
+                    <span className="flex items-center rounded-[7px] border border-[var(--line)] px-3">
                       <span className="text-sm font-normal text-slate-400">$</span>
                       <input
                         type="number"
@@ -598,7 +598,7 @@ export default function ProgramsFinanceClient({
                         step="0.01"
                         value={draft.depositAmount}
                         onChange={(event) => setDraft({ ...draft, depositAmount: event.target.value })}
-                        className="w-full px-2 py-2.5 text-sm font-normal outline-none"
+                        className="w-full px-2 py-2 text-sm font-normal outline-none"
                       />
                     </span>
                   </label>
@@ -608,13 +608,13 @@ export default function ProgramsFinanceClient({
                 <button
                   type="button"
                   onClick={() => setShowAddRecord(false)}
-                  className="rounded-lg border border-[var(--line)] px-4 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-50"
+                  className="rounded-[7px] border border-[var(--line)] px-4 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-50"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="rounded-lg bg-[var(--navy)] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[var(--navy-hover)]"
+                  className="rounded-[7px] bg-[var(--navy)] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[var(--navy-hover)]"
                 >
                   Add record
                 </button>
