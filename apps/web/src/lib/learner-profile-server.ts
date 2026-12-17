@@ -39,7 +39,13 @@ export type LearnerProfile = {
     name: string
     plans: Array<{ title: string; approach: string; override: LearnerOverride | null; unitTitle: string | null }>
   }>
-  family: { name: string; email: string } | null
+  family: {
+    name: string
+    email: string
+    phone: string | null
+    secondaryName?: string | null
+    secondaryPhone?: string | null
+  } | null
   attendance: ReturnType<typeof attendanceSummary>
   artifacts: LearnerArtifact[]
   sessions: Array<{
@@ -70,8 +76,7 @@ const SESSION_LIMIT = 15
 
 /**
  * What an operator or teacher sees about one learner. Teachers are limited to learners in a class
- * they teach. Only a family name and email are read; phone numbers and the school's general notes
- * are never read.
+ * they teach. The family section reads only guardian contact fields.
  */
 export async function loadLearnerProfile(user: User | null, studentId: string): Promise<LearnerProfile | null> {
   if (!user) return null
@@ -105,7 +110,7 @@ export async function loadLearnerProfile(user: User | null, studentId: string): 
 
   const { data: student } = await admin
     .from('students')
-    .select('id,first_name,last_name,grade_level,date_of_birth,family_id,parent_name,parent_email')
+    .select('id,first_name,last_name,grade_level,date_of_birth,family_id,parent_name,parent_email,parent_phone')
     .eq('id', studentId)
     .eq('school_id', schoolId)
     .eq('status', 'active')
@@ -118,7 +123,7 @@ export async function loadLearnerProfile(user: User | null, studentId: string): 
     student.family_id
       ? admin
           .from('families')
-          .select('name,email')
+          .select('name,email,phone,secondary_parent_name,secondary_parent_phone')
           .eq('id', student.family_id)
           .eq('school_id', schoolId)
           .maybeSingle()
@@ -295,11 +300,22 @@ export async function loadLearnerProfile(user: User | null, studentId: string): 
 
   artifacts.sort((a, b) => (b.date > a.date ? 1 : b.date < a.date ? -1 : 0))
 
-  const family = familyRes.data
-    ? { name: String(familyRes.data.name), email: String(familyRes.data.email) }
-    : student.parent_email
-      ? { name: String(student.parent_name || 'Parent or guardian'), email: String(student.parent_email) }
+  const phone = familyRes.data?.phone
+    ? String(familyRes.data.phone)
+    : student.parent_phone
+      ? String(student.parent_phone)
       : null
+  const secondaryName = familyRes.data?.secondary_parent_name ? String(familyRes.data.secondary_parent_name) : null
+  const secondaryPhone = familyRes.data?.secondary_parent_phone ? String(familyRes.data.secondary_parent_phone) : null
+  const family = familyRes.data || student.parent_email || phone
+    ? {
+        name: String(familyRes.data?.name || student.parent_name || 'Parent or guardian'),
+        email: String(familyRes.data?.email ?? student.parent_email ?? ''),
+        phone,
+        secondaryName,
+        secondaryPhone,
+      }
+    : null
 
   return {
     id: student.id as string,

@@ -70,7 +70,8 @@ test('Navigation routes /programs to programs section and includes Campus Progra
   assert.equal(navigationSection('operator', '/programs/applications'), 'program-applications')
   assert.equal(navigationSection('operator', '/programs/dropin'), 'program-applications')
   assert.equal(navigationSection('operator', '/programs/finance'), 'program-finance')
-  assert.equal(navigationSection('operator', '/programs/broadcast'), 'program-broadcast')
+  assert.equal(navigationSection('operator', '/programs/broadcast'), 'programs')
+  assert.equal(navigationSection('operator', '/newsletters'), 'newsletters')
 
   const groups = primaryNavigation('operator')
   const allLinks = groups.flatMap((g) => g.links)
@@ -82,19 +83,17 @@ test('Navigation routes /programs to programs section and includes Campus Progra
   assert.equal(programsLink.submodule, 'multi_program.programs_catalog')
 })
 
-test('Campus Programs is a dedicated NavGroup with all program operations links', () => {
-  for (const archetype of [undefined, 'childcare', 'elementary']) {
+test('Campus Management contains program operations and leaves newsletters under Communication', () => {
+  for (const archetype of [undefined, 'microschool', 'hybrid_microschool', 'childcare', 'elementary']) {
     const groups = primaryNavigation('operator', archetype)
     const campusGroup = groups.find((g) => g.groupTitle === 'Campus Management')
     assert.ok(campusGroup, `Campus Management group should exist for archetype: ${archetype ?? 'default'}`)
-    assert.equal(campusGroup.links.length, 4, `Should have 4 links for archetype: ${archetype ?? 'default'}`)
 
     const hrefs = campusGroup.links.map((l) => l.href)
     assert.deepEqual(hrefs, [
       '/programs',
       '/programs/applications',
       '/programs/finance',
-      '/programs/broadcast',
     ])
 
     const applicationsLink = campusGroup.links.find((l) => l.href === '/programs/applications')
@@ -108,11 +107,9 @@ test('Campus Programs is a dedicated NavGroup with all program operations links'
     assert.equal(financeLink.icon, 'billing')
     assert.equal(financeLink.submodule, 'multi_program.camp_deposits')
 
-    const broadcastLink = campusGroup.links.find((l) => l.href === '/programs/broadcast')
-    assert.equal(broadcastLink.label, 'Program Broadcasts')
-    assert.equal(broadcastLink.section, 'program-broadcast')
-    assert.equal(broadcastLink.icon, 'announcements')
-    assert.equal(broadcastLink.submodule, 'multi_program.programs_catalog')
+    const communicationGroup = groups.find((g) => g.groupTitle === 'Communication')
+    assert.ok(communicationGroup.links.some((l) => l.href === '/newsletters'))
+    assert.ok(groups.every((g) => g.links.every((l) => l.href !== '/programs/broadcast')))
 
     const learningGroup = groups.find((g) => g.groupTitle === 'Learning & Studios')
     if (learningGroup) {

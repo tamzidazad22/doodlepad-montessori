@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
+import { Phone } from 'lucide-react'
 import { getRoleHomePath, getUserRole, isOperatorRole } from '@/lib/auth/roles'
 import { loadLearnerProfile } from '@/lib/learner-profile-server'
 import { recordLabel } from '@/lib/learner-profile'
@@ -91,12 +92,39 @@ export default async function LearnerProfilePage({ params }: { params: Promise<{
       <section className="rounded-[13px] border border-[var(--line)] bg-white p-5">
         <h2 className="font-semibold text-[var(--navy)]">Family</h2>
         {profile.family ? (
-          <p className="mt-2 text-sm">
-            {profile.family.name} ·{' '}
-            <a className="underline underline-offset-4" href={`mailto:${profile.family.email}`}>
-              {profile.family.email}
-            </a>
-          </p>
+          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2">
+            <p className="text-sm">
+              {profile.family.name}
+              {profile.family.email && (
+                <>
+                  {' · '}
+                  <a className="underline underline-offset-4" href={`mailto:${profile.family.email}`}>
+                    {profile.family.email}
+                  </a>
+                </>
+              )}
+            </p>
+            {profile.family.phone && (
+              <a
+                href={`tel:${profile.family.phone.replace(/[^\d+]/g, '')}`}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 transition-colors"
+                title={`Call ${profile.family.phone}`}
+              >
+                <Phone className="h-3.5 w-3.5" aria-hidden="true" />
+                Call {profile.family.phone}
+              </a>
+            )}
+            {profile.family.secondaryPhone && (
+              <a
+                href={`tel:${profile.family.secondaryPhone.replace(/[^\d+]/g, '')}`}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100 transition-colors"
+                title={`Call ${profile.family.secondaryName || 'Secondary Guardian'} (${profile.family.secondaryPhone})`}
+              >
+                <Phone className="h-3.5 w-3.5" aria-hidden="true" />
+                Call {profile.family.secondaryName ? `${profile.family.secondaryName}: ` : ''}{profile.family.secondaryPhone}
+              </a>
+            )}
+          </div>
         ) : (
           <p className="mt-2 text-sm text-[var(--slate)]">No family contact on record.</p>
         )}

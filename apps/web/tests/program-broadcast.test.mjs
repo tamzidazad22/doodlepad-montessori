@@ -8,40 +8,23 @@ import { loadTypescript } from './helpers/load-typescript.mjs'
 const here = path.dirname(fileURLToPath(import.meta.url))
 const webRoot = path.resolve(here, '..')
 
-const { parseExternalAudienceCsv, AUDIENCE_TAG_LABELS, VALID_AUDIENCE_TAGS } = loadTypescript(
+const { parseExternalAudienceCsv } = loadTypescript(
   path.join(webRoot, 'src/lib/external-audience.ts'),
 )
 
-const pageSource = fs.readFileSync(
-  path.join(webRoot, 'src/app/(dashboard)/programs/broadcast/page.tsx'),
-  'utf8',
-)
-const clientSource = fs.readFileSync(
-  path.join(webRoot, 'src/app/(dashboard)/programs/broadcast/ProgramsBroadcastClient.tsx'),
+const newslettersSource = fs.readFileSync(
+  path.join(webRoot, 'src/app/(dashboard)/newsletters/NewslettersClient.tsx'),
   'utf8',
 )
 
-test('program broadcasts are operator-only and tenant scoped', () => {
-  assert.match(pageSource, /isOperatorRole\(role\)/)
-  assert.match(pageSource, /getPrimarySchoolIdForUser\(user, role\)/)
-  assert.match(pageSource, /\.eq\('id', schoolId\)/)
-  assert.match(pageSource, /multi_program\.programs_catalog/)
-  assert.match(pageSource, /getProgramsForSchool\(schoolId\)/)
-})
-
-test('composer requires a single program and supports all delivery channels', () => {
-  assert.match(clientSource, /Program audience/)
-  assert.match(clientSource, /Only families enrolled in/)
-  assert.match(clientSource, /\['SMS', 'Email', 'Portal Notice'\]/)
-  assert.match(clientSource, /Choose one program before sending/)
-  assert.doesNotMatch(clientSource, /all programs|entire campus|school-wide/i)
-})
-
-test('dispatch log records the selected program and delivery channels', () => {
-  assert.match(clientSource, /programId,/)
-  assert.match(clientSource, /channels,/)
-  assert.match(clientSource, /Dispatch log/)
-  assert.match(clientSource, /program\?\.name/)
+test('the retired Program Broadcasts page redirects to Newsletters', () => {
+  const urls = []
+  const { default: redirectPage } = loadTypescript(
+    path.join(webRoot, 'src/app/(dashboard)/programs/broadcast/page.tsx'),
+    { 'next/navigation': { redirect: (url) => urls.push(url) } },
+  )
+  redirectPage()
+  assert.deepEqual(urls, ['/newsletters'])
 })
 
 test('external audience CSV parser handles donors, volunteers, alumni, and community members', () => {
@@ -86,10 +69,9 @@ Custom Tag Person,custom@example.com,supporter
   assert.match(errors[1], /Missing contact name/)
 })
 
-test('broadcast UI includes external audience CSV import drawer and targeting options', () => {
-  assert.match(clientSource, /Import External Audience \(CSV\)/)
-  assert.match(clientSource, /parseExternalAudienceCsv/)
-  assert.match(clientSource, /externalContacts\.length/)
-  assert.match(clientSource, /Also deliver to External Audience/)
-  assert.doesNotMatch(clientSource, /all programs|entire campus|school-wide/i)
+test('newsletter setup shows imported contact counts beside the family audience', () => {
+  assert.match(newslettersSource, /Import Donor &amp; Community CSV/)
+  assert.match(newslettersSource, /parseExternalAudienceCsv\(csvText\)/)
+  assert.match(newslettersSource, /AUDIENCE_TAG_LABELS\[tag\]/)
+  assert.match(newslettersSource, /importedContactCount\(externalContacts\.length\).*This newsletter goes to the families selected above\./)
 })
