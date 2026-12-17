@@ -67,13 +67,43 @@ test('Giving Gardens program definitions cover all 5 required campus programs', 
 test('Navigation routes /programs to programs section and includes Campus Programs nav link', () => {
   assert.equal(navigationSection('operator', '/programs'), 'programs')
   assert.equal(navigationSection('operator', '/programs/some-id'), 'programs')
+  assert.equal(navigationSection('operator', '/programs/applications'), 'program-applications')
+  assert.equal(navigationSection('operator', '/programs/dropin'), 'program-dropin')
 
   const groups = primaryNavigation('operator')
   const allLinks = groups.flatMap((g) => g.links)
   const programsLink = allLinks.find((l) => l.href === '/programs')
 
   assert.ok(programsLink, 'Campus Programs link should exist in primary navigation')
-  assert.equal(programsLink.label, 'Campus Programs')
+  assert.equal(programsLink.label, 'Programs & Cohorts')
   assert.equal(programsLink.section, 'programs')
   assert.equal(programsLink.submodule, 'multi_program.programs_catalog')
+})
+
+test('Campus Programs is a dedicated NavGroup with applications and drop-in sub-links', () => {
+  for (const archetype of [undefined, 'childcare', 'elementary']) {
+    const groups = primaryNavigation('operator', archetype)
+    const campusGroup = groups.find((g) => g.groupTitle === 'Campus Management')
+    assert.ok(campusGroup, `Campus Management group should exist for archetype: ${archetype ?? 'default'}`)
+    assert.equal(campusGroup.links.length, 3, `Should have 3 links for archetype: ${archetype ?? 'default'}`)
+
+    const hrefs = campusGroup.links.map((l) => l.href)
+    assert.deepEqual(hrefs, ['/programs', '/programs/applications', '/programs/dropin'])
+
+    const applicationsLink = campusGroup.links.find((l) => l.href === '/programs/applications')
+    assert.equal(applicationsLink.label, 'Applications & Admissions')
+    assert.equal(applicationsLink.section, 'program-applications')
+    assert.equal(applicationsLink.submodule, 'multi_program.program_applications')
+
+    const dropinLink = campusGroup.links.find((l) => l.href === '/programs/dropin')
+    assert.equal(dropinLink.label, 'Drop-In & Guest Checkout')
+    assert.equal(dropinLink.section, 'program-dropin')
+    assert.equal(dropinLink.submodule, 'multi_program.dropin_guest_checkout')
+
+    const learningGroup = groups.find((g) => g.groupTitle === 'Learning & Studios')
+    if (learningGroup) {
+      const programsInLearning = learningGroup.links.find((l) => l.href === '/programs')
+      assert.equal(programsInLearning, undefined, 'Campus Management should NOT be in Learning & Studios')
+    }
+  }
 })

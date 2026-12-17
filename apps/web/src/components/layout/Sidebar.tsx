@@ -107,6 +107,9 @@ function getModuleIcon(title: string) {
   ) {
     return Users
   }
+  if (lower.includes('campus management') || lower.includes('campus program')) {
+    return Layers
+  }
   if (
     lower.includes('learning') ||
     lower.includes('studio') ||

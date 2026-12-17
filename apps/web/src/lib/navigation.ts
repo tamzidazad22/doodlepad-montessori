@@ -56,6 +56,8 @@ export function navigationSection(role: UserRole, path: string, tab = ''): strin
   if (isOperatorRole(role)) {
     if (matchesPath(path, '/dashboard')) return 'home'
     if (matchesPath(path, '/profile')) return 'profile'
+    if (matchesPath(path, '/programs/applications')) return 'program-applications'
+    if (matchesPath(path, '/programs/dropin')) return 'program-dropin'
     if (matchesPath(path, '/programs')) return 'programs'
     if (matchesPath(path, '/attendance') || matchesPath(path, '/daily-log')) return 'attendance'
     if (matchesPath(path, '/enrolment')) return 'enrolment'
@@ -160,9 +162,16 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
           ],
         },
         {
+          groupTitle: 'Campus Management',
+          links: [
+            { href: '/programs', label: 'Programs & Cohorts', section: 'programs', icon: 'curriculum', submodule: 'multi_program.programs_catalog' },
+            { href: '/programs/applications', label: 'Applications & Admissions', section: 'program-applications', icon: 'admissions', submodule: 'multi_program.program_applications' },
+            { href: '/programs/dropin', label: 'Drop-In & Guest Checkout', section: 'program-dropin', icon: 'forms', submodule: 'multi_program.dropin_guest_checkout' },
+          ],
+        },
+        {
           groupTitle: 'Learning & Studios',
           links: [
-            { href: '/programs', label: 'Campus Programs', section: 'programs', icon: 'curriculum', submodule: 'multi_program.programs_catalog' },
             { href: '/classes', label: 'Rooms', section: 'classes', icon: 'classes', module: 'scheduling', submodule: 'scheduling.timetables_routines', alternateSubmodule: 'scheduling.recurring_rooms' },
             { href: '/sessions', label: 'Daily Routine', section: 'schedule', icon: 'schedule', module: 'scheduling', submodule: 'scheduling.timetables_routines', alternateSubmodule: 'scheduling.recurring_rooms' },
             { href: '/curriculum', label: 'Learning Plans', section: 'curriculum', icon: 'curriculum', module: 'curriculum', submodule: 'curriculum.activity_library' },
@@ -219,9 +228,16 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
           ],
         },
         {
+          groupTitle: 'Campus Management',
+          links: [
+            { href: '/programs', label: 'Programs & Cohorts', section: 'programs', icon: 'curriculum', submodule: 'multi_program.programs_catalog' },
+            { href: '/programs/applications', label: 'Applications & Admissions', section: 'program-applications', icon: 'admissions', submodule: 'multi_program.program_applications' },
+            { href: '/programs/dropin', label: 'Drop-In & Guest Checkout', section: 'program-dropin', icon: 'forms', submodule: 'multi_program.dropin_guest_checkout' },
+          ],
+        },
+        {
           groupTitle: 'Learning & Studios',
           links: [
-            { href: '/programs', label: 'Campus Programs', section: 'programs', icon: 'curriculum', submodule: 'multi_program.programs_catalog' },
             { href: '/classes', label: 'Classrooms', section: 'classes', icon: 'classes', module: 'scheduling', submodule: 'scheduling.timetables_routines', alternateSubmodule: 'scheduling.recurring_rooms' },
             { href: '/sessions', label: 'Bell Schedule', section: 'schedule', icon: 'schedule', module: 'scheduling', submodule: 'scheduling.timetables_routines', alternateSubmodule: 'scheduling.recurring_rooms' },
             { href: '/curriculum', label: 'Curriculum & Units', section: 'curriculum', icon: 'curriculum', module: 'curriculum', submodule: 'curriculum.activity_library' },
@@ -280,9 +296,16 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
         ],
       },
       {
+        groupTitle: 'Campus Management',
+        links: [
+          { href: '/programs', label: 'Programs & Cohorts', section: 'programs', icon: 'curriculum', submodule: 'multi_program.programs_catalog' },
+          { href: '/programs/applications', label: 'Applications & Admissions', section: 'program-applications', icon: 'admissions', submodule: 'multi_program.program_applications' },
+          { href: '/programs/dropin', label: 'Drop-In & Guest Checkout', section: 'program-dropin', icon: 'forms', submodule: 'multi_program.dropin_guest_checkout' },
+        ],
+      },
+      {
         groupTitle: 'Learning & Studios',
         links: [
-          { href: '/programs', label: 'Campus Programs', section: 'programs', icon: 'curriculum', submodule: 'multi_program.programs_catalog' },
           { href: '/classes', label: 'Classes', section: 'classes', icon: 'classes', module: 'scheduling', submodule: 'scheduling.timetables_routines', alternateSubmodule: 'scheduling.recurring_rooms' },
           { href: '/sessions', label: 'Schedule', section: 'schedule', icon: 'schedule', module: 'scheduling', submodule: 'scheduling.timetables_routines', alternateSubmodule: 'scheduling.recurring_rooms' },
           { href: '/curriculum', label: 'Curriculum', section: 'curriculum', icon: 'curriculum', module: 'curriculum', submodule: 'curriculum.activity_library' },

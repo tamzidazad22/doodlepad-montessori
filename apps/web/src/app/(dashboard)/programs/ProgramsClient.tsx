@@ -15,11 +15,7 @@ import {
   CreditCard,
   ShoppingBag,
   Coins,
-  ArrowRight,
-  GraduationCap,
-  Sparkles,
   Layers,
-  CheckCircle2,
   AlertCircle,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -173,25 +169,15 @@ export default function ProgramsClient({
       <header className="rounded-2xl border border-[var(--line)] bg-white p-6 sm:p-8 shadow-sm">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div className="space-y-1">
-            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200">
-              <Sparkles className="h-3.5 w-3.5" />
-              <span>Multi-Program Operations</span>
-            </div>
+            <p className="text-xs font-semibold uppercase tracking-wider text-emerald-700">
+              Multi-Program Operations
+            </p>
             <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[var(--navy)]">
               Campus Programs
             </h1>
             <p className="text-sm sm:text-base text-[var(--slate)] max-w-2xl">
               Manage multi-program offerings, age cohorts, meeting locations, and enrollment policies.
             </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <Link
-              href="/classes"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[var(--line)] bg-slate-50 text-xs font-medium text-[var(--navy)] hover:bg-slate-100 transition-colors"
-            >
-              <GraduationCap className="h-4 w-4 text-slate-500" />
-              <span>All Classrooms ({classes.length})</span>
-            </Link>
           </div>
         </div>
       </header>
@@ -416,13 +402,6 @@ export default function ProgramsClient({
                             </span>
                             <span className="text-xs text-slate-400 ml-1">students</span>
                           </div>
-                          <Link
-                            href="/classes"
-                            className="p-1.5 rounded-lg text-slate-400 hover:text-emerald-600 hover:bg-slate-100 transition-colors"
-                            title="Open in Classroom Workspace"
-                          >
-                            <ArrowRight className="h-4 w-4" />
-                          </Link>
                         </div>
                       </div>
                     )
