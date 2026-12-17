@@ -110,6 +110,7 @@ export type ClassDraft = {
 }
 export type SchoolClass = ClassDraft & {
   id: string
+  meet_url?: string | null
   version: number
   updated_at: string
 }

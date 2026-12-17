@@ -20,7 +20,7 @@ export type LearningSession = {
   id: string
   class_id: string
   activity_id: string | null
-  activity_snapshot: LearningActivity
+  activity_snapshot: LearningActivity & { meeting_url?: string | null }
   student_ids: string[]
   guide_ids: string[]
   starts_at: string

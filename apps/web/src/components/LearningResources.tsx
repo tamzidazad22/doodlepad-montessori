@@ -12,7 +12,6 @@ import {
   Globe,
   Image as ImageIcon,
   Loader2,
-  Maximize2,
   Pencil,
   Play,
   Trash2,
@@ -161,78 +160,70 @@ export function ResourceLinks({
             return (
               <div
                 key={i}
-                className="group relative flex flex-col overflow-hidden rounded-[11px] border border-[var(--line)] bg-white shadow-sm transition hover:shadow"
+                className="flex items-center justify-between gap-3 rounded-[11px] border border-[var(--line)] bg-white p-2.5 shadow-sm transition hover:shadow"
               >
-                <div
-                  className="relative aspect-video w-full cursor-pointer overflow-hidden bg-[var(--bg-soft)] flex items-center justify-center"
-                  onClick={() => setLightbox({ src: previewUrl, title: r.title, downloadUrl })}
-                  title="Click to view full screenshot"
-                >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={previewUrl}
-                    alt={r.title}
-                    loading="lazy"
-                    className="h-full w-full object-cover transition duration-200 group-hover:scale-105"
-                    onError={(e) => {
-                      e.currentTarget.style.display = 'none'
-                      const fallback =
-                        e.currentTarget.parentElement?.querySelector('.img-fallback')
-                      if (fallback) (fallback as HTMLElement).style.display = 'flex'
-                    }}
-                  />
-                  <div className="img-fallback hidden h-full w-full flex-col items-center justify-center gap-1.5 p-3 text-[var(--slate)]">
-                    <ImageIcon size={22} strokeWidth={1.5} />
-                    <span className="text-[11px] font-medium truncate max-w-full">{r.title}</span>
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <div
+                    onClick={() => setLightbox({ src: previewUrl, title: r.title, downloadUrl })}
+                    className="relative h-12 w-12 sm:h-14 sm:w-14 shrink-0 cursor-pointer overflow-hidden rounded-lg border border-slate-200/80 bg-[var(--bg-soft)] transition hover:opacity-90 flex items-center justify-center group/img"
+                    title="Click to view screenshot"
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={previewUrl}
+                      alt={r.title}
+                      loading="lazy"
+                      className="h-full w-full object-cover transition duration-200 group-hover/img:scale-105"
+                      onError={(e) => {
+                        e.currentTarget.style.display = 'none'
+                        const fallback = e.currentTarget.parentElement?.querySelector('.img-fallback')
+                        if (fallback) (fallback as HTMLElement).style.display = 'flex'
+                      }}
+                    />
+                    <div className="img-fallback hidden h-full w-full items-center justify-center text-[var(--slate)]">
+                      <ImageIcon size={18} strokeWidth={1.5} />
+                    </div>
                   </div>
-                  <div className="absolute inset-0 bg-black/30 opacity-0 transition-opacity duration-150 group-hover:opacity-100 flex items-center justify-center gap-2 text-white">
-                    <span className="inline-flex items-center gap-1 rounded-full bg-black/60 px-2.5 py-1 text-[11px] font-medium backdrop-blur-xs">
-                      <Maximize2 size={12} />
-                      View
-                    </span>
-                  </div>
-                </div>
-                <div className="flex items-center justify-between gap-2 p-2.5">
-                  <div className="min-w-0 flex-1">
+                  <div className="min-w-0">
                     <p className="truncate text-xs font-semibold text-[var(--navy)]" title={r.title}>
                       {r.title}
                     </p>
-                    <span className="truncate block text-[10px] text-[var(--slate)]">Screenshot · Click to enlarge</span>
+                    <span className="truncate block text-[10px] text-[var(--slate)]">Image · Click thumbnail to enlarge</span>
                   </div>
-                  <div className="flex items-center gap-1 shrink-0">
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setLightbox({ src: previewUrl, title: r.title, downloadUrl })}
+                    className="inline-flex items-center gap-1 rounded-md bg-[var(--bg-soft)] px-2 py-1 text-xs font-medium text-[var(--navy)] hover:bg-[var(--line)] shrink-0"
+                    title="View full size"
+                    aria-label={`View ${r.title}`}
+                  >
+                    <Eye size={12} />
+                    View
+                  </button>
+                  <a
+                    href={downloadUrl}
+                    download={r.file_id ? r.title : undefined}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center justify-center rounded-md p-1.5 text-[var(--slate)] hover:bg-[var(--bg-soft)] hover:text-[var(--navy)]"
+                    title="Download file"
+                    aria-label={`Download ${r.title}`}
+                  >
+                    <Download size={14} />
+                  </a>
+                  {onRemove && (
                     <button
                       type="button"
-                      onClick={() => setLightbox({ src: previewUrl, title: r.title, downloadUrl })}
-                      className="inline-flex items-center gap-1 rounded-md bg-[var(--bg-soft)] px-2 py-1 text-xs font-medium text-[var(--navy)] hover:bg-[var(--line)]"
-                      title="View full size"
-                      aria-label={`View ${r.title}`}
+                      onClick={() => onRemove(r, i)}
+                      className="inline-flex items-center justify-center rounded-md p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600 transition shrink-0"
+                      title="Remove material"
+                      aria-label={`Remove ${r.title}`}
                     >
-                      <Eye size={12} />
-                      View
+                      <Trash2 size={13} />
                     </button>
-                    <a
-                      href={downloadUrl}
-                      download={r.file_id ? r.title : undefined}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center justify-center rounded-md p-1.5 text-[var(--slate)] hover:bg-[var(--bg-soft)] hover:text-[var(--navy)]"
-                      title="Download file"
-                      aria-label={`Download ${r.title}`}
-                    >
-                      <Download size={14} />
-                    </a>
-                    {onRemove && (
-                      <button
-                        type="button"
-                        onClick={() => onRemove(r, i)}
-                        className="inline-flex items-center justify-center rounded-md p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600 transition"
-                        title="Remove material"
-                        aria-label={`Remove ${r.title}`}
-                      >
-                        <Trash2 size={13} />
-                      </button>
-                    )}
-                  </div>
+                  )}
                 </div>
               </div>
             )

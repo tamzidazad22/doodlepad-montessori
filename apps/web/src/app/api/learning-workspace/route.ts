@@ -55,8 +55,15 @@ export async function GET() {
         'class_id',
         classes.map((c) => c.id),
       )
-    const sessionsRes = await sessionQuery
+    const [sessionsRes, classLinksRes] = await Promise.all([
+      sessionQuery,
+      role === 'teacher_guide' && classes.length
+        ? db.from('school_classes').select('id,meet_url').in('school_id', schoolIds).in('id', classes.map((c) => c.id))
+        : null,
+    ])
     if (sessionsRes.error) throw sessionsRes.error
+    // The class meeting link column is optional in older installations.
+    const classMeetUrls = new Map(classLinksRes?.data?.map((c) => [c.id, c.meet_url]))
     const timeZone = schoolIds[0] ? await getSchoolTimeZone(db, schoolIds[0]) : DEFAULT_TIME_ZONE
     const sessions = (sessionsRes.data || []) as LearningSession[],
       sessionIds = sessions.map((s) => s.id)
@@ -163,7 +170,7 @@ export async function GET() {
     return NextResponse.json({
       role,
       timeZone,
-      classes,
+      classes: classes.map((c) => classMeetUrls.has(c.id) ? { ...c, meet_url: classMeetUrls.get(c.id) } : c),
       plans: plans.data || [],
       activities: activities.data || [],
       students: students.data || [],

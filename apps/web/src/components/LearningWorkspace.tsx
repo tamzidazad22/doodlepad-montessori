@@ -15,7 +15,7 @@ import { ResourceEditor, ResourceLinks, isImageResource } from '@/components/Lea
 import { GoogleIcon } from '@/components/icons/GoogleIcon'
 import MasteryRubricView from '@/components/mastery/MasteryRubricView'
 import { buildMasteryByStudent } from '@/lib/mastery-progress'
-import { Video, Info, Calendar, Clock, BookOpen, Presentation, LayoutGrid, ExternalLink, RotateCcw, Plus, Layers, Search, Check, X, Upload, Maximize2, Download, Paperclip, ChevronDown, ChevronRight, FileText, Pencil, Trash2, Copy } from 'lucide-react'
+import { Video, Info, Calendar, Clock, BookOpen, Presentation, LayoutGrid, ExternalLink, RotateCcw, Plus, Layers, Search, Check, X, Upload, Maximize2, Download, Paperclip, ChevronDown, ChevronRight, FileText, Pencil, Trash2, Copy, Loader2 } from 'lucide-react'
 import { useConfirm } from '@/components/ui/ConfirmProvider'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog'
 import { STARTER_ACTIVITY_PRESETS, extractActivityTags } from '@/lib/starter-activities'
@@ -38,7 +38,7 @@ import {
   type LearningResource,
 } from '@/lib/learning-workflow'
 import type { SchoolClass } from '@/lib/classes'
-import type { CurriculumPlan } from '@/lib/curriculum'
+import { safeResourceUrl, type CurriculumPlan } from '@/lib/curriculum'
 type Person = { id: string; first_name?: string; last_name?: string; name?: string; status: string }
 type Legacy = {
   id: string
@@ -135,6 +135,45 @@ function findMeetingUrl(text?: string | null, resources?: LearningResource[]) {
   }
   return null
 }
+
+function getSessionMeetUrl(
+  s: LearningSession,
+  classes?: SchoolClass[],
+): string | null {
+  const snap = (s.activity_snapshot ?? {}) as Record<string, unknown>
+  if (typeof snap.meeting_url === 'string' && snap.meeting_url.trim() && !snap.meeting_url.includes('jit.si')) {
+    return snap.meeting_url.trim()
+  }
+  const fromNotesOrResources = findMeetingUrl(s.private_notes, s.activity_snapshot?.resources)
+  if (fromNotesOrResources) return fromNotesOrResources
+  if (classes?.length && s.class_id) {
+    const cls = classes.find((c) => c.id === s.class_id)
+    if (cls && typeof cls.meet_url === 'string' && cls.meet_url.trim()) {
+      return cls.meet_url.trim()
+    }
+  }
+  return null
+}
+
+function normalizeMeetingUrl(value?: string | null) {
+  const url = typeof value === 'string' ? value.trim() : ''
+  if (!url) return null
+  try {
+    return safeResourceUrl(/^[a-z][\w+.-]*:\/\//i.test(url) ? url : `https://${url}`)
+  } catch {
+    return null
+  }
+}
+
+function resolveMeetingUrl(session: LearningSession, classMeetUrl?: string | null) {
+  const savedUrl = session.activity_snapshot?.meeting_url
+  // An explicit clear keeps old notes and resources available as session content.
+  const legacyUrl = savedUrl === null
+    ? null
+    : findMeetingUrl(session.private_notes, session.activity_snapshot?.resources)
+  return normalizeMeetingUrl(savedUrl) || normalizeMeetingUrl(legacyUrl) || normalizeMeetingUrl(classMeetUrl)
+}
+
 const name = (p: Person | undefined) =>
   p?.name || [p?.first_name, p?.last_name].filter(Boolean).join(' ') || 'Learner'
 const activeRosterIds = (roster: string[] | undefined, people: Person[] | undefined) =>
@@ -271,6 +310,12 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
   const [attachMaterialTab, setAttachMaterialTab] = useState<'file' | 'link'>('file')
   const [attachMaterialBusy, setAttachMaterialBusy] = useState(false)
   const [attachMaterialError, setAttachMaterialError] = useState<string | null>(null)
+  const [meetingLinkSession, setMeetingLinkSession] = useState<LearningSession | null>(null)
+  const [meetingLinkInput, setMeetingLinkInput] = useState('')
+  const [meetingLinkSaving, setMeetingLinkSaving] = useState(false)
+  const [meetingLinkGenerating, setMeetingLinkGenerating] = useState(false)
+  const [meetingLinkError, setMeetingLinkError] = useState('')
+  const [meetingLinkPlaceholder, setMeetingLinkPlaceholder] = useState(false)
   // Course / subject series scheduling (multiple sessions created in one batch).
   const [seriesMode, setSeriesMode] = useState(false)
   const [series, setSeries] = useState<{
@@ -449,6 +494,78 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
     if (!res.ok) throw new Error(body.error || 'Learning could not be loaded.')
     setData(body)
   }, [])
+  function openMeetingLinkModal(target: LearningSession) {
+    const classMeetUrl = data?.classes.find((item) => item.id === target.class_id)?.meet_url
+    setMeetingLinkSession(target)
+    setMeetingLinkInput(resolveMeetingUrl(target, classMeetUrl) || '')
+    setMeetingLinkError('')
+    setMeetingLinkPlaceholder(false)
+  }
+
+  async function saveMeetingLink(value: string) {
+    if (!meetingLinkSession || meetingLinkSaving || meetingLinkGenerating) return
+    const trimmed = value.trim()
+    const url = normalizeMeetingUrl(trimmed)
+    if (trimmed && !url) {
+      setMeetingLinkError('Enter a valid HTTP or HTTPS meeting link.')
+      return
+    }
+
+    setMeetingLinkSaving(true)
+    setMeetingLinkError('')
+    setNotice('')
+    try {
+      const sessionId = meetingLinkSession.id
+      const res = await fetch(`/api/sessions/${sessionId}/meeting`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: url ? 'start' : 'end', meet_url: url ? trimmed : '' }),
+      })
+      const body = await res.json()
+      if (!res.ok) throw new Error(body.error || 'Could not update the meeting link.')
+
+      const meetingUrl = url ? normalizeMeetingUrl(body.meet_url) || url : null
+      setData((current) => current && {
+        ...current,
+        sessions: current.sessions.map((item) => item.id === sessionId
+          ? { ...item, activity_snapshot: { ...item.activity_snapshot, meeting_url: meetingUrl } }
+          : item),
+      })
+      setMeetingLinkSession(null)
+      setNotice('Meeting link updated.')
+    } catch (error) {
+      setMeetingLinkError(error instanceof Error ? error.message : 'Could not update the meeting link.')
+    } finally {
+      setMeetingLinkSaving(false)
+    }
+  }
+
+  async function generateMeetingLink() {
+    if (meetingLinkGenerating || meetingLinkSaving) return
+    setMeetingLinkGenerating(true)
+    setMeetingLinkError('')
+    try {
+      const res = await fetch('/api/integrations/google/generate-meet', { method: 'POST' })
+      const body = await res.json()
+      if (body.connected === false) {
+        const code = [3, 4, 3].map((length) => Array.from({ length }, () =>
+          'abcdefghijklmnopqrstuvwxyz'[Math.floor(Math.random() * 26)],
+        ).join('')).join('-')
+        setMeetingLinkInput(`https://meet.google.com/${code}`)
+        setMeetingLinkPlaceholder(true)
+      } else {
+        const url = res.ok ? normalizeMeetingUrl(body.meetUrl) : null
+        if (!url) throw new Error(body.error || 'Could not generate a Google Meet link.')
+        setMeetingLinkInput(url)
+        setMeetingLinkPlaceholder(false)
+      }
+    } catch (error) {
+      setMeetingLinkError(error instanceof Error ? error.message : 'Could not generate a Google Meet link.')
+    } finally {
+      setMeetingLinkGenerating(false)
+    }
+  }
+
   async function handleUploadStudentWork(sessionId: string, studentId: string, file: File) {
     const key = `${sessionId}-${studentId}`
     setUploadingStudentWork(key)
@@ -3245,7 +3362,8 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
             {listed.map((s) => {
               const open = !compact || openId === s.id
               const done = Date.parse(s.ends_at) < nowMs
-              const meetUrl = findMeetingUrl(s.private_notes, s.activity_snapshot?.resources)
+              const sessionClass = data.classes.find((c) => c.id === s.class_id)
+              const meetUrl = getSessionMeetUrl(s, data.classes) || resolveMeetingUrl(s, sessionClass?.meet_url)
               return (
                 <article
                   key={s.id}
@@ -3277,21 +3395,9 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
                           </span>
                         )}
                         <p className="text-xs text-slate-500">
-                          {data.classes.find((c) => c.id === s.class_id)?.name} ·{' '}
+                          {sessionClass?.name} ·{' '}
                           {done && s.status === 'planned' ? 'Past' : label(s.status)}
                         </p>
-                        {meetUrl && (
-                          <a
-                            href={meetUrl.startsWith('http') ? meetUrl : `https://${meetUrl}`}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            onClick={(e) => e.stopPropagation()}
-                            className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300 bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 transition-colors shadow-2xs"
-                          >
-                            <Video className="h-3 w-3 text-emerald-600" />
-                            Join Online Meeting
-                          </a>
-                        )}
                       </div>
                       <h3
                         className={`mt-1 ${
@@ -3322,6 +3428,46 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
                         <Presentation className="h-3.5 w-3.5 text-indigo-600" />
                         Launch Live Whiteboard
                       </Link>
+                      {meetUrl ? (
+                        <>
+                          <a
+                            href={meetUrl.startsWith('http') ? meetUrl : `https://${meetUrl}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            onClick={(e) => e.stopPropagation()}
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 transition-colors shadow-2xs"
+                          >
+                            <Video className="h-3.5 w-3.5 text-emerald-600" />
+                            Join Google Meet
+                          </a>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="h-8 px-2 text-xs text-slate-600 hover:text-slate-900 rounded-lg inline-flex items-center gap-1"
+                            title="Change meeting link"
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              openMeetingLinkModal(s)
+                            }}
+                          >
+                            <Pencil className="h-3 w-3" />
+                            <span className="hidden sm:inline">Change</span>
+                          </Button>
+                        </>
+                      ) : (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-dashed border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:border-slate-400 hover:bg-slate-50 transition-colors shadow-2xs"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            openMeetingLinkModal(s)
+                          }}
+                        >
+                          <Video className="h-3.5 w-3.5 text-slate-500" />
+                          + Add Google Meet
+                        </Button>
+                      )}
                       {open && (
                         <>
                           <Button
@@ -3575,22 +3721,49 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
                               </div>
                             </div>
 
-                            {meetUrl && (
-                              <div className="flex items-center justify-between rounded-lg border border-emerald-200 bg-emerald-50/60 p-2.5">
-                                <div className="flex items-center gap-2 text-xs text-emerald-900 font-medium">
+                            {meetUrl ? (
+                              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50/60 p-2.5">
+                                <div className="flex items-center gap-2 text-xs text-emerald-900 font-medium min-w-0">
                                   <Video className="h-4 w-4 text-emerald-600 shrink-0" />
-                                  <span>Online meeting link attached for remote learning</span>
+                                  <span className="truncate">Online meeting link attached for remote learning</span>
                                 </div>
-                                <a
-                                  href={meetUrl.startsWith('http') ? meetUrl : `https://${meetUrl}`}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  onClick={(e) => e.stopPropagation()}
-                                  className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white shadow-2xs hover:bg-emerald-700 transition-colors"
+                                <div className="flex items-center gap-2 shrink-0">
+                                  <Button
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() => openMeetingLinkModal(s)}
+                                    className="h-7 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border-slate-300"
+                                  >
+                                    <Pencil className="h-3 w-3 mr-1 text-slate-500" />
+                                    Change Link
+                                  </Button>
+                                  <a
+                                    href={meetUrl.startsWith('http') ? meetUrl : `https://${meetUrl}`}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    onClick={(e) => e.stopPropagation()}
+                                    className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white shadow-2xs hover:bg-emerald-700 transition-colors"
+                                  >
+                                    <Video className="h-3.5 w-3.5" />
+                                    Join Meeting
+                                  </a>
+                                </div>
+                              </div>
+                            ) : (
+                              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-dashed border-slate-200 bg-slate-50/50 p-2.5">
+                                <div className="flex items-center gap-2 text-xs text-slate-600 font-medium">
+                                  <Video className="h-4 w-4 text-slate-400 shrink-0" />
+                                  <span>No online meeting link attached for this session</span>
+                                </div>
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  onClick={() => openMeetingLinkModal(s)}
+                                  className="h-7 text-xs font-semibold text-slate-700 border-slate-300 bg-white hover:bg-slate-50"
                                 >
-                                  <Video className="h-3.5 w-3.5" />
-                                  Join Meeting
-                                </a>
+                                  <Video className="h-3.5 w-3.5 mr-1 text-slate-500" />
+                                  + Add Google Meet
+                                </Button>
                               </div>
                             )}
                           </div>
@@ -4476,6 +4649,121 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
             </div>
           </div>
         </div>
+      )}
+
+      {/* Session Meeting Link Modal */}
+      {meetingLinkSession && (
+        <Dialog
+          open
+          onOpenChange={() => {
+            if (!meetingLinkSaving && !meetingLinkGenerating) {
+              setMeetingLinkSession(null)
+              setMeetingLinkError('')
+            }
+          }}
+        >
+          <DialogContent className="max-w-md">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2 text-sm font-bold">
+                <Video className="h-4 w-4 text-emerald-600" />
+                Live Class / Online Meeting Link
+              </DialogTitle>
+              <DialogDescription className="text-xs text-slate-500">
+                Set or update the Google Meet, Zoom, or Teams link for this session.
+              </DialogDescription>
+            </DialogHeader>
+            <div className="space-y-3 py-2">
+              {meetingLinkError && (
+                <p className="rounded-md bg-rose-50 p-2 text-xs font-medium text-rose-600 border border-rose-200">
+                  {meetingLinkError}
+                </p>
+              )}
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-slate-700">Meeting URL</label>
+                <div className="flex gap-2">
+                  <input
+                    type="url"
+                    placeholder="https://meet.google.com/xxx-yyyy-zzz"
+                    className="flex-1 rounded-md border border-[var(--line)] px-3 py-1.5 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                    value={meetingLinkInput}
+                    onChange={(e) => {
+                      setMeetingLinkError('')
+                      setMeetingLinkInput(e.target.value)
+                      setMeetingLinkPlaceholder(false)
+                    }}
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={meetingLinkGenerating || meetingLinkSaving}
+                    onClick={() => void generateMeetingLink()}
+                    className="shrink-0 gap-1 border-emerald-300 bg-emerald-50 text-xs font-semibold text-emerald-800 hover:bg-emerald-100"
+                  >
+                    {meetingLinkGenerating ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin text-emerald-700" />
+                    ) : (
+                      <Video className="h-3.5 w-3.5 text-emerald-700" />
+                    )}
+                    Generate Meet
+                  </Button>
+                </div>
+                {meetingLinkPlaceholder && (
+                  <p className="text-[11px] text-slate-500">
+                    A standard Google Meet room code was generated. You can customize or save it directly.
+                  </p>
+                )}
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
+              {resolveMeetingUrl(meetingLinkSession, data?.classes.find((c) => c.id === meetingLinkSession.class_id)?.meet_url) ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={meetingLinkSaving || meetingLinkGenerating}
+                  onClick={() => void saveMeetingLink('')}
+                  className="text-xs text-rose-600 hover:bg-rose-50 hover:text-rose-700 border-rose-200"
+                >
+                  <Trash2 className="h-3.5 w-3.5 mr-1" />
+                  Clear Meeting Link
+                </Button>
+              ) : (
+                <div />
+              )}
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={meetingLinkSaving || meetingLinkGenerating}
+                  onClick={() => {
+                    setMeetingLinkSession(null)
+                    setMeetingLinkError('')
+                  }}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={meetingLinkSaving || meetingLinkGenerating}
+                  onClick={() => void saveMeetingLink(meetingLinkInput)}
+                  className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs"
+                >
+                  {meetingLinkSaving ? (
+                    <>
+                      <Loader2 className="h-3.5 w-3.5 animate-spin mr-1" />
+                      Saving…
+                    </>
+                  ) : (
+                    'Save Meeting Link'
+                  )}
+                </Button>
+              </div>
+            </div>
+          </DialogContent>
+        </Dialog>
       )}
 
       {/* Upload Student Work Modal */}

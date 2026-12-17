@@ -39,6 +39,7 @@ function isWithinSessionMeetingWindow(startsAt?: string | null, endsAt?: string 
 
 function resolveSessionMeetingUrl(session: SessionRow): string | null {
   const snap = (session.activity_snapshot ?? {}) as Record<string, unknown>
+  if (snap.meeting_url === null) return null
   if (typeof snap.meeting_url === 'string' && snap.meeting_url.trim() && !snap.meeting_url.includes('jit.si')) {
     return snap.meeting_url.trim()
   }
@@ -243,10 +244,17 @@ export async function POST(
     }
 
     if (action === 'end') {
-      const newSnap = {
+      const clearLink = meet_url === ''
+      const newSnap: Record<string, unknown> = {
         ...snap,
         meeting_active: false,
         meeting_ended_at: new Date().toISOString(),
+      }
+      if (clearLink) {
+        // A null link suppresses legacy links without rewriting the session's notes or resources.
+        newSnap.meeting_url = null
+        delete newSnap.meeting_started_at
+        delete newSnap.meeting_ended_at
       }
       const { error } = await admin
         .from('learning_sessions')
@@ -254,7 +262,7 @@ export async function POST(
         .eq('id', sessionId)
         .eq('school_id', session.school_id)
       if (error) throw error
-      const preservedUrl = ((newSnap as Record<string, unknown>).meeting_url as string) || resolveSessionMeetingUrl(session) || null
+      const preservedUrl = clearLink ? null : (newSnap.meeting_url as string) || resolveSessionMeetingUrl(session)
       return NextResponse.json({ ok: true, active: false, meet_url: preservedUrl })
     }
   } catch {
