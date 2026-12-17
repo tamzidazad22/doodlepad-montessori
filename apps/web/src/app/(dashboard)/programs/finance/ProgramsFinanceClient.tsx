@@ -998,59 +998,6 @@ export default function ProgramsFinanceClient({
 
       {activeTab === 'grant_reports' && (
         <div className="space-y-8">
-          {/* Top Aggregate Impact Metrics */}
-          <div className="grid gap-4 sm:grid-cols-3">
-            <div className="rounded-xl border border-[var(--line)] bg-white p-5 shadow-sm">
-              <p className="text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">
-                Total Learners Served
-              </p>
-              <p className="mt-2 text-3xl font-bold tracking-tight text-[var(--navy)]">
-                {grantSummary.totalLearnersServed}
-              </p>
-              <p className="mt-1 text-xs text-slate-500">
-                Enrolled across all nature programs &amp; cohorts
-              </p>
-            </div>
-
-            <div className="rounded-xl border border-[var(--line)] bg-white p-5 shadow-sm">
-              <p className="text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">
-                Financial Aid &amp; Subsidies Granted
-              </p>
-              <p className="mt-2 text-3xl font-bold tracking-tight text-emerald-700">
-                {formatProgramMoney(grantSummary.totalAidGranted)}
-              </p>
-              <div className="mt-2 space-y-1 text-xs text-slate-600">
-                <div className="flex justify-between">
-                  <span>DEKKO 100% Full Tuition:</span>
-                  <span className="font-semibold">{grantSummary.dekkoFullCount} ({formatProgramMoney(grantSummary.dekkoFullAid)})</span>
-                </div>
-                <div className="flex justify-between">
-                  <span>DEKKO 50% Partial Tuition:</span>
-                  <span className="font-semibold">{grantSummary.dekkoHalfCount} ({formatProgramMoney(grantSummary.dekkoHalfAid)})</span>
-                </div>
-                <div className="flex justify-between">
-                  <span>Choice Voucher 25%:</span>
-                  <span className="font-semibold">{grantSummary.voucherQuarterCount} ({formatProgramMoney(grantSummary.voucherQuarterAid)})</span>
-                </div>
-              </div>
-            </div>
-
-            <div className="rounded-xl border border-[var(--line)] bg-white p-5 shadow-sm">
-              <p className="text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">
-                Volunteer Work-Trade Contributed
-              </p>
-              <p className="mt-2 text-3xl font-bold tracking-tight text-[var(--navy)]">
-                {grantSummary.totalVolunteerHours} hrs
-              </p>
-              <p className="mt-1 text-xs text-slate-500">
-                {formatProgramMoney(grantSummary.volunteerCreditValue)} credit value (${hourlyRate}/hr credit rate)
-              </p>
-              <div className="mt-3 rounded-lg bg-emerald-50 p-2.5 text-xs text-emerald-800">
-                Direct family stewardship hours invested into campus trails, gardening, and community facilities.
-              </div>
-            </div>
-          </div>
-
           {/* Core Grant Competency Outcomes */}
           <section className="rounded-xl border border-[var(--line)] bg-white p-6 shadow-sm">
             <div className="border-b border-slate-100 pb-4">
