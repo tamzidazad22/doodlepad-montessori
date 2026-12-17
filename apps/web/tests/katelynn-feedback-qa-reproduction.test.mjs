@@ -207,7 +207,7 @@ try {
 }
 
 // ------------------------------------------------------------------------------------------------
-// Test 8: Unnumbered Row 2 & Issue #30 - Journal Photo in Live Collaboration Slate
+// Test 8: Unnumbered Row 2 - Journal Photo in Live Collaboration Slate
 // ------------------------------------------------------------------------------------------------
 try {
   const slatePath = fs.existsSync(path.join(WEB_ROOT, 'src/components/student/StudentAssignmentSlate.tsx'))
@@ -216,20 +216,66 @@ try {
   const content = fs.readFileSync(slatePath, 'utf8')
 
   // Can a student insert an image/photo of journal work directly into the slate?
-  const hasSlatePhotoInsert = content.includes('handleInsertImageAt') || content.includes('Upload Journal Photo') || content.includes('camera')
+  const hasSlatePhotoInsert = content.includes('handleInsertImageAt') || content.includes('Upload Journal Photo') || content.includes('Attach Journal Photo') || content.includes('camera')
 
   if (!hasSlatePhotoInsert) {
     recordTest(
-      'Unnumbered Row 2 & #30',
+      'Unnumbered Row 2',
       'Journal Photo Attachment in Live Collaboration Slate',
       true,
       `StudentAssignmentSlate lacks an image upload/camera button on its canvas toolbar, preventing students from attaching photos of their paper journal work during live slate sessions.`
     )
   } else {
-    recordTest('Unnumbered Row 2 & #30', 'Journal Photo Attachment in Live Collaboration Slate', false, 'Photo upload tool available in slate.')
+    recordTest('Unnumbered Row 2', 'Journal Photo Attachment in Live Collaboration Slate', false, 'Photo upload tool available in slate.')
   }
 } catch (err) {
-  recordTest('Unnumbered Row 2 & #30', 'Journal Photo Attachment in Live Collaboration Slate', true, `Error inspecting StudentAssignmentSlate: ${err.message}`)
+  recordTest('Unnumbered Row 2', 'Journal Photo Attachment in Live Collaboration Slate', true, `Error inspecting StudentAssignmentSlate: ${err.message}`)
+}
+
+// ------------------------------------------------------------------------------------------------
+// Test 9: Issue #30 - Collapsible Assignment Brief & Materials Drawer in Live Slate View
+// ------------------------------------------------------------------------------------------------
+try {
+  const slatePath = fs.existsSync(path.join(WEB_ROOT, 'src/components/student/StudentAssignmentSlate.tsx'))
+    ? path.join(WEB_ROOT, 'src/components/student/StudentAssignmentSlate.tsx')
+    : path.join(WEB_ROOT, 'src/components/students/StudentAssignmentSlate.tsx')
+  const content = fs.readFileSync(slatePath, 'utf8')
+
+  // 1. Slate header contains the Assignment Brief & Materials toggle button with BookOpen icon and materials count badge
+  const hasBriefToggle = content.includes('Assignment Brief & Materials') &&
+    (content.includes('assignment-brief-toggle') || content.includes('BookOpen')) &&
+    content.includes('materials.length')
+
+  // 2. Collapsible drawer container is present
+  const hasDrawer = content.includes('assignment-brief-drawer') || content.includes('aside')
+
+  // 3. Opening the drawer renders instructions and objectives
+  const rendersInstructions = content.includes('assignment.instructions') && content.includes('assignment.objectives')
+
+  // 4. Accompanying materials are rendered with external links (Open in New Tab) and image actions
+  const rendersMaterialsWithLinks = content.includes('Open in New Tab') &&
+    content.includes('ExternalLink') &&
+    content.includes('Insert to Canvas') &&
+    content.includes('Use as Background') &&
+    content.includes('No extra materials attached to this assignment.')
+
+  if (!hasBriefToggle || !hasDrawer || !rendersInstructions || !rendersMaterialsWithLinks) {
+    recordTest(
+      'Issue #30',
+      'Live Slate Assignment Brief & Materials Drawer',
+      true,
+      `StudentAssignmentSlate is missing collapsible Assignment Brief & Materials drawer or actions (hasBriefToggle: ${hasBriefToggle}, hasDrawer: ${hasDrawer}, rendersInstructions: ${rendersInstructions}, rendersMaterialsWithLinks: ${rendersMaterialsWithLinks}).`
+    )
+  } else {
+    recordTest(
+      'Issue #30',
+      'Live Slate Assignment Brief & Materials Drawer',
+      false,
+      'Persistent header toggle, drawer with instructions, objectives, and reference materials with external tabs and canvas actions all present.'
+    )
+  }
+} catch (err) {
+  recordTest('Issue #30', 'Live Slate Assignment Brief & Materials Drawer', true, `Error inspecting Assignment Brief drawer: ${err.message}`)
 }
 
 // ------------------------------------------------------------------------------------------------

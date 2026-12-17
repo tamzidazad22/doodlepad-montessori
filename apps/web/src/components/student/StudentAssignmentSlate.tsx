@@ -18,9 +18,15 @@ import {
   FileText,
   LayoutList,
   Camera,
+  BookOpen,
+  ExternalLink,
+  Image as ImageIcon,
+  FileCode,
+  Paperclip,
+  Calendar,
 } from 'lucide-react'
 import type { PDFDocumentLoadingTask, PDFDocumentProxy, RenderTask } from 'pdfjs-dist'
-import BoardCanvas, { exportBoardPng, processImageFile } from '@/components/whiteboard/WhiteboardCanvas'
+import BoardCanvas, { exportBoardPng, processImageFile, uid } from '@/components/whiteboard/WhiteboardCanvas'
 import type { ToolId } from '@/components/whiteboard/WhiteboardCanvas'
 import { detectTemplateType } from '@/lib/template-doctor'
 import {
@@ -127,6 +133,86 @@ function withPdfDeadline<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
 
 function createSlide(id: string, backgroundUrl?: string, objects?: BoardObject[]): SlateSlide {
   return { id, backgroundUrl, history: createHistory(objects) }
+}
+
+function formatDueDate(dueDate: string | null | undefined): string {
+  if (!dueDate) return ''
+  try {
+    const d = new Date(dueDate)
+    if (isNaN(d.getTime())) return dueDate
+    return d.toLocaleDateString(undefined, {
+      month: 'short',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit',
+    })
+  } catch {
+    return dueDate
+  }
+}
+
+function getMaterialDisplayInfo(mat: SlateTemplateMaterial): {
+  icon: typeof FileText
+  tag: string
+  isImage: boolean
+} {
+  const detected = detectTemplateType(mat.url, mat.title)
+  const rawType = (mat.type || '').toLowerCase()
+  const lowerUrl = (mat.url || '').toLowerCase()
+  const lowerTitle = (mat.title || '').toLowerCase()
+
+  if (
+    detected === 'image' ||
+    rawType === 'image' ||
+    /\.(png|jpe?g|gif|webp|svg|bmp)$/i.test(lowerUrl) ||
+    /\.(png|jpe?g|gif|webp|svg|bmp)$/i.test(lowerTitle)
+  ) {
+    return { icon: ImageIcon, tag: 'Image', isImage: true }
+  }
+
+  if (
+    detected === 'pdf' ||
+    rawType === 'pdf' ||
+    lowerUrl.includes('.pdf') ||
+    lowerTitle.endsWith('.pdf')
+  ) {
+    return { icon: FileText, tag: 'PDF Document', isImage: false }
+  }
+
+  if (detected === 'google_docs' || rawType.includes('doc')) {
+    return { icon: FileText, tag: 'Google Doc', isImage: false }
+  }
+
+  if (
+    detected === 'google_slides' ||
+    rawType.includes('slide') ||
+    rawType.includes('presentation') ||
+    /\.pptx?$/i.test(lowerUrl)
+  ) {
+    return { icon: FileText, tag: 'Slides', isImage: false }
+  }
+
+  if (
+    detected === 'google_sheets' ||
+    rawType.includes('sheet') ||
+    /\.xlsx?$/i.test(lowerUrl)
+  ) {
+    return { icon: FileText, tag: 'Spreadsheet', isImage: false }
+  }
+
+  if (
+    rawType.includes('code') ||
+    /\.(js|ts|tsx|jsx|py|html|css|json|sql|sh|rb|java|c|cpp|rs)$/i.test(lowerUrl) ||
+    /\.(js|ts|tsx|jsx|py|html|css|json|sql|sh|rb|java|c|cpp|rs)$/i.test(lowerTitle)
+  ) {
+    return { icon: FileCode, tag: 'Code File', isImage: false }
+  }
+
+  if (/^https?:\/\//i.test(mat.url)) {
+    return { icon: ExternalLink, tag: 'Reference Link', isImage: false }
+  }
+
+  return { icon: Paperclip, tag: 'Attached File', isImage: false }
 }
 
 function restoreSlate(input: unknown, materials: SlateTemplateMaterial[], selected?: SlateTemplateMaterial): SlateState {
@@ -250,11 +336,24 @@ export default function StudentAssignmentSlate({
   onSubmitted,
 }: StudentAssignmentSlateProps) {
   const materials = useMemo(() => {
-    const available = (templateMaterials || assignment.template_materials || []).filter((material) => material?.url)
-    if (templateMaterial?.url && !available.some(({ url }) => url === templateMaterial.url)) {
-      available.push(templateMaterial)
+    const raw = [
+      ...(templateMaterials || []),
+      ...(assignment.template_materials || []),
+      ...(templateMaterial ? [templateMaterial] : []),
+    ].filter((m): m is SlateTemplateMaterial => Boolean(m && m.url))
+
+    const unique: SlateTemplateMaterial[] = []
+    const seenUrls = new Set<string>()
+    const seenIds = new Set<string>()
+
+    for (const item of raw) {
+      if (item.id && seenIds.has(item.id)) continue
+      if (seenUrls.has(item.url)) continue
+      if (item.id) seenIds.add(item.id)
+      seenUrls.add(item.url)
+      unique.push(item)
     }
-    return available
+    return unique
   }, [assignment.template_materials, templateMaterial, templateMaterials])
   const initialSlate = useMemo(
     () => restoreSlate(existingDoc, materials, templateMaterial),
@@ -270,7 +369,7 @@ export default function StudentAssignmentSlate({
   const [color, setColor] = useState('#0f172a')
   const [strokeWidth, setStrokeWidth] = useState(4)
   const [saveStatus, setSaveStatus] = useState<'saved' | 'saving' | 'unsaved'>('saved')
-  const [instructionsOpen, setInstructionsOpen] = useState(false)
+  const [briefOpen, setBriefOpen] = useState(false)
   const [closing, setClosing] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [submitted, setSubmitted] = useState(false)
@@ -290,6 +389,56 @@ export default function StudentAssignmentSlate({
       setActionError(err instanceof Error ? err.message : 'Could not attach journal photo.')
     } finally {
       setPhotoUploading(false)
+    }
+  }
+
+  const handleInsertImageToCanvas = (imageUrl: string) => {
+    if (isReadOnly) return
+    const img = new window.Image()
+    img.crossOrigin = 'anonymous'
+    img.onload = () => {
+      const maxW = 400
+      const maxH = 300
+      let w = img.naturalWidth || 300
+      let h = img.naturalHeight || 200
+      if (w > maxW || h > maxH) {
+        const ratio = Math.min(maxW / w, maxH / h)
+        w = Math.round(w * ratio)
+        h = Math.round(h * ratio)
+      }
+      const newImage: BoardObject = {
+        id: uid(),
+        type: 'image',
+        url: imageUrl,
+        x: Math.round((BOARD_WIDTH - w) / 2),
+        y: 100,
+        width: w,
+        height: h,
+      }
+      handleChange([...objects, newImage])
+    }
+    img.onerror = () => {
+      const newImage: BoardObject = {
+        id: uid(),
+        type: 'image',
+        url: imageUrl,
+        x: 100,
+        y: 100,
+        width: 300,
+        height: 200,
+      }
+      handleChange([...objects, newImage])
+    }
+    img.src = imageUrl
+  }
+
+  const handleUseAsBackground = (mat: SlateTemplateMaterial) => {
+    if (isReadOnly) return
+    const matIndex = materials.findIndex((m) => m.id === mat.id || m.url === mat.url)
+    if (materials.length > 1 && matIndex !== -1) {
+      handleAttachmentSwitch(matIndex)
+    } else {
+      handleSelectBackground(mat.url)
     }
   }
 
@@ -815,25 +964,26 @@ export default function StudentAssignmentSlate({
           </div>
         )}
 
-        {(assignment.instructions || (assignment.objectives?.length ?? 0) > 0) && (
-          <button
-            type="button"
-            onClick={() => setInstructionsOpen((v) => !v)}
-            className="inline-flex items-center gap-1 rounded-[9px] border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50"
-          >
-            {instructionsOpen ? (
-              <>
-                <ChevronUp className="h-3.5 w-3.5" />
-                Hide
-              </>
-            ) : (
-              <>
-                <ChevronDown className="h-3.5 w-3.5" />
-                Instructions
-              </>
-            )}
-          </button>
-        )}
+        <button
+          type="button"
+          onClick={() => setBriefOpen((open) => !open)}
+          className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-colors ${
+            briefOpen
+              ? 'border-slate-300 bg-slate-100 text-slate-900 shadow-2xs'
+              : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+          }`}
+          data-testid="assignment-brief-toggle"
+          aria-label="Assignment Brief & Materials"
+          title="Assignment Brief & Materials"
+        >
+          <BookOpen className="h-3.5 w-3.5 text-slate-600" />
+          <span>Assignment Brief &amp; Materials</span>
+          {materials.length > 0 && (
+            <span className="ml-1 inline-flex items-center justify-center rounded-full bg-slate-100 px-1.5 py-0.2 text-[10px] font-semibold text-slate-700 border border-slate-200">
+              {materials.length}
+            </span>
+          )}
+        </button>
 
         <span
           className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${saveLabelClass}`}
@@ -887,24 +1037,11 @@ export default function StudentAssignmentSlate({
         </div>
       )}
 
-      {/* Instructions panel */}
-      {instructionsOpen && (
-        <div className="shrink-0 border-b border-blue-100 bg-blue-50 px-4 py-3 text-xs text-slate-700">
-          {assignment.instructions && <p className="leading-relaxed">{assignment.instructions}</p>}
-          {(assignment.objectives?.length ?? 0) > 0 && (
-            <ul className="mt-2 list-disc pl-4 space-y-0.5">
-              {assignment.objectives!.map((obj, i) => (
-                <li key={i}>{obj}</li>
-              ))}
-            </ul>
-          )}
-        </div>
-      )}
-
-      {/* Canvas area */}
-      <div className="flex flex-1 flex-col overflow-hidden bg-slate-100">
-        {/* Toolbar */}
-        <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-slate-200 bg-white px-3 py-2">
+      {/* Canvas & Sidebar layout */}
+      <div className="relative flex flex-1 overflow-hidden bg-slate-100">
+        <div className="flex flex-1 flex-col overflow-hidden">
+          {/* Toolbar */}
+          <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-slate-200 bg-white px-3 py-2">
           {/* Drawing tools */}
           <div className="flex items-center gap-1">
             {(
@@ -1093,6 +1230,171 @@ export default function StudentAssignmentSlate({
             </div>
           )}
         </div>
+      </div>
+
+        {/* Collapsible Assignment Brief & Materials Drawer / Sidebar */}
+        {briefOpen && (
+          <aside
+            className="flex w-80 md:w-90 shrink-0 flex-col border-l border-slate-200 bg-white shadow-xl z-20 animate-in slide-in-from-right duration-150"
+            data-testid="assignment-brief-drawer"
+            aria-label="Assignment Brief and Materials"
+          >
+            {/* Drawer Header */}
+            <div className="flex shrink-0 items-center justify-between border-b border-slate-200 bg-slate-50/80 px-4 py-3">
+              <div className="flex items-center gap-2">
+                <BookOpen className="h-4 w-4 text-slate-700" />
+                <h3 className="text-xs font-bold text-slate-900">Assignment Brief &amp; Materials</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setBriefOpen(false)}
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-200 hover:text-slate-600 transition-colors"
+                aria-label="Close brief drawer"
+                title="Close"
+                data-testid="assignment-brief-close"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {/* Drawer Content */}
+            <div className="flex-1 overflow-y-auto p-4 space-y-5">
+              {/* Section 1: Instructions & Objectives */}
+              <div>
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <h4 className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                    Instructions &amp; Objectives
+                  </h4>
+                  {assignment.due_date && (
+                    <span
+                      className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600"
+                      data-testid="assignment-due-date"
+                    >
+                      <Calendar className="h-3 w-3 text-slate-400" />
+                      Due: {formatDueDate(assignment.due_date)}
+                    </span>
+                  )}
+                </div>
+
+                <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+                  {assignment.instructions ? (
+                    <p
+                      className="whitespace-pre-wrap text-xs leading-relaxed text-slate-700"
+                      data-testid="assignment-instructions"
+                    >
+                      {assignment.instructions}
+                    </p>
+                  ) : (
+                    <p className="text-xs italic text-slate-400" data-testid="assignment-no-instructions">
+                      No specific instructions provided for this assignment.
+                    </p>
+                  )}
+
+                  {(assignment.objectives?.length ?? 0) > 0 && (
+                    <div className="mt-3 border-t border-slate-200 pt-2.5" data-testid="assignment-objectives">
+                      <h5 className="mb-1 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                        Key Objectives
+                      </h5>
+                      <ul className="space-y-1 list-disc pl-4 text-xs text-slate-700">
+                        {assignment.objectives!.map((obj, i) => (
+                          <li key={i}>{obj}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Section 2: Accompanying Materials & Reference Links */}
+              <div>
+                <div className="mb-2 flex items-center justify-between">
+                  <h4 className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                    Attached Materials &amp; Links
+                  </h4>
+                  <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600">
+                    {materials.length} {materials.length === 1 ? 'item' : 'items'}
+                  </span>
+                </div>
+
+                {materials.length === 0 ? (
+                  <p
+                    className="rounded-lg border border-dashed border-slate-200 bg-slate-50 p-3 text-center text-xs text-slate-500"
+                    data-testid="no-materials-note"
+                  >
+                    No extra materials attached to this assignment.
+                  </p>
+                ) : (
+                  <div className="space-y-2.5" data-testid="assignment-materials-list">
+                    {materials.map((mat) => {
+                      const info = getMaterialDisplayInfo(mat)
+                      const MatIcon = info.icon
+
+                      return (
+                        <div
+                          key={mat.id || mat.url}
+                          className="flex flex-col gap-2 rounded-lg border border-slate-200 bg-white p-3 shadow-2xs hover:border-slate-300 transition-colors"
+                          data-testid={`material-card-${mat.id || 'item'}`}
+                        >
+                          <div className="flex items-start gap-2.5">
+                            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-slate-100 text-slate-600">
+                              <MatIcon className="h-4 w-4" />
+                            </div>
+                            <div className="flex-1 min-w-0">
+                              <p className="truncate text-xs font-bold text-slate-900" title={mat.title}>
+                                {mat.title || 'Untitled Material'}
+                              </p>
+                              <div className="mt-0.5 flex items-center gap-2">
+                                <span className="inline-block rounded-sm bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-600">
+                                  {info.tag}
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+
+                          <div className="mt-1 flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-2">
+                            <a
+                              href={mat.url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100 transition-colors"
+                              data-testid="open-material-external"
+                            >
+                              <ExternalLink className="h-3.5 w-3.5 text-slate-500" />
+                              Open in New Tab
+                            </a>
+
+                            {info.isImage && !isReadOnly && (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => handleInsertImageToCanvas(mat.url)}
+                                  className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50 transition-colors"
+                                  title="Insert image onto canvas as an object"
+                                  data-testid="insert-image-canvas"
+                                >
+                                  Insert to Canvas
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleUseAsBackground(mat)}
+                                  className="inline-flex items-center gap-1 rounded-md border border-blue-200 bg-blue-50 px-2 py-1 text-[11px] font-medium text-blue-700 hover:bg-blue-100 transition-colors"
+                                  title="Set as worksheet background"
+                                  data-testid="use-as-background"
+                                >
+                                  Use as Background
+                                </button>
+                              </>
+                            )}
+                          </div>
+                        </div>
+                      )
+                    })}
+                  </div>
+                )}
+              </div>
+            </div>
+          </aside>
+        )}
       </div>
 
       {/* Celebration overlay */}
