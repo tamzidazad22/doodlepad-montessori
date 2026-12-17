@@ -69,6 +69,8 @@ test('Navigation routes /programs to programs section and includes Campus Progra
   assert.equal(navigationSection('operator', '/programs/some-id'), 'programs')
   assert.equal(navigationSection('operator', '/programs/applications'), 'program-applications')
   assert.equal(navigationSection('operator', '/programs/dropin'), 'program-dropin')
+  assert.equal(navigationSection('operator', '/programs/finance'), 'program-finance')
+  assert.equal(navigationSection('operator', '/programs/broadcast'), 'program-broadcast')
 
   const groups = primaryNavigation('operator')
   const allLinks = groups.flatMap((g) => g.links)
@@ -80,15 +82,21 @@ test('Navigation routes /programs to programs section and includes Campus Progra
   assert.equal(programsLink.submodule, 'multi_program.programs_catalog')
 })
 
-test('Campus Programs is a dedicated NavGroup with applications and drop-in sub-links', () => {
+test('Campus Programs is a dedicated NavGroup with all program operations links', () => {
   for (const archetype of [undefined, 'childcare', 'elementary']) {
     const groups = primaryNavigation('operator', archetype)
     const campusGroup = groups.find((g) => g.groupTitle === 'Campus Management')
     assert.ok(campusGroup, `Campus Management group should exist for archetype: ${archetype ?? 'default'}`)
-    assert.equal(campusGroup.links.length, 3, `Should have 3 links for archetype: ${archetype ?? 'default'}`)
+    assert.equal(campusGroup.links.length, 5, `Should have 5 links for archetype: ${archetype ?? 'default'}`)
 
     const hrefs = campusGroup.links.map((l) => l.href)
-    assert.deepEqual(hrefs, ['/programs', '/programs/applications', '/programs/dropin'])
+    assert.deepEqual(hrefs, [
+      '/programs',
+      '/programs/applications',
+      '/programs/dropin',
+      '/programs/finance',
+      '/programs/broadcast',
+    ])
 
     const applicationsLink = campusGroup.links.find((l) => l.href === '/programs/applications')
     assert.equal(applicationsLink.label, 'Applications & Admissions')
@@ -99,6 +107,18 @@ test('Campus Programs is a dedicated NavGroup with applications and drop-in sub-
     assert.equal(dropinLink.label, 'Drop-In & Guest Checkout')
     assert.equal(dropinLink.section, 'program-dropin')
     assert.equal(dropinLink.submodule, 'multi_program.dropin_guest_checkout')
+
+    const financeLink = campusGroup.links.find((l) => l.href === '/programs/finance')
+    assert.equal(financeLink.label, 'Deposits & Aid')
+    assert.equal(financeLink.section, 'program-finance')
+    assert.equal(financeLink.icon, 'billing')
+    assert.equal(financeLink.submodule, 'multi_program.camp_deposits')
+
+    const broadcastLink = campusGroup.links.find((l) => l.href === '/programs/broadcast')
+    assert.equal(broadcastLink.label, 'Program Broadcasts')
+    assert.equal(broadcastLink.section, 'program-broadcast')
+    assert.equal(broadcastLink.icon, 'announcements')
+    assert.equal(broadcastLink.submodule, 'multi_program.programs_catalog')
 
     const learningGroup = groups.find((g) => g.groupTitle === 'Learning & Studios')
     if (learningGroup) {

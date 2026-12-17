@@ -2,6 +2,10 @@
 
 import { useState } from 'react'
 import { CheckCircle2 } from 'lucide-react'
+import {
+  CAREGIVER_RELATIONSHIPS,
+  type CaregiverRelationship,
+} from '@/lib/program-caregiver'
 
 interface Props {
   programId: string
@@ -9,7 +13,7 @@ interface Props {
   ageBand: string
   meetingLocation: string
   schoolName: string
-  schoolId: string
+  caregiverAttendanceRequired: boolean
 }
 
 export default function ProgramApplyForm({
@@ -18,7 +22,7 @@ export default function ProgramApplyForm({
   ageBand,
   meetingLocation,
   schoolName,
-  schoolId,
+  caregiverAttendanceRequired,
 }: Props) {
   const [submitted, setSubmitted] = useState(false)
   const [submitting, setSubmitting] = useState(false)
@@ -27,14 +31,29 @@ export default function ProgramApplyForm({
   const [childName, setChildName] = useState('')
   const [childAge, setChildAge] = useState('')
   const [caregiverName, setCaregiverName] = useState('')
+  const [caregiverRelationship, setCaregiverRelationship] = useState<CaregiverRelationship | ''>('')
   const [caregiverEmail, setCaregiverEmail] = useState('')
   const [caregiverPhone, setCaregiverPhone] = useState('')
+  const [waiverSigned, setWaiverSigned] = useState(false)
   const [notes, setNotes] = useState('')
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    setSubmitting(true)
     setError('')
+
+    if (
+      caregiverAttendanceRequired &&
+      (!caregiverName.trim() ||
+        !caregiverRelationship ||
+        !caregiverPhone.trim() ||
+        !caregiverEmail.trim() ||
+        !waiverSigned)
+    ) {
+      setError('Add the attending adult details and accept the waiver before submitting.')
+      return
+    }
+
+    setSubmitting(true)
 
     try {
       const res = await fetch('/api/programs/apply', {
@@ -42,12 +61,13 @@ export default function ProgramApplyForm({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           program_id: programId,
-          school_id: schoolId,
           child_name: childName.trim(),
           child_age: childAge.trim(),
           caregiver_name: caregiverName.trim(),
+          caregiver_relationship: caregiverRelationship || null,
           caregiver_email: caregiverEmail.trim(),
           caregiver_phone: caregiverPhone.trim(),
+          waiver_signed: caregiverAttendanceRequired ? waiverSigned : false,
           notes: notes.trim(),
         }),
       })
@@ -139,11 +159,19 @@ export default function ProgramApplyForm({
 
         <fieldset className="space-y-4 border-t border-slate-100 pt-5">
           <legend className="text-xs font-bold uppercase tracking-wider text-slate-500">
-            Caregiver Contact
+            {caregiverAttendanceRequired
+              ? 'Attending Adult / Caregiver Details'
+              : 'Parent or Guardian Contact'}
           </legend>
+          {caregiverAttendanceRequired && (
+            <p className="text-sm leading-6 text-slate-600">
+              Required for the Little Willows parent-child cohort. The attending adult listed here
+              must accompany the learner at every session.
+            </p>
+          )}
           <div className="space-y-1.5">
             <label htmlFor="caregiver-name" className="block text-sm font-medium text-[var(--navy)]">
-              Caregiver Name
+              {caregiverAttendanceRequired ? 'Attending Caregiver Full Name' : 'Caregiver Name'}
             </label>
             <input
               id="caregiver-name"
@@ -152,13 +180,48 @@ export default function ProgramApplyForm({
               value={caregiverName}
               onChange={(e) => setCaregiverName(e.target.value)}
               className="w-full rounded-lg border border-[var(--line)] bg-white px-3 py-2.5 text-sm text-[var(--navy)] shadow-sm placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
-              placeholder="Parent or guardian name"
+              placeholder={caregiverAttendanceRequired ? 'First and last name' : 'Parent or guardian name'}
             />
           </div>
+          {caregiverAttendanceRequired && (
+            <div className="space-y-1.5">
+              <label htmlFor="caregiver-relationship" className="block text-sm font-medium text-[var(--navy)]">
+                Relationship to Learner
+              </label>
+              <select
+                id="caregiver-relationship"
+                required
+                value={caregiverRelationship}
+                onChange={(e) => setCaregiverRelationship(e.target.value as CaregiverRelationship | '')}
+                className="w-full rounded-lg border border-[var(--line)] bg-white px-3 py-2.5 text-sm text-[var(--navy)] shadow-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+              >
+                <option value="">Select relationship</option>
+                {CAREGIVER_RELATIONSHIPS.map((relationship) => (
+                  <option key={relationship} value={relationship}>
+                    {relationship}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
+              <label htmlFor="caregiver-phone" className="block text-sm font-medium text-[var(--navy)]">
+                {caregiverAttendanceRequired ? 'Caregiver Phone' : 'Phone'}
+              </label>
+              <input
+                id="caregiver-phone"
+                type="tel"
+                required={caregiverAttendanceRequired}
+                value={caregiverPhone}
+                onChange={(e) => setCaregiverPhone(e.target.value)}
+                className="w-full rounded-lg border border-[var(--line)] bg-white px-3 py-2.5 text-sm text-[var(--navy)] shadow-sm placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                placeholder="(555) 123-4567"
+              />
+            </div>
+            <div className="space-y-1.5">
               <label htmlFor="caregiver-email" className="block text-sm font-medium text-[var(--navy)]">
-                Email
+                {caregiverAttendanceRequired ? 'Caregiver Email' : 'Email'}
               </label>
               <input
                 id="caregiver-email"
@@ -170,20 +233,42 @@ export default function ProgramApplyForm({
                 placeholder="email@example.com"
               />
             </div>
-            <div className="space-y-1.5">
-              <label htmlFor="caregiver-phone" className="block text-sm font-medium text-[var(--navy)]">
-                Phone
-              </label>
-              <input
-                id="caregiver-phone"
-                type="tel"
-                value={caregiverPhone}
-                onChange={(e) => setCaregiverPhone(e.target.value)}
-                className="w-full rounded-lg border border-[var(--line)] bg-white px-3 py-2.5 text-sm text-[var(--navy)] shadow-sm placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
-                placeholder="(555) 123-4567"
-              />
-            </div>
           </div>
+
+          {caregiverAttendanceRequired && (
+            <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-4">
+              <details className="group">
+                <summary className="cursor-pointer text-sm font-semibold text-[var(--navy)] focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2">
+                  Caregiver Attendance &amp; Liability Waiver
+                </summary>
+                <div className="mt-3 space-y-2 border-t border-slate-200 pt-3 text-xs leading-5 text-slate-600">
+                  <p>
+                    Little Willows includes outdoor nature exploration on uneven ground and in
+                    changing weather. Activities may involve natural materials, plants, insects,
+                    water, mud, and supervised movement through outdoor spaces.
+                  </p>
+                  <p>
+                    The attending adult remains responsible for actively supervising their child,
+                    following guide safety directions, using weather-appropriate clothing and
+                    footwear, and sharing relevant medical or allergy information before a session.
+                  </p>
+                </div>
+              </details>
+              <label className="flex cursor-pointer items-start gap-3 text-sm leading-5 text-[var(--navy)]">
+                <input
+                  type="checkbox"
+                  required
+                  checked={waiverSigned}
+                  onChange={(e) => setWaiverSigned(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 shrink-0 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                />
+                <span>
+                  I agree to the Caregiver Attendance &amp; Liability Waiver for Little Willows
+                  (Attending adult required at all sessions)
+                </span>
+              </label>
+            </div>
+          )}
         </fieldset>
 
         <div className="space-y-1.5 border-t border-slate-100 pt-5">

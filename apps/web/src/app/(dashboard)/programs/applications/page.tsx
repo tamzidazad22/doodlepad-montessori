@@ -47,8 +47,11 @@ export default async function ProgramsApplicationsPage() {
     child_name: string
     child_age: string
     caregiver_name: string
+    caregiver_relationship: string | null
     caregiver_email: string
-    caregiver_phone: string
+    caregiver_phone: string | null
+    waiver_signed: boolean
+    waiver_signed_at: string | null
     status: string
     created_at: string
   }> = []
@@ -56,7 +59,7 @@ export default async function ProgramsApplicationsPage() {
   try {
     const { data } = await admin
       .from('program_applications')
-      .select('id, program_id, child_name, child_age, caregiver_name, caregiver_email, caregiver_phone, status, created_at')
+      .select('id, program_id, child_name, child_age, caregiver_name, caregiver_relationship, caregiver_email, caregiver_phone, waiver_signed, waiver_signed_at, status, created_at')
       .eq('school_id', schoolId)
       .order('created_at', { ascending: false })
     if (data) applications = data

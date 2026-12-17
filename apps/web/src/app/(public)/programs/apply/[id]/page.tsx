@@ -1,5 +1,9 @@
 import { notFound } from 'next/navigation'
 import { PoweredByDoodlepad, SchoolBrand } from '@/components/brand/SchoolBrand'
+import {
+  hasCaregiverAttendanceCapability,
+  requiresCaregiverAttendance,
+} from '@/lib/program-caregiver'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getSchoolProfile } from '@/lib/school-profile'
 import ProgramApplyForm from './ProgramApplyForm'
@@ -26,7 +30,19 @@ export default async function ProgramApplyPage({
 
   if (!program) notFound()
 
-  const school = await getSchoolProfile(admin, program.school_id)
+  const [school, schoolSettings] = await Promise.all([
+    getSchoolProfile(admin, program.school_id),
+    admin
+      .from('schools')
+      .select('module_visibility')
+      .eq('id', program.school_id)
+      .maybeSingle(),
+  ])
+  const caregiverAttendanceRequired = requiresCaregiverAttendance(
+    program.name,
+    program.age_band,
+    hasCaregiverAttendanceCapability(schoolSettings.data?.module_visibility),
+  )
 
   return (
     <main className="flex min-h-screen flex-col bg-[var(--bg)] text-[var(--navy)]">
@@ -43,7 +59,7 @@ export default async function ProgramApplyPage({
           ageBand={program.age_band}
           meetingLocation={program.meeting_location}
           schoolName={school.name}
-          schoolId={program.school_id}
+          caregiverAttendanceRequired={caregiverAttendanceRequired}
         />
       </div>
 
