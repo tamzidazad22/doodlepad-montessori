@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
-import { MessageSquare, Megaphone, Users, Mail } from 'lucide-react'
+import { MessageSquare, Users } from 'lucide-react'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getRoleHomePath, getUserRole, isOperatorRole } from '@/lib/auth/roles'
 import { getPrimarySchoolContextForUser } from '@/lib/school-context'
@@ -16,44 +16,35 @@ import ContactDirectory, {
   type DirectoryProgram,
 } from './ContactDirectory'
 
-function CommunicationTabs({
-  activeTab,
-}: {
-  activeTab: 'messages' | 'announcements' | 'directory'
-}) {
-  const tabs = [
-    { href: '/parents', label: 'Messages', key: 'messages', icon: MessageSquare },
-    { href: '/parents?tab=announcements', label: 'Announcements', key: 'announcements', icon: Megaphone },
-    { href: '/parents?tab=directory', label: 'Directory', key: 'directory', icon: Users },
-    { href: '/newsletters', label: 'Broadcasts', key: 'broadcasts', icon: Mail },
-  ]
-
+function MessagesTabs({ activeTab }: { activeTab: 'messages' | 'directory' }) {
   return (
-    <div
-      role="tablist"
-      aria-label="Communication sections"
-      className="relative flex gap-1 border-b border-[#E2E8F0] mb-6"
-    >
-      {tabs.map((t) => {
-        const Icon = t.icon
-        const isActive = activeTab === t.key
-        return (
-          <Link
-            key={t.key}
-            href={t.href}
-            role="tab"
-            aria-selected={isActive}
-            className={`-mb-px inline-flex items-center gap-2 rounded-t-[6px] border-b-2 px-4 py-3 text-sm transition-all ${
-              isActive
-                ? 'border-[#10B981] bg-transparent font-bold text-[#0F172A]'
-                : 'border-transparent font-semibold text-[#64748B] hover:bg-[#F1F5F9] hover:text-[#0F172A]'
-            }`}
-          >
-            <Icon className="h-4 w-4" aria-hidden="true" />
-            {t.label}
-          </Link>
-        )
-      })}
+    <div role="tablist" aria-label="Messages navigation" className="flex gap-2 border-b border-[#E2E8F0] mb-4">
+      <Link
+        href="/parents"
+        role="tab"
+        aria-selected={activeTab === 'messages'}
+        className={`-mb-px inline-flex items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-semibold transition-all ${
+          activeTab === 'messages'
+            ? 'border-[#10B981] font-bold text-[#0F172A]'
+            : 'border-transparent text-[#64748B] hover:text-[#0F172A]'
+        }`}
+      >
+        <MessageSquare className="h-4 w-4" aria-hidden="true" />
+        Messages
+      </Link>
+      <Link
+        href="/parents?tab=directory"
+        role="tab"
+        aria-selected={activeTab === 'directory'}
+        className={`-mb-px inline-flex items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-semibold transition-all ${
+          activeTab === 'directory'
+            ? 'border-[#10B981] font-bold text-[#0F172A]'
+            : 'border-transparent text-[#64748B] hover:text-[#0F172A]'
+        }`}
+      >
+        <Users className="h-4 w-4" aria-hidden="true" />
+        Directory
+      </Link>
     </div>
   )
 }
@@ -219,12 +210,12 @@ export default async function ParentsPage({
     return (
       <div className="mx-auto max-w-6xl p-4 md:p-8">
         <div className="mb-5">
-          <h1 className="text-2xl font-extrabold tracking-tight text-[var(--navy)]">Directory</h1>
+          <h1 className="text-2xl font-extrabold tracking-tight text-[var(--navy)]">Messages</h1>
           <p className="mt-0.5 text-sm text-[var(--slate)]">
-            School-wide directory of enrolled families, students, and guides.
+            Send direct messages to families and staff as the Office.
           </p>
         </div>
-        <CommunicationTabs activeTab="directory" />
+        <MessagesTabs activeTab="directory" />
         <ContactDirectory
           families={directoryFamilies}
           staff={directoryStaff}
@@ -272,7 +263,7 @@ export default async function ParentsPage({
           ? 'Broadcast school-wide announcements to families and staff.'
           : 'Send direct messages to families and staff as the Office.'
       }
-      topNavSlot={<CommunicationTabs activeTab={view} />}
+      topNavSlot={view === 'messages' ? <MessagesTabs activeTab="messages" /> : null}
       announcementsSlot={
         <ParentsClient
           initialAnnouncements={announcements as never}
