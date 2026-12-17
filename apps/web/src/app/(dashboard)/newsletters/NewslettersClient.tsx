@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 import { ArrowDown, ArrowLeft, ArrowUp, CalendarClock, ImagePlus, Loader2, Megaphone, Plus, Send, PenLine, Trash2, X } from 'lucide-react'
 import {
   MAX_BODY_LENGTH,
@@ -27,6 +27,7 @@ import {
   zoneLabel,
 } from '@/lib/newsletter-schedule'
 import type { NewsletterSettings } from '@/lib/newsletter-settings'
+import { AUDIENCE_TAG_LABELS, parseExternalAudienceCsv, VALID_AUDIENCE_TAGS, type ExternalContact } from '@/lib/external-audience'
 import NewsletterSectionSettings from './NewsletterSectionSettings'
 import { RichContentEditor } from '@/components/ui/RichContentEditor'
 import { RichContentRenderer } from '@/components/ui/RichContentRenderer'
@@ -72,6 +73,7 @@ const STATUS_LABEL: Record<string, string> = {
 }
 const snapshot = (e: Editing) => JSON.stringify([e.title, e.dateFrom, e.dateTo, e.classId, e.sections])
 const families = (n: number) => `${n} ${n === 1 ? 'family' : 'families'}`
+const importedContactCount = (count: number) => `${count} imported ${count === 1 ? 'contact' : 'contacts'}`
 const longDate = (iso: string | null) =>
   iso ? new Date(iso).toLocaleDateString('en-CA', { month: 'short', day: 'numeric', year: 'numeric' }) : ''
 
@@ -180,6 +182,120 @@ function Counter({ value, max }: { value: number; max: number }) {
   )
 }
 
+function ExternalAudienceImport({ contacts, onImport }: {
+  contacts: ExternalContact[]
+  onImport: (contacts: ExternalContact[]) => void
+}) {
+  const uid = useId()
+  const [csvText, setCsvText] = useState('')
+  const [errors, setErrors] = useState<string[]>([])
+  const [reading, setReading] = useState(false)
+
+  async function readCsv(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.currentTarget.files?.[0]
+    event.currentTarget.value = ''
+    if (!file) return
+
+    setReading(true)
+    setErrors([])
+    try {
+      setCsvText(await file.text())
+    } catch {
+      setErrors(['Could not read the CSV file. Choose it again or paste the CSV below.'])
+    } finally {
+      setReading(false)
+    }
+  }
+
+  function importCsv(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const result = parseExternalAudienceCsv(csvText)
+    if (result.contacts.length === 0) {
+      setErrors(result.errors.length ? result.errors : ['Add at least one contact below the header row.'])
+      return
+    }
+
+    onImport(result.contacts)
+    setErrors(result.errors)
+    setCsvText('')
+  }
+
+  return (
+    <details className={card}>
+      <summary className="cursor-pointer rounded-sm text-sm font-semibold text-[var(--navy)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--emerald)]">
+        Import Donor &amp; Community CSV
+        {contacts.length > 0 && <span className="ml-2 font-normal text-[var(--slate)]">{importedContactCount(contacts.length)}</span>}
+      </summary>
+      <form className="mt-4 space-y-3" onSubmit={importCsv}>
+        <p id={`${uid}-format`} className="text-sm text-[var(--slate)]">
+          Use <code>name,email</code> headers and an optional <code>tag</code> column. Supported tags are{' '}
+          <code>grant_donor</code>, <code>community</code>, <code>volunteer</code>, and <code>alumni</code>. Blank or other tags are grouped under Community Supporters.
+        </p>
+        <p className="text-sm text-[var(--slate)]">
+          Contacts are available until you leave Newsletters. Newsletter delivery is limited to school families.
+        </p>
+        <label className="block text-sm font-medium text-[var(--navy)]">
+          Choose a CSV file
+          <input
+            type="file"
+            accept=".csv,text/csv"
+            aria-describedby={`${uid}-format`}
+            className={`${field} mt-1`}
+            disabled={reading}
+            onChange={(event) => void readCsv(event)}
+          />
+        </label>
+        <label className="block text-sm font-medium text-[var(--navy)]">
+          CSV contents
+          <textarea
+            className={`${field} mt-1 font-mono`}
+            rows={5}
+            value={csvText}
+            aria-describedby={`${uid}-format`}
+            placeholder="name,email,tag"
+            disabled={reading}
+            onChange={(event) => setCsvText(event.target.value)}
+          />
+        </label>
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="submit" className={btnPrimary} disabled={reading || !csvText.trim()}>
+            {reading ? 'Reading CSV...' : contacts.length ? 'Replace imported contacts' : 'Import contacts'}
+          </button>
+          {contacts.length > 0 && (
+            <button type="button" className={btnSecondary} disabled={reading} onClick={() => {
+              onImport([])
+              setCsvText('')
+              setErrors([])
+            }}>
+              Clear imported contacts
+            </button>
+          )}
+        </div>
+        <div role="status" aria-live="polite">
+          {contacts.length > 0 && (
+            <div className="rounded-lg border border-[var(--line)] bg-[var(--bg-soft)] p-3 text-sm text-[var(--navy)]">
+              <p className="font-semibold">{importedContactCount(contacts.length)}</p>
+              <ul className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-[var(--slate)]">
+                {VALID_AUDIENCE_TAGS.map((tag) => {
+                  const count = contacts.filter((contact) => contact.tag === tag).length
+                  return count > 0 && <li key={tag}>{AUDIENCE_TAG_LABELS[tag]} ({count})</li>
+                })}
+              </ul>
+            </div>
+          )}
+        </div>
+        <div role="alert">
+          {errors.length > 0 && (
+            <ul className="space-y-1 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">
+              {errors.map((error) => <li key={error}>{error}</li>)}
+            </ul>
+          )}
+        </div>
+      </form>
+    </details>
+  )
+}
+
 export default function NewslettersClient({
   classes,
   today,
@@ -207,6 +323,7 @@ export default function NewslettersClient({
   const [editing, setEditing] = useState<Editing | null>(null)
   const [savedSnapshot, setSavedSnapshot] = useState('')
   const [audienceInfo, setAudienceInfo] = useState<Audience | null>(null)
+  const [externalContacts, setExternalContacts] = useState<ExternalContact[]>([])
   const [confirming, setConfirming] = useState(false)
   const [scheduling, setScheduling] = useState(false)
   const [schedDate, setSchedDate] = useState('')
@@ -610,6 +727,10 @@ export default function NewslettersClient({
         )}
       </div>
 
+      {screen.kind !== 'edit' && !unavailable && (
+        <ExternalAudienceImport contacts={externalContacts} onImport={setExternalContacts} />
+      )}
+
       {unavailable && screen.kind === 'list' && (
         <div className={card}>
           <h2 className="text-base font-bold text-[var(--navy)]">Newsletters are not available yet</h2>
@@ -814,6 +935,11 @@ export default function NewslettersClient({
               ))}
             </select>
           </label>
+          {externalContacts.length > 0 && (
+            <p className="mt-2 text-xs text-[var(--slate)]">
+              {importedContactCount(externalContacts.length)} in your donor and community list. This newsletter goes to the families selected above.
+            </p>
+          )}
           <p className="mt-3 text-xs text-[var(--slate)]">
             Drafts only use whole-class facts, such as activity titles
             {sectionSettings.weeklyThemeEnabled ? ', the weekly theme' : ''}

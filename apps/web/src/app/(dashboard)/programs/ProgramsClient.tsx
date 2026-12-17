@@ -166,10 +166,10 @@ export default function ProgramsClient({
         </div>
         <div className="flex items-center gap-2">
           <Link
-            href="/programs/broadcast"
+            href="/newsletters"
             className="inline-flex items-center rounded-[7px] border border-[var(--line)] bg-white px-3.5 py-1.5 text-xs font-semibold text-[var(--navy)] shadow-sm transition-colors hover:bg-slate-50"
           >
-            Broadcasts
+            Newsletters &amp; Updates
           </Link>
           <Link
             href="/programs/finance"

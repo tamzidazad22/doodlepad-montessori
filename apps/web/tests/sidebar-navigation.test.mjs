@@ -2,7 +2,10 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
+import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { loadTypescript } from './helpers/load-typescript.mjs'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -136,14 +139,64 @@ test('Sidebar source implements isLinkActive and guards root prefix matching', (
     source.includes("l.href === '/parents' || l.href === '/dashboard'"),
     'Must prevent generic root paths (/parents, /dashboard) from prefix-matching subroutes in other groups',
   )
-  assert.ok(
-    source.includes("const lastLocationRef = useRef('')"),
-    'lastLocationRef must be initialized to empty string to ensure route sync on mount',
-  )
-  assert.ok(
-    source.includes('if (activeTitledGroup) return activeTitledGroup'),
-    'selectedModule initial state must respect activeTitledGroup',
-  )
+})
+
+test('Sidebar route changes expand the active group and can only clear a module selection', () => {
+  const source = readSource('src/components/layout/Sidebar.tsx')
+  const routeUpdate = source.split('if (expandedForLocation !== navigationLocation) {')[1]
+    ?.split('const handleSelectModule')[0]
+
+  assert.ok(routeUpdate)
+  assert.deepEqual(Array.from(routeUpdate.matchAll(/setSelectedModule\(([^)]+)\)/g), (match) => match[1]), ["'all'"])
+  assert.match(routeUpdate, /\[activeTitledGroup\]: true/)
+})
+
+test('Sidebar keeps every eligible group on Programs routes and expands Campus Management', () => {
+  const require = createRequire(import.meta.url)
+  const sourceFile = (relPath) => fileURLToPath(new URL(`../src/${relPath}`, import.meta.url))
+  const { ARCHETYPE_PRESETS } = loadTypescript(sourceFile('lib/modules.ts'))
+  const react = { react: require('react'), 'react/jsx-runtime': require('react/jsx-runtime') }
+  const sidebarContext = loadTypescript(sourceFile('components/layout/SidebarContext.tsx'), react)
+  let currentPath = '/programs'
+  const { Sidebar } = loadTypescript(sourceFile('components/layout/Sidebar.tsx'), {
+    ...react,
+    '@/components/layout/SidebarContext': sidebarContext,
+    'next/image': require('next/image'),
+    'next/link': require('next/link'),
+    'lucide-react': require('lucide-react'),
+    'next/navigation': {
+      usePathname: () => currentPath,
+      useSearchParams: () => new URLSearchParams(),
+      useRouter: () => ({}),
+    },
+  })
+
+  for (const [archetype, preset] of Object.entries(ARCHETYPE_PRESETS)) {
+    const moduleVisibility = {
+      ...preset,
+      'multi_program.programs_catalog': true,
+      'multi_program.program_applications': true,
+      'multi_program.camp_deposits': true,
+    }
+    const groupCount = nav.filterNavigationByModules(nav.primaryNavigation('operator', archetype), moduleVisibility)
+      .filter((group) => group.groupTitle).length
+
+    for (currentPath of ['/programs', '/programs/applications', '/programs/dropin', '/programs/finance', '/programs/broadcast']) {
+      const html = renderToStaticMarkup(createElement(sidebarContext.SidebarProvider, null,
+        createElement(Sidebar, { role: 'operator', moduleVisibility }),
+      ))
+      const headings = new Map(Array.from(
+        html.matchAll(/<button[^>]* id="nav-header-([^"]+)"[^>]* aria-expanded="(true|false)"/g),
+        ([, name, expanded]) => [name, expanded],
+      ))
+      const location = `${archetype} at ${currentPath}`
+
+      assert.equal(headings.size, groupCount, location)
+      assert.equal(headings.get('campus-management'), 'true', location)
+      assert.equal(headings.get('overview'), 'false', location)
+      assert.match(html, />All Modules</, location)
+    }
+  }
 })
 
 test('Active module and group resolution for parent and operator roles', () => {

@@ -37,7 +37,7 @@ const world = () => ({
     { id: mine, school_id: 's', first_name: 'Ava', last_name: 'Khan', grade_level: '3rd', date_of_birth: '2018-06-01', family_id: 'f1', parent_name: 'Old', parent_email: 'old@x.test', parent_phone: '555-0100', notes: 'private office note', status: 'active' },
     { id: notMine, school_id: 's', first_name: 'Ben', last_name: 'Lee', grade_level: '4th', date_of_birth: null, family_id: null, parent_name: null, parent_email: 'b@x.test', status: 'active' },
   ],
-  families: [{ id: 'f1', school_id: 's', name: 'Khan family', email: 'khan@x.test', phone: '555-0199' }],
+  families: [{ id: 'f1', school_id: 's', name: 'Khan family', email: 'khan@x.test', phone: '555-0199', secondary_parent_name: 'Morgan Khan', secondary_parent_phone: '555-0123' }],
   learning_sessions: [
     { id: 'n1', school_id: 's', class_id: classId, student_ids: [mine], activity_snapshot: { title: 'Fractions' }, starts_at: '2026-11-02T14:00:00Z', status: 'completed' },
     { id: 'n2', school_id: 's', class_id: classId, student_ids: [mine], activity_snapshot: { title: 'Cancelled one' }, starts_at: '2026-11-03T14:00:00Z', status: 'cancelled' },
@@ -117,14 +117,33 @@ test('an unlinked teacher gets nothing', async () => {
   assert.equal(await mod.loadLearnerProfile({ id: 'u' }, mine), null)
 })
 
-test('the profile has the family name and email but never a phone number or office notes', async () => {
+test('the profile includes primary and secondary family contacts while keeping office notes private', async () => {
   const { mod, asked } = load(world(), workspace)
   const profile = await mod.loadLearnerProfile({ id: 'u' }, mine)
-  assert.deepEqual(profile.family, { name: 'Khan family', email: 'khan@x.test' })
+  assert.deepEqual(profile.family, {
+    name: 'Khan family', email: 'khan@x.test', phone: '555-0199',
+    secondaryName: 'Morgan Khan', secondaryPhone: '555-0123',
+  })
   const text = JSON.stringify(profile)
-  for (const secret of ['555-0100', '555-0199', 'private office note', 'old@x.test'])
+  for (const secret of ['555-0100', 'private office note', 'old@x.test'])
     assert.ok(!text.includes(secret), secret)
-  for (const [, columns] of asked) assert.ok(!/phone|notes\b/.test(String(columns).replace('private_note', '')), String(columns))
+  assert.ok(asked.some(([table, columns]) => table === 'students' && columns.split(',').includes('parent_phone')))
+  assert.deepEqual(asked.find(([table]) => table === 'families')?.[1].split(','), [
+    'name', 'email', 'phone', 'secondary_parent_name', 'secondary_parent_phone',
+  ])
+  for (const [, columns] of asked) assert.ok(!/\bnotes\b/.test(String(columns)), String(columns))
+})
+
+test('a linked family without a primary phone uses the school-entered phone', async () => {
+  const tables = world()
+  tables.families[0].phone = null
+  tables.families[0].secondary_parent_name = null
+  tables.families[0].secondary_parent_phone = null
+  const { mod } = load(tables, workspace)
+  const profile = await mod.loadLearnerProfile({ id: 'u' }, mine)
+  assert.deepEqual(profile.family, {
+    name: 'Khan family', email: 'khan@x.test', phone: '555-0100', secondaryName: null, secondaryPhone: null,
+  })
 })
 
 test('only sessions from their own classes that were not cancelled, with the learner record', async () => {
@@ -166,13 +185,25 @@ test('the individual plan shows the starting unit, pace and notes', async () => 
   assert.equal(plan.override.pace, 'Weekly')
 })
 
-test('without a family record the school-entered parent email is used, still no phone', async () => {
+test('without a family record the school-entered parent email and phone are used', async () => {
   const tables = world()
   tables.students[0].family_id = null
   const { mod } = load(tables, workspace)
   const profile = await mod.loadLearnerProfile({ id: 'u' }, mine)
-  assert.deepEqual(profile.family, { name: 'Old', email: 'old@x.test' })
-  assert.ok(!JSON.stringify(profile).includes('555-0100'))
+  assert.deepEqual(profile.family, {
+    name: 'Old', email: 'old@x.test', phone: '555-0100', secondaryName: null, secondaryPhone: null,
+  })
+})
+
+test('a family reference outside the school cannot override a phone-only parent contact', async () => {
+  const tables = world()
+  tables.families[0].school_id = 'other-school'
+  tables.students[0].parent_email = null
+  const { mod } = load(tables, workspace)
+  const profile = await mod.loadLearnerProfile({ id: 'u' }, mine)
+  assert.deepEqual(profile.family, {
+    name: 'Old', email: '', phone: '555-0100', secondaryName: null, secondaryPhone: null,
+  })
 })
 
 test('isImageArtifact recognises image filenames, screenshots, and mime types', () => {
