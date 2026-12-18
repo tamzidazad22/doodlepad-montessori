@@ -5,6 +5,7 @@ import { getUserRole, isOperatorRole } from '@/lib/auth/roles'
 import { getTeacherWorkspace } from '@/lib/portal-server'
 import { getStudentProfile } from '@/lib/student-portal'
 import { getParentFamilyIds } from '@/lib/families-server'
+import { getPrimarySchoolContextForUser } from '@/lib/school-context'
 import { emailConfigured, sendEmail } from '@/lib/email'
 import { messageNotificationEmail } from '@/lib/email-templates'
 import {
@@ -181,16 +182,23 @@ export async function getMessagingIdentity(user: User): Promise<MessagingIdentit
   const admin = createAdminClient()
 
   if (isOperatorRole(role)) {
-    const { data: school } = await admin
-      .from('schools')
-      .select('id, name')
-      .eq('operator_id', user.id)
-      .maybeSingle()
+    const context = await getPrimarySchoolContextForUser(user, role)
+    let schoolId = context.schoolId
+    let schoolName = context.schoolName
+    if (!schoolId) {
+      const { data: school } = await admin
+        .from('schools')
+        .select('id, name')
+        .eq('operator_id', user.id)
+        .maybeSingle()
+      schoolId = school?.id ?? null
+      schoolName = school?.name ?? null
+    }
     return {
       userId: user.id,
       role: 'operator',
-      schoolId: school?.id ?? null,
-      name: school?.name ? `${school.name.trim()} Office` : 'School Office',
+      schoolId,
+      name: schoolName ? `${schoolName.trim()} Office` : 'School Office',
     }
   }
 
@@ -434,33 +442,32 @@ async function studentRecipients(admin: Admin, user: User): Promise<ParticipantS
 
 /** An operator can message their guides and families. */
 async function operatorRecipients(admin: Admin, user: User): Promise<ParticipantSummary[]> {
-  const { data: school } = await admin
-    .from('schools')
-    .select('id')
-    .eq('operator_id', user.id)
-    .maybeSingle()
-  if (!school) return []
+  const context = await getPrimarySchoolContextForUser(user, 'operator')
+  let schoolId = context.schoolId
+  if (!schoolId) {
+    const { data: school } = await admin
+      .from('schools')
+      .select('id')
+      .eq('operator_id', user.id)
+      .maybeSingle()
+    schoolId = school?.id ?? null
+  }
+  if (!schoolId) return []
+
   const { data: staff } = await admin
     .from('staff_members')
-    .select('name, email, user_id')
-    .eq('school_id', school.id)
+    .select('id, name, email, user_id')
+    .eq('school_id', schoolId)
     .eq('status', 'active')
-  const staffRecipients = (staff ?? [])
-    .filter((s) => s.user_id && s.user_id !== user.id)
-    .map((s) => ({
-      id: s.user_id as string,
-      name: s.name?.trim() || s.email?.split('@')[0] || 'Guide',
-      role: 'teacher_guide' as ParticipantRole,
-      subtitle: 'Guide',
-    }))
 
   const { data: families } = await admin
     .from('families')
     .select('id, name, email, user_id')
-    .eq('school_id', school.id)
+    .eq('school_id', schoolId)
 
-  const unlinked = (families ?? []).filter((f) => !f.user_id && f.email)
-  if (unlinked.length) {
+  const unlinkedStaff = (staff ?? []).filter((s) => !s.user_id && s.email)
+  const unlinkedFamilies = (families ?? []).filter((f) => !f.user_id && f.email)
+  if (unlinkedStaff.length || unlinkedFamilies.length) {
     try {
       const emailMap = new Map<string, string>()
       for (let page = 1; page <= 5; page++) {
@@ -473,7 +480,14 @@ async function operatorRecipients(admin: Admin, user: User): Promise<Participant
         }
         if (userData.users.length < 200) break
       }
-      for (const f of unlinked) {
+      for (const s of unlinkedStaff) {
+        const matchedUserId = s.email ? emailMap.get(s.email.trim().toLowerCase()) : undefined
+        if (matchedUserId) {
+          s.user_id = matchedUserId
+          await admin.from('staff_members').update({ user_id: matchedUserId }).eq('id', s.id)
+        }
+      }
+      for (const f of unlinkedFamilies) {
         const matchedUserId = f.email ? emailMap.get(f.email.trim().toLowerCase()) : undefined
         if (matchedUserId) {
           f.user_id = matchedUserId
@@ -484,6 +498,15 @@ async function operatorRecipients(admin: Admin, user: User): Promise<Participant
       // ignore auth check failures gracefully
     }
   }
+
+  const staffRecipients = (staff ?? [])
+    .filter((s) => s.user_id && s.user_id !== user.id)
+    .map((s) => ({
+      id: s.user_id as string,
+      name: s.name?.trim() || s.email?.split('@')[0] || 'Guide',
+      role: 'teacher_guide' as ParticipantRole,
+      subtitle: 'Guide',
+    }))
 
   const familyRecipients = (families ?? [])
     .filter((f) => f.user_id && f.user_id !== user.id)

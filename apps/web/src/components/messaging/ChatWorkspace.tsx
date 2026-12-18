@@ -349,6 +349,21 @@ export default function ChatWorkspace({
     return map
   }, [me, activeConversation, recipients, messages])
 
+  const availableRecipients = useMemo(() => {
+    const map = new Map<string, ParticipantSummary>()
+    for (const r of recipients) {
+      if (r.id) map.set(r.id, r)
+    }
+    for (const c of conversations) {
+      for (const p of c.otherParticipants || []) {
+        if (p.id && p.id !== me?.id && !map.has(p.id)) {
+          map.set(p.id, p)
+        }
+      }
+    }
+    return Array.from(map.values())
+  }, [recipients, conversations, me?.id])
+
   const starredMessages = useMemo(() => {
     return messages.filter((m) => Boolean(m.is_starred && !m.deleted_at))
   }, [messages])
@@ -722,7 +737,7 @@ export default function ChatWorkspace({
 
   const startConversation = useCallback(async () => {
     if (!newRecipient) return
-    const recipient = recipients.find((r) => r.id === newRecipient)
+    const recipient = availableRecipients.find((r) => r.id === newRecipient)
     const bodyToSend = recipient
       ? fillPlaceholders(newBody, {
           first_name: firstNameOf(recipient.name),
@@ -753,7 +768,7 @@ export default function ChatWorkspace({
     } finally {
       setStarting(false)
     }
-  }, [newRecipient, newBody, recipients, me, loadConversations, openConversation])
+  }, [newRecipient, newBody, availableRecipients, me, loadConversations, openConversation])
 
   const totalUnread = conversations.reduce((n, c) => n + c.unreadCount, 0)
 
@@ -827,15 +842,7 @@ export default function ChatWorkspace({
               <p className="text-sm font-bold text-[var(--navy)]">Inbox</p>
               <button
                 onClick={() => setShowNew(true)}
-                disabled={recipients.length === 0}
-                title={
-                  recipients.length === 0
-                    ? role === 'operator'
-                      ? 'Add staff guides or families to start messaging'
-                      : 'No recipients available yet'
-                    : undefined
-                }
-                className="inline-flex items-center gap-1.5 rounded-[9px] bg-[var(--navy)] px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[var(--navy-hover)] disabled:cursor-not-allowed disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 rounded-[9px] bg-[var(--navy)] px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[var(--navy-hover)]"
               >
                 <Plus className="h-3.5 w-3.5" />
                 New
@@ -1660,38 +1667,64 @@ export default function ChatWorkspace({
                 >
                   Recipient
                 </label>
-                <select
-                  id="new-recipient"
-                  value={newRecipient}
-                  onChange={(e) => {
-                    const id = e.target.value
-                    setNewRecipient(id)
-                    const recipient = recipients.find((r) => r.id === id)
-                    const fName = firstNameOf(recipient?.name)
-                    if (fName) {
-                      setNewBody((prev) => fillPlaceholders(prev, { first_name: fName }))
-                    }
-                  }}
-                  required
-                  className="h-10 w-full rounded-[11px] border border-[var(--line)] bg-white px-3 text-sm text-[var(--navy)] outline-none focus:border-[var(--emerald)]"
-                >
-                  <option value="" disabled>
-                    Choose someone to message
-                  </option>
-                  {recipients.map((r) => (
-                    <option key={r.id} value={r.id}>
-                      {r.name}
-                      {r.subtitle ? ` — ${r.subtitle}` : ''}
+                {availableRecipients.length === 0 ? (
+                  <div className="rounded-[11px] border border-amber-200 bg-amber-50 px-4 py-3">
+                    <p className="text-sm font-semibold text-amber-800">No recipients available yet</p>
+                    <p className="mt-1 text-sm text-amber-700">
+                      Add staff guides under Staff or invite families under Families to start direct
+                      messaging.
+                    </p>
+                    {role === 'operator' && (
+                      <div className="mt-2 flex gap-3">
+                        <a
+                          href="/staff"
+                          className="text-sm font-semibold text-[var(--navy)] underline underline-offset-2 hover:text-[var(--navy-hover)]"
+                        >
+                          Go to Staff
+                        </a>
+                        <a
+                          href="/families"
+                          className="text-sm font-semibold text-[var(--navy)] underline underline-offset-2 hover:text-[var(--navy-hover)]"
+                        >
+                          Go to Families
+                        </a>
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <select
+                    id="new-recipient"
+                    value={newRecipient}
+                    onChange={(e) => {
+                      const id = e.target.value
+                      setNewRecipient(id)
+                      const recipient = availableRecipients.find((r) => r.id === id)
+                      const fName = firstNameOf(recipient?.name)
+                      if (fName) {
+                        setNewBody((prev) => fillPlaceholders(prev, { first_name: fName }))
+                      }
+                    }}
+                    required
+                    className="h-10 w-full rounded-[11px] border border-[var(--line)] bg-white px-3 text-sm text-[var(--navy)] outline-none focus:border-[var(--emerald)]"
+                  >
+                    <option value="" disabled>
+                      Choose someone to message
                     </option>
-                  ))}
-                </select>
+                    {availableRecipients.map((r) => (
+                      <option key={r.id} value={r.id}>
+                        {r.name}
+                        {r.subtitle ? ` — ${r.subtitle}` : ''}
+                      </option>
+                    ))}
+                  </select>
+                )}
               </div>
               {role === 'operator' && (
                 <TemplateTools
                   kind="message"
                   current={{ body: newBody }}
                   values={{
-                    first_name: firstNameOf(recipients.find((r) => r.id === newRecipient)?.name),
+                    first_name: firstNameOf(availableRecipients.find((r) => r.id === newRecipient)?.name),
                     sender_name: me?.name,
                   }}
                   onApply={(t) => setNewBody(t.body)}
@@ -1723,7 +1756,7 @@ export default function ChatWorkspace({
                 </button>
                 <button
                   type="submit"
-                  disabled={starting || !newRecipient}
+                  disabled={starting || !newRecipient || availableRecipients.length === 0}
                   className="flex-1 rounded-[11px] bg-[var(--navy)] px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[var(--navy-hover)] disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {starting ? 'Starting…' : 'Start conversation'}
