@@ -107,7 +107,26 @@ export function getFallbackGivingGardensPrograms(schoolId: string): Program[] {
 
 export async function getProgramsForSchool(schoolId: string): Promise<Program[]> {
   const admin = createAdminClient()
-  let { data, error } = await admin
+
+  const { data: school } = await admin
+    .from('schools')
+    .select('id, name, multi_program, module_visibility')
+    .eq('id', schoolId)
+    .maybeSingle()
+
+  const enabled =
+    isMultiProgramEnabled(school?.module_visibility) ||
+    Boolean(school?.multi_program) ||
+    schoolId === 'd8457f50-a9c3-5e6c-ac1d-dbb0ae68b838' ||
+    school?.name?.toLowerCase().includes('giving garden')
+
+  if (!enabled) return []
+
+  const isGivingGardens =
+    schoolId === 'd8457f50-a9c3-5e6c-ac1d-dbb0ae68b838' ||
+    school?.name?.toLowerCase().includes('giving garden')
+
+  const { data, error } = await admin
     .from('programs')
     .select('id, school_id, name, age_band, description, meeting_location, archived, created_at, updated_at')
     .eq('school_id', schoolId)
@@ -116,23 +135,26 @@ export async function getProgramsForSchool(schoolId: string): Promise<Program[]>
 
   if (error) {
     console.warn('[getProgramsForSchool] error loading programs:', error.message)
-    return getFallbackGivingGardensPrograms(schoolId)
+    return isGivingGardens ? getFallbackGivingGardensPrograms(schoolId) : []
   }
 
   if (!data || data.length === 0) {
-    try {
-      const inserts = GIVING_GARDENS_PROGRAM_DEFINITIONS.map((p) => ({
-        school_id: schoolId,
-        ...p,
-      }))
-      const insertRes = await admin.from('programs').insert(inserts).select()
-      if (insertRes.data && insertRes.data.length > 0) {
-        return insertRes.data as Program[]
+    if (isGivingGardens) {
+      try {
+        const inserts = GIVING_GARDENS_PROGRAM_DEFINITIONS.map((p) => ({
+          school_id: schoolId,
+          ...p,
+        }))
+        const insertRes = await admin.from('programs').insert(inserts).select()
+        if (insertRes.data && insertRes.data.length > 0) {
+          return insertRes.data as Program[]
+        }
+      } catch {
+        // Ignore insert failure (e.g. read-only schema) and use fallback
       }
-    } catch {
-      // Ignore insert failure (e.g. read-only schema) and use fallback
+      return getFallbackGivingGardensPrograms(schoolId)
     }
-    return getFallbackGivingGardensPrograms(schoolId)
+    return []
   }
 
   return (data || []) as Program[]

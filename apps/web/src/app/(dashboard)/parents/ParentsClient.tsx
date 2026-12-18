@@ -91,12 +91,13 @@ interface Props {
   initialAnnouncements: Announcement[]
   classes: Array<{ id: string; name: string; program_id?: string | null }>
   programs?: Array<{ id: string; name: string }>
+  isMultiProgramEnabled?: boolean
   /** 'class' is for a teacher: they post only to their own classes and edit only those posts. */
   scope?: 'school' | 'class'
 }
 
 /** The school's announcements: write, edit, pin, set an end date, and optionally email families. */
-export default function ParentsClient({ initialAnnouncements, classes, programs = [], scope = 'school' }: Props) {
+export default function ParentsClient({ initialAnnouncements, classes, programs = [], isMultiProgramEnabled: isMultiProgEnabled = false, scope = 'school' }: Props) {
   const classOnly = scope === 'class'
   /** The operator manages everything; a teacher manages only posts for their own classes. */
   const canManage = (ann: Announcement) => !classOnly || Boolean(ann.class_id)
@@ -104,7 +105,9 @@ export default function ParentsClient({ initialAnnouncements, classes, programs 
   const [showModal, setShowModal] = useState(false)
   const [form, setForm] = useState<FormState>(emptyForm)
   const [saving, setSaving] = useState(false)
-  const [targetMode, setTargetMode] = useState<'school' | 'program' | 'classes'>('school')
+  const [targetModeRaw, setTargetModeRaw] = useState<'school' | 'program' | 'classes'>('school')
+  const targetMode = !isMultiProgEnabled && targetModeRaw === 'program' ? 'school' : targetModeRaw
+  const setTargetMode = setTargetModeRaw
   const [selectedProgramIds, setSelectedProgramIds] = useState<string[]>([])
 
   const fetchAnnouncements = useCallback(async () => {
@@ -593,7 +596,7 @@ export default function ParentsClient({ initialAnnouncements, classes, programs 
                       >
                         The Whole School
                       </button>
-                      {programs.length > 0 && (
+                      {isMultiProgEnabled && programs.length > 0 && (
                         <button
                           type="button"
                           onClick={() => {
@@ -634,7 +637,7 @@ export default function ParentsClient({ initialAnnouncements, classes, programs 
                   <p className="text-xs text-gray-500 bg-gray-50 border border-gray-200 rounded-lg p-2.5">
                     Broadcast to the entire school community.
                   </p>
-                ) : targetMode === 'program' && !classOnly ? (
+                ) : isMultiProgEnabled && targetMode === 'program' && !classOnly ? (
                   <div className="space-y-3 rounded-lg border border-gray-200 bg-gray-50/50 p-3">
                     <div>
                       <div className="flex items-center justify-between mb-1.5">

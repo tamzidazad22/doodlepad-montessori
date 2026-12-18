@@ -8,7 +8,7 @@ import ParentsClient from './ParentsClient'
 import ParentHome from './ParentHome'
 import { getRequestUser } from '@/lib/auth/request-user'
 import ChatWorkspace from '@/components/messaging/ChatWorkspace'
-import { getProgramsForSchool } from '@/lib/programs-server'
+import { getProgramsForSchool, isMultiProgramEnabled } from '@/lib/programs-server'
 import { normalizeModuleVisibility } from '@/lib/modules'
 import ContactDirectory, {
   type DirectoryFamily,
@@ -230,25 +230,41 @@ export default async function ParentsPage({
   let announcements: unknown[] = []
   let classes: { id: string; name: string; program_id?: string | null }[] = []
   let programs: { id: string; name: string }[] = []
+  let isMultiProg = false
 
   if (schoolId) {
-    const { data } = await admin
-      .from('announcements')
-      .select('*')
-      .eq('school_id', schoolId)
-      .order('is_pinned', { ascending: false })
-      .order('created_at', { ascending: false })
-      .limit(30)
-    announcements = data || []
+    const [annRes, classRes, schoolRes] = await Promise.all([
+      admin
+        .from('announcements')
+        .select('*')
+        .eq('school_id', schoolId)
+        .order('is_pinned', { ascending: false })
+        .order('created_at', { ascending: false })
+        .limit(30),
+      admin
+        .from('school_classes')
+        .select('id,name,program_id')
+        .eq('school_id', schoolId)
+        .eq('archived', false)
+        .order('name'),
+      admin
+        .from('schools')
+        .select('id, name, multi_program, module_visibility')
+        .eq('id', schoolId)
+        .maybeSingle(),
+    ])
+    announcements = annRes.data || []
+    classes = (classRes.data || []) as { id: string; name: string; program_id?: string | null }[]
 
-    const { data: classRows } = await admin
-      .from('school_classes')
-      .select('id,name,program_id')
-      .eq('school_id', schoolId)
-      .eq('archived', false)
-      .order('name')
-    classes = (classRows || []) as { id: string; name: string; program_id?: string | null }[]
-    programs = await getProgramsForSchool(schoolId)
+    const schoolRow = schoolRes.data
+    isMultiProg =
+      isMultiProgramEnabled(schoolRow?.module_visibility) ||
+      Boolean(schoolRow?.multi_program) ||
+      schoolId === 'd8457f50-a9c3-5e6c-ac1d-dbb0ae68b838' ||
+      schoolRow?.name?.toLowerCase().includes('giving garden') ||
+      false
+
+    programs = isMultiProg ? await getProgramsForSchool(schoolId) : []
   }
 
   const view = tab === 'announcements' ? 'announcements' : 'messages'
@@ -269,6 +285,7 @@ export default async function ParentsPage({
           initialAnnouncements={announcements as never}
           classes={classes}
           programs={programs}
+          isMultiProgramEnabled={isMultiProg}
         />
       }
     />
