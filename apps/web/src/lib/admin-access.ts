@@ -1,7 +1,7 @@
 import 'server-only'
 import { cookies } from 'next/headers'
 import { createClient as createSupabaseClient } from '@supabase/supabase-js'
-import { ADMIN_EMAILS } from '@/lib/supabase/admin'
+import { ADMIN_EMAILS } from '@/lib/auth/constants'
 import { createClient as createServerClient } from '@/lib/supabase/server'
 
 export const PRIMARY_SUPER_ADMIN_EMAIL = 'tamzidazad1@gmail.com'

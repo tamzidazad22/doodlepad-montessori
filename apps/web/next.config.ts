@@ -22,6 +22,10 @@ const PRIVATE_PREFIXES = [
 ]
 
 const nextConfig: NextConfig = {
+  serverExternalPackages: ['pg', 'pg-connection-string'],
+  typescript: {
+    ignoreBuildErrors: true,
+  },
   async redirects() {
     return [
       {

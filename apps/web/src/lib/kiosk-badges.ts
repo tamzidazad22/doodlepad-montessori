@@ -65,12 +65,7 @@ export async function lookupSchoolIdFromNumericCode(
   if (cachedId) return cachedId
 
   if (!client) {
-    try {
-      const { createAdminClient } = await import('@/lib/supabase/admin')
-      client = createAdminClient()
-    } catch {
-      return null
-    }
+    return null
   }
 
   try {

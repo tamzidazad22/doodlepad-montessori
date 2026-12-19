@@ -1,4 +1,4 @@
-import { ADMIN_EMAILS } from '@/lib/supabase/admin'
+import { ADMIN_EMAILS } from './constants'
 
 export type UserRole = 'operator' | 'parent' | 'student' | 'teacher_guide' | 'super_admin' | 'admin'
 

@@ -65,4 +65,4 @@ export function createAdminClient(): SupabaseClient {
 }
 
 // Only these emails can access the admin panel
-export const ADMIN_EMAILS = ['tamzidazad1@gmail.com', 'tazad22@gmail.com']
+export { ADMIN_EMAILS } from '@/lib/auth/constants'
