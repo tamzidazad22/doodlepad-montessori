@@ -9,6 +9,7 @@ import {
   Check,
   Copy,
   ExternalLink,
+  FileText,
   ImagePlus,
   Link2,
   Loader2,
@@ -79,9 +80,9 @@ type Editing = {
   sentAt: string | null
   recipientCount: number | null
 }
-type Audience = { id: string; count: number; capped: boolean; emailConfigured: boolean } | { id: string; failed: true }
+type Audience = { lookup: string; count: number; capped: boolean; emailConfigured: boolean } | { lookup: string; failed: true }
 type Screen = { kind: 'list' } | { kind: 'setup' } | { kind: 'edit' }
-type ListTab = 'broadcasts' | 'subscribers'
+type ListTab = 'newsletters' | 'campaigns' | 'audience'
 type Status = { tone: 'ok' | 'error'; text: string } | null
 
 const NOT_ON = "Broadcasts aren't switched on for this school yet. Ask your Doodlepad administrator."
@@ -97,7 +98,8 @@ const btnIcon =
 const field =
   'w-full rounded-[7px] border border-[#CBD5E1] bg-white px-3 py-2 text-sm text-[#0F172A] focus-visible:border-[#0F172A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--emerald)]'
 const card = 'rounded-[12px] border border-slate-200 bg-white p-4 sm:p-5 shadow-sm'
-
+const methodCard =
+  'rounded-[13px] border border-[var(--line)] bg-white p-4 text-left transition-colors hover:border-[var(--emerald)] hover:bg-[var(--bg)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--emerald)]'
 
 const STATUS_LABEL: Record<string, string> = {
   draft: 'Draft',
@@ -240,7 +242,7 @@ export default function NewslettersClient({
   const [sectionSettings, setSectionSettings] = useState(initialSettings)
   const uid = useId()
   const [screen, setScreen] = useState<Screen>({ kind: 'list' })
-  const [listTab, setListTab] = useState<ListTab>('broadcasts')
+  const [listTab, setListTab] = useState<ListTab>('newsletters')
   const [list, setList] = useState<NewsletterSummary[] | null>(null)
   const [unavailable, setUnavailable] = useState(false)
   const [status, setStatus] = useState<Status>(null)
@@ -281,8 +283,14 @@ export default function NewslettersClient({
   const [aiPrompt, setAiPrompt] = useState('')
   const [aiPhotos, setAiPhotos] = useState<{ name: string; url: string }[]>([])
   const [aiBusy, setAiBusy] = useState(false)
+  const [creationMethod, setCreationMethod] = useState<'ai' | 'manual' | null>(null)
 
   const className = useCallback((id: string | null) => (id ? (classes.find((c) => c.id === id)?.name ?? 'A class') : 'All families'), [classes])
+
+  const newsletterItems = useMemo(() => list?.filter((n) => n.date_from !== n.date_to) ?? [], [list])
+  const campaignItems = useMemo(() => list?.filter((n) => n.date_from === n.date_to) ?? [], [list])
+  const isCampaignTab = listTab === 'campaigns'
+  const visibleItems = isCampaignTab ? campaignItems : newsletterItems
 
   const loadSubscribers = useCallback(async () => {
     setLoadingSubscribers(true)
@@ -410,23 +418,26 @@ export default function NewslettersClient({
     screen.kind === 'edit' && (editing?.status === 'draft' || editing?.status === 'scheduled' || editing?.status === 'failed')
       ? (editing.id ?? null)
       : null
-  const audiencesParam = targetAudiences.join(',')
-  const groupIdsParam = targetGroupIds.join(',')
-  const programIdsParam = targetProgramIds.join(',')
-  const memberAddressesParam = resolvedTargetMemberAddresses.join(',')
+  const audienceLookup = draftId
+    ? `/api/newsletters/recipients?${new URLSearchParams({
+        id: draftId,
+        target_audiences: targetAudiences.join(','),
+        target_group_ids: targetGroupIds.join(','),
+        target_program_ids: targetProgramIds.join(','),
+        target_member_addresses: resolvedTargetMemberAddresses.join(','),
+      })}`
+    : null
   useEffect(() => {
-    if (!draftId) return
+    if (!audienceLookup) return
     let cancelled = false
-    void request<{ count: number; capped: boolean; emailConfigured: boolean }>(
-      `/api/newsletters/recipients?id=${encodeURIComponent(draftId)}&target_audiences=${encodeURIComponent(audiencesParam)}&target_group_ids=${encodeURIComponent(groupIdsParam)}&target_program_ids=${encodeURIComponent(programIdsParam)}&target_member_addresses=${encodeURIComponent(memberAddressesParam)}`,
-    ).then((res) => {
+    void request<{ count: number; capped: boolean; emailConfigured: boolean }>(audienceLookup).then((res) => {
       if (cancelled) return
-      setAudienceInfo(res.ok ? { id: draftId, ...res.data } : { id: draftId, failed: true })
+      setAudienceInfo(res.ok ? { lookup: audienceLookup, ...res.data } : { lookup: audienceLookup, failed: true })
     })
     return () => {
       cancelled = true
     }
-  }, [draftId, audiencesParam, groupIdsParam, programIdsParam, memberAddressesParam])
+  }, [audienceLookup])
 
   async function addSubscriberSingle(input: { name: string; email: string; tag: ExternalAudienceTag }): Promise<boolean> {
     setStatus(null)
@@ -543,12 +554,33 @@ export default function NewslettersClient({
     })
   }
 
-  function startCampaignFromTemplate(template: CampaignTemplate) {
-    setStatus(null)
-    setTargetAudiences(template.suggestedAudiences)
+  function resetTargets(audiences: TargetAudienceKey[]) {
+    setTargetAudiences(audiences)
     setTargetProgramIds([])
     setTargetGroupIds([])
     setSelectedProgramMemberKeys({})
+    setOpenProgramPickerId(null)
+    setAudienceInfo(null)
+  }
+
+  function startSetup(format: BroadcastFormat) {
+    setStatus(null)
+    setBroadcastFormat(format)
+    setCreationMethod(null)
+    setCampaignTitle('')
+    setPreset('this_week')
+    setFrom(initial.from)
+    setTo(initial.to)
+    setAudience('')
+    setAiPrompt('')
+    setAiPhotos([])
+    resetTargets(['enrolled'])
+    setScreen({ kind: 'setup' })
+  }
+
+  function startCampaignFromTemplate(template: CampaignTemplate) {
+    setStatus(null)
+    resetTargets(template.suggestedAudiences)
     setEditing({
       id: null,
       version: 0,
@@ -570,7 +602,7 @@ export default function NewslettersClient({
   function startBlankCampaign() {
     const title = campaignTitle.trim() || `${schoolName.trim() || 'School'} Announcement`
     setStatus(null)
-    setTargetAudiences(['enrolled', 'community'])
+    resetTargets(['enrolled', 'community'])
     setEditing({
       id: null,
       version: 0,
@@ -627,7 +659,7 @@ export default function NewslettersClient({
   }
 
   async function designWithAi() {
-    const problem = rangeError({ from, to })
+    const problem = rangeError(initial)
     if (problem) return setStatus({ tone: 'error', text: problem })
     if (!aiPrompt.trim()) return setStatus({ tone: 'error', text: 'Describe what this issue should highlight.' })
     setAiBusy(true)
@@ -639,9 +671,8 @@ export default function NewslettersClient({
         body: JSON.stringify({
           prompt: aiPrompt,
           fileDescriptions: aiPhotos.map((p) => p.name),
-          classId: audience || undefined,
-          dateFrom: from,
-          dateTo: to,
+          dateFrom: initial.from,
+          dateTo: initial.to,
           schoolName,
         }),
       },
@@ -666,9 +697,9 @@ export default function NewslettersClient({
       version: 0,
       status: 'draft',
       title: res.data.title,
-      dateFrom: from,
-      dateTo: to,
-      classId: audience,
+      dateFrom: initial.from,
+      dateTo: initial.to,
+      classId: '',
       sections,
       notes: res.data.source === 'fallback' ? ['The draft assistant was not available, so a starter layout was built from your description. Click any text to edit it.'] : [],
       sentAt: null,
@@ -752,6 +783,7 @@ export default function NewslettersClient({
       scheduledFor: n.scheduled_for ?? null,
       lastError: n.last_error ?? null,
     }
+    resetTargets(['enrolled'])
     setEditing(opened)
     setScheduling(false)
     setSavedSnapshot(snapshot(opened))
@@ -903,7 +935,7 @@ export default function NewslettersClient({
   const readOnly = editing !== null && editing.status !== 'draft'
   const isScheduledState = editing?.status === 'scheduled' || editing?.status === 'failed' || editing?.status === 'sending'
   const dirty = editing ? editing.id === null || snapshot(editing) !== savedSnapshot : false
-  const audienceNow = audienceInfo && editing?.id && audienceInfo.id === editing.id ? audienceInfo : null
+  const audienceNow = audienceInfo?.lookup === audienceLookup ? audienceInfo : null
   const known = audienceNow && !('failed' in audienceNow) ? audienceNow : null
   const sendBlocked = dirty
     ? 'Save your changes first. Only a saved draft can be sent.'
@@ -922,32 +954,43 @@ export default function NewslettersClient({
     <div className="mx-auto max-w-6xl space-y-5 p-4 sm:p-6 lg:p-8">
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-[var(--navy)]">Broadcasts</h1>
+          <h1 className="text-2xl font-bold text-[var(--navy)]">Newsletters &amp; Outreach</h1>
           <p className="mt-0.5 text-sm text-[var(--slate)]">
-            School campaigns, weekly roundups, and community broadcasts without external email tools.
+            School newsletters, campaign broadcasts, and audience management.
           </p>
         </div>
         {screen.kind === 'list' && (
           <div className="flex flex-wrap items-center gap-2.5">
-            <button
-              type="button"
-              className={btnOutline}
-              onClick={() => void copyPublicSubscribeLink()}
-            >
-              {copiedLink ? <Check className="h-4 w-4 text-[#0E9E72]" aria-hidden="true" /> : <Copy className="h-4 w-4" aria-hidden="true" />}
-              {copiedLink ? 'Link copied' : 'Copy public subscribe link'}
-            </button>
-            <button
-              type="button"
-              className={btnPrimary}
-              disabled={unavailable}
-              onClick={() => {
-                setStatus(null)
-                setScreen({ kind: 'setup' })
-              }}
-            >
-              <Plus className="h-4 w-4" aria-hidden="true" /> New broadcast
-            </button>
+            {listTab === 'audience' && (
+              <button
+                type="button"
+                className={btnOutline}
+                onClick={() => void copyPublicSubscribeLink()}
+              >
+                {copiedLink ? <Check className="h-4 w-4 text-[#0E9E72]" aria-hidden="true" /> : <Copy className="h-4 w-4" aria-hidden="true" />}
+                {copiedLink ? 'Link copied' : 'Copy public subscribe link'}
+              </button>
+            )}
+            {listTab === 'newsletters' && (
+              <button
+                type="button"
+                className={btnPrimary}
+                disabled={unavailable}
+                onClick={() => startSetup('weekly_roundup')}
+              >
+                <Plus className="h-4 w-4" aria-hidden="true" /> New newsletter
+              </button>
+            )}
+            {listTab === 'campaigns' && (
+              <button
+                type="button"
+                className={btnPrimary}
+                disabled={unavailable}
+                onClick={() => startSetup('campaign')}
+              >
+                <Plus className="h-4 w-4" aria-hidden="true" /> New campaign
+              </button>
+            )}
           </div>
         )}
       </header>
@@ -976,46 +1019,70 @@ export default function NewslettersClient({
 
       {screen.kind === 'list' && !unavailable && (
         <div className="space-y-6">
-          <div role="tablist" aria-label="Broadcast sections" className="relative flex gap-1 border-b border-[#E2E8F0]">
+          <div role="tablist" aria-label="Newsletter sections" className="relative flex flex-wrap gap-1 border-b border-[#E2E8F0]">
             <button
               type="button"
               role="tab"
-              aria-selected={listTab === 'broadcasts'}
-              onClick={() => setListTab('broadcasts')}
+              aria-selected={listTab === 'newsletters'}
+              onClick={() => setListTab('newsletters')}
               className={`-mb-px inline-flex items-center gap-2 rounded-t-[6px] border-b-2 px-4 py-3 text-sm transition-all ${
-                listTab === 'broadcasts'
+                listTab === 'newsletters'
                   ? 'border-[#10B981] bg-transparent font-bold text-[#0F172A]'
                   : 'border-transparent font-semibold text-[#64748B] hover:bg-[#F1F5F9] hover:text-[#0F172A]'
               }`}
             >
-              <Mail className="h-4 w-4" aria-hidden="true" /> Broadcasts &amp; Drafts
+              <Mail className="h-4 w-4" aria-hidden="true" /> Newsletters
               {list && (
                 <span
                   className={`inline-flex items-center justify-center rounded-[4px] px-1.5 py-0.5 text-[11px] font-bold ${
-                    listTab === 'broadcasts'
+                    listTab === 'newsletters'
                       ? 'bg-[#ECFDF5] text-[#0E9E72]'
                       : 'bg-[#F1F5F9] text-[#64748B]'
                   }`}
                 >
-                  {list.length}
+                  {newsletterItems.length}
                 </span>
               )}
             </button>
             <button
               type="button"
               role="tab"
-              aria-selected={listTab === 'subscribers'}
-              onClick={() => setListTab('subscribers')}
+              aria-selected={listTab === 'campaigns'}
+              onClick={() => setListTab('campaigns')}
               className={`-mb-px inline-flex items-center gap-2 rounded-t-[6px] border-b-2 px-4 py-3 text-sm transition-all ${
-                listTab === 'subscribers'
+                listTab === 'campaigns'
                   ? 'border-[#10B981] bg-transparent font-bold text-[#0F172A]'
                   : 'border-transparent font-semibold text-[#64748B] hover:bg-[#F1F5F9] hover:text-[#0F172A]'
               }`}
             >
-              <Users className="h-4 w-4" aria-hidden="true" /> Subscribers &amp; Segments
+              <Megaphone className="h-4 w-4" aria-hidden="true" /> Campaign Broadcasts
+              {list && (
+                <span
+                  className={`inline-flex items-center justify-center rounded-[4px] px-1.5 py-0.5 text-[11px] font-bold ${
+                    listTab === 'campaigns'
+                      ? 'bg-[#ECFDF5] text-[#0E9E72]'
+                      : 'bg-[#F1F5F9] text-[#64748B]'
+                  }`}
+                >
+                  {campaignItems.length}
+                </span>
+              )}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={listTab === 'audience'}
+              onClick={() => setListTab('audience')}
+              className={`-mb-px inline-flex items-center gap-2 rounded-t-[6px] border-b-2 px-4 py-3 text-sm transition-all ${
+                listTab === 'audience'
+                  ? 'border-[#10B981] bg-transparent font-bold text-[#0F172A]'
+                  : 'border-transparent font-semibold text-[#64748B] hover:bg-[#F1F5F9] hover:text-[#0F172A]'
+              }`}
+            >
+              <Users className="h-4 w-4" aria-hidden="true" /> Audience Management
               <span
                 className={`inline-flex items-center justify-center rounded-[4px] px-1.5 py-0.5 text-[11px] font-bold ${
-                  listTab === 'subscribers'
+                  listTab === 'audience'
                     ? 'bg-[#ECFDF5] text-[#0E9E72]'
                     : 'bg-[#F1F5F9] text-[#64748B]'
                 }`}
@@ -1026,7 +1093,7 @@ export default function NewslettersClient({
           </div>
 
           <div>
-            {listTab === 'subscribers' ? (
+            {listTab === 'audience' ? (
               <SubscribersAndSegmentsPanel
                 contacts={externalContacts}
                 allContacts={allContacts}
@@ -1044,17 +1111,21 @@ export default function NewslettersClient({
               <div className="space-y-5">
                 <section aria-labelledby={`${uid}-list`}>
                   <h2 id={`${uid}-list`} className="text-base font-bold text-[#0F172A]">
-                    Your broadcasts
+                    {isCampaignTab ? 'Your campaign broadcasts' : 'Your newsletters'}
                   </h2>
                   {list === null ? (
-                    <p className="mt-3 text-sm text-[#64748B]">Loading your broadcasts...</p>
-                  ) : list.length === 0 ? (
                     <p className="mt-3 text-sm text-[#64748B]">
-                      No broadcasts yet. Choose New broadcast to build your first draft from this week of learning or launch a campaign.
+                      {isCampaignTab ? 'Loading your campaign broadcasts...' : 'Loading your newsletters...'}
+                    </p>
+                  ) : visibleItems.length === 0 ? (
+                    <p className="mt-3 text-sm text-[#64748B]">
+                      {isCampaignTab
+                        ? 'No campaign broadcasts yet. Choose New campaign to launch an announcement, summer camp promo, or open house.'
+                        : 'No newsletters yet. Choose New newsletter to build your first issue.'}
                     </p>
                   ) : (
                     <ul className="mt-3 divide-y divide-[#E2E8F0] rounded-[12px] border border-[#E2E8F0]">
-                      {list.map((n) => (
+                      {visibleItems.map((n) => (
                         <li key={n.id}>
                           <button
                             type="button"
@@ -1103,59 +1174,58 @@ export default function NewslettersClient({
         </div>
       )}
 
-      {screen.kind === 'setup' && (
-        <section className={`${card} space-y-4`} aria-labelledby={`${uid}-format`}>
+      {screen.kind === 'setup' && creationMethod === null && (
+        <section className={`${card} space-y-4`} aria-labelledby={`${uid}-method`}>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2 id={`${uid}-format`} className="text-base font-bold text-[#0F172A]">
-                Choose broadcast format
-              </h2>
-              <p className="text-xs text-[#64748B]">
-                Send a weekly learning recap or launch a targeted school campaign.
-              </p>
-            </div>
+            <h2 id={`${uid}-method`} className="text-base font-bold text-[var(--navy)]">
+              {broadcastFormat === 'campaign' ? 'How would you like to create your campaign?' : 'How would you like to create your newsletter?'}
+            </h2>
             <button type="button" className={btnSecondary} onClick={() => setScreen({ kind: 'list' })}>
               <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Back
             </button>
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
-            <button
-              type="button"
-              onClick={() => setBroadcastFormat('weekly_roundup')}
-              className={`rounded-[12px] border p-4 text-left transition-all ${
-                broadcastFormat === 'weekly_roundup'
-                  ? 'border-[#10B981] bg-[#ECFDF5] shadow-sm'
-                  : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-[#F8FAFC]'
-              }`}
-            >
-              <p className="text-sm font-bold text-[#0F172A]">Weekly roundup</p>
-              <p className="mt-1 text-xs text-[#64748B]">
-                Auto-fill from your weekly theme, classroom sessions, and skills practised.
-              </p>
+            <button type="button" onClick={() => setCreationMethod('ai')} className={methodCard}>
+              <PenLine className="mb-2 h-5 w-5 text-[var(--slate)]" aria-hidden="true" />
+              <span className="block text-sm font-bold text-[var(--navy)]">Build with AI</span>
+              <span className="mt-1 block text-xs text-[var(--slate)]">
+                {broadcastFormat === 'campaign'
+                  ? 'Start with a campaign template and customize it for your school.'
+                  : 'Describe what to highlight and add photos to design a weekly issue.'}
+              </span>
             </button>
-            <button
-              type="button"
-              onClick={() => setBroadcastFormat('campaign')}
-              className={`rounded-[12px] border p-4 text-left transition-all ${
-                broadcastFormat === 'campaign'
-                  ? 'border-[#10B981] bg-[#ECFDF5] shadow-sm'
-                  : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-[#F8FAFC]'
-              }`}
-            >
-              <p className="text-sm font-bold text-[#0F172A]">Campaign broadcast</p>
-              <p className="mt-1 text-xs text-[#64748B]">
-                Templates for Open Houses, Summer Camp, DEKKO donor reports, &amp; alerts.
-              </p>
+            <button type="button" onClick={() => setCreationMethod('manual')} className={methodCard}>
+              <FileText className="mb-2 h-5 w-5 text-[var(--slate)]" aria-hidden="true" />
+              <span className="block text-sm font-bold text-[var(--navy)]">Create from scratch</span>
+              <span className="mt-1 block text-xs text-[var(--slate)]">
+                {broadcastFormat === 'campaign'
+                  ? 'Start a blank campaign and write your own announcement.'
+                  : 'Choose dates and a class to build a draft from your school data.'}
+              </span>
             </button>
           </div>
         </section>
       )}
 
-      {screen.kind === 'setup' && broadcastFormat === 'campaign' && (
+      {screen.kind === 'setup' && creationMethod !== null && (
+        <button
+          type="button"
+          className={btnSecondary}
+          disabled={busy || aiBusy}
+          onClick={() => {
+            setStatus(null)
+            setCreationMethod(null)
+          }}
+        >
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Change method
+        </button>
+      )}
+
+      {screen.kind === 'setup' && broadcastFormat === 'campaign' && creationMethod === 'ai' && (
         <section className={`${card} space-y-4`} aria-labelledby={`${uid}-templates`}>
           <div>
             <h2 id={`${uid}-templates`} className="text-base font-bold text-[#0F172A]">
-              Campaign templates
+              Campaign Templates
             </h2>
             <p className="mt-0.5 text-xs text-[#64748B]">
               Pick a pre-built campaign with call-to-action buttons and recommended audience segments.
@@ -1181,34 +1251,43 @@ export default function NewslettersClient({
               </div>
             ))}
           </div>
-          <div className="border-t border-[#E2E8F0] pt-4">
-            <h3 className="text-sm font-bold text-[#0F172A]">Or start a blank campaign</h3>
-            <div className="mt-2 flex flex-wrap gap-2">
-              <input
-                type="text"
-                value={campaignTitle}
-                onChange={(e) => setCampaignTitle(e.target.value)}
-                placeholder="e.g., Spring Garden Workday & Potluck"
-                className={`${field} max-w-md flex-1`}
-              />
-              <button type="button" className={btnOutline} onClick={startBlankCampaign}>
-                Create blank campaign
-              </button>
-            </div>
+        </section>
+      )}
+
+      {screen.kind === 'setup' && broadcastFormat === 'campaign' && creationMethod === 'manual' && (
+        <section className={`${card} space-y-4`} aria-labelledby={`${uid}-blank-campaign`}>
+          <h2 id={`${uid}-blank-campaign`} className="text-base font-bold text-[var(--navy)]">
+            Start a blank campaign
+          </h2>
+          <label className="block max-w-md text-sm font-medium text-[var(--navy)]">
+            Campaign title
+            <input
+              type="text"
+              value={campaignTitle}
+              onChange={(e) => setCampaignTitle(e.target.value)}
+              placeholder="e.g., Spring Garden Workday & Potluck"
+              className={`${field} mt-1`}
+            />
+          </label>
+          <div>
+            <button type="button" className={btnPrimary} onClick={startBlankCampaign}>
+              Create blank campaign
+            </button>
           </div>
         </section>
       )}
 
-      {screen.kind === 'setup' && broadcastFormat === 'weekly_roundup' && (
+      {screen.kind === 'setup' && broadcastFormat === 'weekly_roundup' && creationMethod === 'ai' && (
         <section className={`${card} space-y-4`} aria-labelledby={`${uid}-studio`}>
           <div className="flex items-center gap-2">
             <span className="flex h-8 w-8 items-center justify-center rounded-[8px] border border-[#10B981]/30 bg-[#ECFDF5] text-[#0E9E72]">
               <PenLine className="h-4 w-4" aria-hidden="true" />
             </span>
             <h2 id={`${uid}-studio`} className="text-base font-bold text-[#0F172A]">
-              Broadcast studio
+              Broadcast Studio
             </h2>
           </div>
+          <p className="text-sm text-[var(--slate)]">{formatRange(initial.from, initial.to)} · All families</p>
           <label className="block text-sm font-medium text-[var(--navy)]">
             What should this issue highlight? (e.g. Autumn festival, math work cycle, field trip)
             <textarea
@@ -1257,7 +1336,7 @@ export default function NewslettersClient({
               )}
             </div>
             <p className="mt-2 text-xs text-[var(--slate)]">
-              Only your description and the photo file names are sent to the designer. Photos stay in your browser until you save the draft. Choose the dates and audience below.
+              Only your description and the photo file names are sent to the designer. Photos stay in your browser until you save the draft.
             </p>
           </div>
           <button type="button" className={btnPrimary} onClick={() => void designWithAi()} disabled={aiBusy || busy || !aiPrompt.trim()}>
@@ -1274,7 +1353,7 @@ export default function NewslettersClient({
         </section>
       )}
 
-      {screen.kind === 'setup' && broadcastFormat === 'weekly_roundup' && (
+      {screen.kind === 'setup' && broadcastFormat === 'weekly_roundup' && creationMethod === 'manual' && (
         <section className={card} aria-labelledby={`${uid}-setup`}>
           <h2 id={`${uid}-setup`} className="text-base font-bold text-[var(--navy)]">
             Build a draft
