@@ -43,6 +43,7 @@ const defaultStubs = {
 }
 
 function resolveSourceFile(base) {
+  if (existsSync(base)) return base
   for (const candidate of [`${base}.ts`, `${base}.tsx`, `${base}/index.ts`, `${base}/index.tsx`]) {
     if (existsSync(candidate)) return candidate
   }

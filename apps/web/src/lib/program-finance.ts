@@ -817,4 +817,29 @@ export function createParentInvoicesFromCampusFinance(
   })
 }
 
+// GG-103: Recurring Weekly Invoicing Engine Re-exports
+export {
+  generateWeeklyRecurringInvoices,
+  generateWildWillowPreKInvoices,
+  WILD_WILLOW_PREK_DEFAULTS,
+  type WeeklyProgramConfig,
+  type StudentWeeklyEnrollment,
+  type WeeklyRecurringInvoiceDraft,
+  type WeeklyInvoicingSchedule,
+} from './weekly-invoicing.ts'
+
+// GG-104: Sibling Discount Engine Re-exports
+export {
+  SIBLING_DISCOUNT_TIERS,
+  DEFAULT_SIBLING_TIER_PERCENTAGES,
+  getSiblingDiscountRate,
+  calculateChildSiblingDiscount,
+  calculateFamilyCheckoutStatement,
+  sortChildrenByBirthOrder,
+  type SiblingChildInput,
+  type ChildSiblingDiscountResult,
+  type FamilyCheckoutStatement,
+  type ConsolidatedFamilyInvoice,
+} from './sibling-discount-engine.ts'
+
 

@@ -219,6 +219,12 @@ export function calculateTuitionBreakdown(params: {
  */
 export const DEFAULT_SIBLING_DISCOUNT_TIERS = [0, 10, 15]
 
+export {
+  calculateFamilyCheckoutStatement,
+  getSiblingDiscountRate,
+  SIBLING_DISCOUNT_TIERS,
+} from './sibling-discount-engine.ts'
+
 /**
  * Calculates tuition breakdown for all children in a family batch,
  * applying dynamic sibling discounts based on birth order (oldest to youngest).
