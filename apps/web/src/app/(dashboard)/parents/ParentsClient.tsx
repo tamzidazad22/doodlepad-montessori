@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useCallback, useMemo } from 'react'
+import { useState, useCallback, useEffect, useMemo } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
@@ -14,7 +14,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { MessageSquare, Plus, Pin, Trash2, Check } from 'lucide-react'
+import { MessageSquare, Plus, Pin, Trash2, Check, X } from 'lucide-react'
 import { formatDistanceToNow } from 'date-fns'
 import { BODY_MAX, TITLE_MAX, isExpired, type Audience } from '@/lib/announcements'
 import TemplateTools from '@/components/messaging/TemplateTools'
@@ -120,6 +120,15 @@ export default function ParentsClient({ initialAnnouncements, classes, programs 
   const [announcementError, setAnnouncementError] = useState('')
   const [sentNote, setSentNote] = useState('')
   const [selectedCategoryFilter, setSelectedCategoryFilter] = useState<string>('all')
+
+  useEffect(() => {
+    if (sentNote) {
+      const timer = setTimeout(() => {
+        setSentNote('')
+      }, 2000)
+      return () => clearTimeout(timer)
+    }
+  }, [sentNote])
 
   const openAnnouncement = (ann: Announcement | null) => {
     setAnnouncementError('')
@@ -284,12 +293,20 @@ export default function ParentsClient({ initialAnnouncements, classes, programs 
       </div>
 
       {sentNote && (
-        <p
+        <div
           role="status"
-          className="mb-4 rounded-lg bg-[var(--emerald-tint)] px-4 py-3 text-sm text-[var(--emerald-dark)]"
+          className="mb-4 flex items-center justify-between gap-3 rounded-lg bg-[var(--emerald-tint)] px-4 py-3 text-sm text-[var(--emerald-dark)]"
         >
-          {sentNote}
-        </p>
+          <span>{sentNote}</span>
+          <button
+            type="button"
+            onClick={() => setSentNote('')}
+            aria-label="Dismiss notification"
+            className="inline-flex shrink-0 rounded p-1 hover:opacity-75 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current"
+          >
+            <X className="h-4 w-4" aria-hidden="true" />
+          </button>
+        </div>
       )}
 
       {availableCategories.length > 0 && announcements.length > 0 && (

@@ -271,6 +271,16 @@ export default function NewslettersClient({
   const [schedTime, setSchedTime] = useState('08:00')
   const [editingRichId, setEditingRichId] = useState<string | null>(null)
   const [audienceMenuOpen, setAudienceMenuOpen] = useState(false)
+
+  useEffect(() => {
+    if (status?.tone === 'ok') {
+      const timer = setTimeout(() => {
+        setStatus(null)
+      }, 2000)
+      return () => clearTimeout(timer)
+    }
+  }, [status])
+
   const audienceMenuRef = useRef<HTMLDivElement>(null)
   const dialogRef = useRef<HTMLDialogElement>(null)
   const cancelRef = useRef<HTMLButtonElement>(null)
@@ -619,7 +629,6 @@ export default function NewslettersClient({
     })
     setSavedSnapshot('')
     setScreen({ kind: 'edit' })
-    setStatus({ tone: 'ok', text: `Loaded "${template.name}" template. Customize your copy and CTA link, then save.` })
   }
 
   function startBlankCampaign() {
@@ -667,7 +676,6 @@ export default function NewslettersClient({
     })
     setSavedSnapshot('')
     setScreen({ kind: 'edit' })
-    setStatus({ tone: 'ok', text: 'Blank newsletter created. Add your content, then save when it is ready.' })
   }
 
   useEffect(() => {
@@ -754,7 +762,6 @@ export default function NewslettersClient({
     })
     setSavedSnapshot('')
     setScreen({ kind: 'edit' })
-    setStatus({ tone: 'ok', text: 'Issue designed. Click any title, heading or text to edit it, then save. It has not been saved yet.' })
   }
 
   async function replacePhoto(id: string, file: File | undefined) {
@@ -805,7 +812,6 @@ export default function NewslettersClient({
     })
     setSavedSnapshot('')
     setScreen({ kind: 'edit' })
-    setStatus({ tone: 'ok', text: 'Draft built from your school data. Edit it, then save. It has not been saved yet.' })
   }
 
   async function open(id: string) {
@@ -1057,16 +1063,26 @@ export default function NewslettersClient({
 
       <div role="status" aria-live="polite" className={status ? '' : 'sr-only'}>
         {status && (
-          <p
-            className={`rounded-[12px] border-2 px-4 py-3 text-sm font-medium ${
+          <div
+            className={`flex items-center justify-between gap-3 rounded-[12px] border-2 px-4 py-3 text-sm font-medium ${
               status.tone === 'error'
                 ? 'border-[#DC2626] bg-[#FEF2F2] text-[#DC2626]'
                 : 'border-[#10B981] bg-[#ECFDF5] text-[#0E9E72]'
             }`}
           >
-            {status.tone === 'error' ? 'Problem: ' : ''}
-            {status.text}
-          </p>
+            <span>
+              {status.tone === 'error' ? 'Problem: ' : ''}
+              {status.text}
+            </span>
+            <button
+              type="button"
+              onClick={() => setStatus(null)}
+              aria-label="Dismiss notification"
+              className="inline-flex shrink-0 rounded-md p-1 hover:opacity-75 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current"
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
         )}
       </div>
 

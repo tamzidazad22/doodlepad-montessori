@@ -149,6 +149,13 @@ test('audience group form enables contact selections and explains remaining requ
   assert.match(subscriberPanel, /Enter a group name to save\./)
 })
 
+test('success status auto-dismisses after 2000ms and has a dismiss button', () => {
+  assert.match(client, /if \(status\?\.tone === 'ok'\)/)
+  assert.match(client, /setTimeout\(\(\) => \{[\s\S]*?setStatus\(null\)[\s\S]*?\}, 2000\)/)
+  assert.match(client, /aria-label="Dismiss notification"/)
+  assert.doesNotMatch(client, /Blank newsletter created/)
+})
+
 test('brand: no sparkles or wands in the new files', () => {
   for (const p of [
     'src/lib/newsletter.ts',
