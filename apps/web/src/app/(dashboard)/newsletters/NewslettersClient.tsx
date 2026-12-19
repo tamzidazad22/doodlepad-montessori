@@ -1430,11 +1430,21 @@ export default function NewslettersClient({
               aria-pressed={manualBuildMode === 'blank'}
               disabled={busy}
               onClick={() => setManualBuildMode('blank')}
-              className={`${methodCard} ${
-                manualBuildMode === 'blank' ? 'border-[var(--emerald)] bg-[var(--emerald-tint)]' : ''
+              className={`relative rounded-[13px] border-2 p-4 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#10B981] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 ${
+                manualBuildMode === 'blank'
+                  ? 'border-[#10B981] bg-[#ECFDF5] shadow-[2px_2px_0_#10B981] ring-1 ring-[#10B981]'
+                  : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-[#F8FAFC]'
               }`}
             >
-              <FileText className="mb-2 h-5 w-5 text-[var(--slate)]" aria-hidden="true" />
+              {manualBuildMode === 'blank' && (
+                <span className="absolute right-3 top-3 inline-flex items-center gap-1 rounded-full bg-[#10B981] px-2 py-0.5 text-[10px] font-bold text-white">
+                  <Check className="h-3 w-3 stroke-[3]" aria-hidden="true" /> Selected
+                </span>
+              )}
+              <FileText
+                className={`mb-2 h-5 w-5 ${manualBuildMode === 'blank' ? 'text-[#0E9E72]' : 'text-[#64748B]'}`}
+                aria-hidden="true"
+              />
               <span className="block text-sm font-bold text-[var(--navy)]">Start with a blank slate</span>
               <span className="mt-1 block text-xs text-[var(--slate)]">
                 Start with an empty newsletter and compose your own sections.
@@ -1445,11 +1455,21 @@ export default function NewslettersClient({
               aria-pressed={manualBuildMode === 'fetch'}
               disabled={busy}
               onClick={() => setManualBuildMode('fetch')}
-              className={`${methodCard} ${
-                manualBuildMode === 'fetch' ? 'border-[var(--emerald)] bg-[var(--emerald-tint)]' : ''
+              className={`relative rounded-[13px] border-2 p-4 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#10B981] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 ${
+                manualBuildMode === 'fetch'
+                  ? 'border-[#10B981] bg-[#ECFDF5] shadow-[2px_2px_0_#10B981] ring-1 ring-[#10B981]'
+                  : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-[#F8FAFC]'
               }`}
             >
-              <CalendarClock className="mb-2 h-5 w-5 text-[var(--slate)]" aria-hidden="true" />
+              {manualBuildMode === 'fetch' && (
+                <span className="absolute right-3 top-3 inline-flex items-center gap-1 rounded-full bg-[#10B981] px-2 py-0.5 text-[10px] font-bold text-white">
+                  <Check className="h-3 w-3 stroke-[3]" aria-hidden="true" /> Selected
+                </span>
+              )}
+              <CalendarClock
+                className={`mb-2 h-5 w-5 ${manualBuildMode === 'fetch' ? 'text-[#0E9E72]' : 'text-[#64748B]'}`}
+                aria-hidden="true"
+              />
               <span className="block text-sm font-bold text-[var(--navy)]">Fetch from available information</span>
               <span className="mt-1 block text-xs text-[var(--slate)]">
                 Auto-fill classroom highlights, weekly themes, and skills recorded in your school data.

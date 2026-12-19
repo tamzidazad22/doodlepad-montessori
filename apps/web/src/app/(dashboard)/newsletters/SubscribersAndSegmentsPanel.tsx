@@ -1,6 +1,6 @@
 'use client'
 
-import { useId, useState, type ChangeEvent, type FormEvent } from 'react'
+import { useId, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 import { Plus, Trash2, Upload, X, ChevronDown, UserPlus, Database } from 'lucide-react'
 import {
   AUDIENCE_TAG_LABELS,
@@ -84,6 +84,7 @@ export default function SubscribersAndSegmentsPanel({
   const [importingDb, setImportingDb] = useState(false)
 
   const [showGroupForm, setShowGroupForm] = useState(false)
+  const groupNameInputRef = useRef<HTMLInputElement>(null)
   const [groupName, setGroupName] = useState('')
   const [groupDescription, setGroupDescription] = useState('')
   const [selectedGroupEmails, setSelectedGroupEmails] = useState<string[]>([])
@@ -104,7 +105,11 @@ export default function SubscribersAndSegmentsPanel({
       .map((e) => e.trim().toLowerCase())
       .filter((e) => e.includes('@'))
     const allEmails = [...new Set([...selectedGroupEmails, ...parsedExtras])]
-    if (!groupName.trim() || allEmails.length === 0) return
+    if (!groupName.trim()) {
+      groupNameInputRef.current?.focus()
+      return
+    }
+    if (allEmails.length === 0) return
     setSavingGroup(true)
     const ok = await onCreateGroup({
       name: groupName.trim(),
@@ -705,12 +710,13 @@ export default function SubscribersAndSegmentsPanel({
               <label className="block text-sm font-medium text-[#0F172A]">
                 Group name
                 <input
+                  ref={groupNameInputRef}
                   type="text"
                   required
                   maxLength={80}
                   value={groupName}
                   onChange={(e) => setGroupName(e.target.value)}
-                  placeholder="Summer Camp 2027 Leads"
+                  placeholder="e.g., Summer Camp 2027 Leads"
                   className={`${field} mt-1`}
                 />
               </label>
@@ -721,7 +727,7 @@ export default function SubscribersAndSegmentsPanel({
                   maxLength={240}
                   value={groupDescription}
                   onChange={(e) => setGroupDescription(e.target.value)}
-                  placeholder="Parents who toured campus for summer camp"
+                  placeholder="e.g., Parents who toured campus for summer camp"
                   className={`${field} mt-1`}
                 />
               </label>
@@ -830,11 +836,17 @@ export default function SubscribersAndSegmentsPanel({
               />
             </label>
 
+            {selectedGroupEmails.length === 0 && !extraGroupEmails.trim() ? (
+              <p className="text-xs text-[#64748B]">Select at least one contact or enter an email address.</p>
+            ) : !groupName.trim() ? (
+              <p className="text-xs text-[#64748B]">Enter a group name to save.</p>
+            ) : null}
+
             <div className="flex flex-wrap gap-2">
               <button
                 type="submit"
                 className={btnPrimary}
-                disabled={savingGroup || !groupName.trim() || (selectedGroupEmails.length === 0 && !extraGroupEmails.trim())}
+                disabled={savingGroup || (selectedGroupEmails.length === 0 && !extraGroupEmails.trim())}
               >
                 {savingGroup ? 'Saving...' : 'Save audience group'}
               </button>

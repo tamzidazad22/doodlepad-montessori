@@ -11,6 +11,7 @@ const plumbing = src('src/lib/newsletter-route.ts')
 const routeMain = src('src/app/api/newsletters/route.ts')
 const routeDraft = src('src/app/api/newsletters/draft/route.ts')
 const client = src('src/app/(dashboard)/newsletters/NewslettersClient.tsx')
+const subscriberPanel = src('src/app/(dashboard)/newsletters/SubscribersAndSegmentsPanel.tsx')
 const page = src('src/app/(dashboard)/newsletters/page.tsx')
 
 test('files exist', () => {
@@ -136,12 +137,25 @@ test('client: 503 message, compact audience actions, read-only sent, accessible 
   assert.match(client, /rounded-\[12px\]/)
 })
 
+test('audience group form enables contact selections and explains remaining requirements', () => {
+  assert.match(subscriberPanel, /placeholder="e\.g\., Summer Camp 2027 Leads"/)
+  assert.match(subscriberPanel, /placeholder="e\.g\., Parents who toured campus for summer camp"/)
+  assert.match(
+    subscriberPanel,
+    /disabled=\{savingGroup \|\| \(selectedGroupEmails\.length === 0 && !extraGroupEmails\.trim\(\)\)\}/,
+  )
+  assert.match(subscriberPanel, /groupNameInputRef\.current\?\.focus\(\)/)
+  assert.match(subscriberPanel, /Select at least one contact or enter an email address\./)
+  assert.match(subscriberPanel, /Enter a group name to save\./)
+})
+
 test('brand: no sparkles or wands in the new files', () => {
   for (const p of [
     'src/lib/newsletter.ts',
     'src/lib/newsletter-access.ts',
     'src/lib/newsletter-server.ts',
     'src/app/(dashboard)/newsletters/NewslettersClient.tsx',
+    'src/app/(dashboard)/newsletters/SubscribersAndSegmentsPanel.tsx',
     'src/app/(dashboard)/newsletters/page.tsx',
   ])
     assert.doesNotMatch(src(p), /Sparkles|Sparkle|Wand2|Wand|✨|gradient/, p)
