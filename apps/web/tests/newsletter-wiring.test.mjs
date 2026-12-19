@@ -138,7 +138,7 @@ test('brand: no sparkles or wands in the new files', () => {
 })
 
 test('NL-2 adds the nav entries; roles.ts needed no change', () => {
-  assert.match(src('src/lib/navigation.ts'), /href: '\/newsletters', label: 'Broadcasts'/)
-  assert.match(src('src/lib/navigation.ts'), /href: '\/parents\/newsletters', label: 'Broadcasts'/)
+  assert.match(src('src/lib/navigation.ts'), /href: '\/newsletters', label: 'Newsletters & Outreach'/)
+  assert.match(src('src/lib/navigation.ts'), /href: '\/parents\/newsletters', label: 'Newsletters & Outreach'/)
   assert.doesNotMatch(src('src/lib/auth/roles.ts'), /newsletters/)
 })
