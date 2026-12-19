@@ -117,6 +117,7 @@ test('Campus Management contains program operations and leaves newsletters under
       '/programs',
       '/programs/applications',
       '/programs/finance',
+      '/programs/content',
     ])
 
     const applicationsLink = campusGroup.links.find((l) => l.href === '/programs/applications')
@@ -125,7 +126,7 @@ test('Campus Management contains program operations and leaves newsletters under
     assert.equal(applicationsLink.submodule, 'multi_program.program_applications')
 
     const financeLink = campusGroup.links.find((l) => l.href === '/programs/finance')
-    assert.equal(financeLink.label, 'Deposits & Aid')
+    assert.equal(financeLink.label, 'Tuition, Aid & Grants')
     assert.equal(financeLink.section, 'program-finance')
     assert.equal(financeLink.icon, 'billing')
     assert.equal(financeLink.submodule, 'multi_program.camp_deposits')
