@@ -5,7 +5,6 @@ import {
   ArrowDown,
   ArrowLeft,
   ArrowUp,
-  BarChart3,
   CalendarClock,
   Check,
   Copy,
@@ -15,7 +14,6 @@ import {
   Loader2,
   Mail,
   Megaphone,
-  MousePointerClick,
   PenLine,
   Plus,
   Send,
@@ -99,7 +97,7 @@ const btnIcon =
 const field =
   'w-full rounded-[7px] border border-[#CBD5E1] bg-white px-3 py-2 text-sm text-[#0F172A] focus-visible:border-[#0F172A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--emerald)]'
 const card = 'rounded-[12px] border border-slate-200 bg-white p-4 sm:p-5 shadow-sm'
-const metricCard = 'rounded-[12px] border border-slate-200 bg-white p-4 shadow-sm'
+
 
 const STATUS_LABEL: Record<string, string> = {
   draft: 'Draft',
@@ -1044,39 +1042,6 @@ export default function NewslettersClient({
               />
             ) : (
               <div className="space-y-5">
-                {list && list.some((n) => n.status === 'sent') && (() => {
-                  const sentItems = list.filter((n) => n.status === 'sent')
-                  const totalDelivered = sentItems.reduce((sum, n) => sum + (n.recipient_count ?? 0), 0)
-                  return (
-                    <div className="grid gap-3 sm:grid-cols-4">
-                      <div className={metricCard}>
-                        <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-[#64748B]">
-                          <Send className="h-3.5 w-3.5" aria-hidden="true" /> Broadcasts sent
-                        </p>
-                        <p className="mt-1 text-2xl font-bold text-[#0F172A]">{sentItems.length}</p>
-                      </div>
-                      <div className={metricCard}>
-                        <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-[#64748B]">
-                          <Users className="h-3.5 w-3.5" aria-hidden="true" /> Total delivered
-                        </p>
-                        <p className="mt-1 text-2xl font-bold text-[#0F172A]">{totalDelivered}</p>
-                      </div>
-                      <div className={metricCard}>
-                        <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-[#64748B]">
-                          <BarChart3 className="h-3.5 w-3.5" aria-hidden="true" /> Open rate
-                        </p>
-                        <p className="mt-1 text-xl font-bold text-[#0E9E72]">Tracked via Resend</p>
-                      </div>
-                      <div className={metricCard}>
-                        <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-[#64748B]">
-                          <MousePointerClick className="h-3.5 w-3.5" aria-hidden="true" /> Click tracking
-                        </p>
-                        <p className="mt-1 text-xl font-bold text-[#0F172A]">CTA ready</p>
-                      </div>
-                    </div>
-                  )
-                })()}
-
                 <section aria-labelledby={`${uid}-list`}>
                   <h2 id={`${uid}-list`} className="text-base font-bold text-[#0F172A]">
                     Your broadcasts
