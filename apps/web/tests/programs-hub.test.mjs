@@ -64,6 +64,29 @@ test('Giving Gardens program definitions cover all 5 required campus programs', 
   assert.equal(fallbacks[4].name, 'Summer Camps')
 })
 
+test('Wild Willow Pre-K baseline defaults: Ages 3-6, M/W/F 9am-12pm, 9 hrs/wk, 37 weeks, $127/wk, $127 deposit', () => {
+  const wildWillow = GIVING_GARDENS_PROGRAM_DEFINITIONS.find((p) => p.name === 'Wild Willow')
+  assert.ok(wildWillow, 'Wild Willow program definition must exist')
+  assert.equal(wildWillow.age_band, 'Ages 3-6')
+  assert.equal(wildWillow.schedule_cadence, 'M/W/F 9:00 AM – 12:00 PM')
+  assert.equal(wildWillow.hours_per_week, 9)
+  assert.equal(wildWillow.academic_weeks, 37)
+  assert.equal(wildWillow.weekly_tuition, 127)
+  assert.equal(wildWillow.term_tuition, 4699)
+  assert.equal(wildWillow.deposit_amount, 127)
+
+  const fallbacks = getFallbackGivingGardensPrograms('sch_test')
+  const fallbackWW = fallbacks.find((p) => p.name === 'Wild Willow')
+  assert.ok(fallbackWW, 'Wild Willow fallback must exist')
+  assert.equal(fallbackWW.age_band, 'Ages 3-6')
+  assert.equal(fallbackWW.schedule_cadence, 'M/W/F 9:00 AM – 12:00 PM')
+  assert.equal(fallbackWW.hours_per_week, 9)
+  assert.equal(fallbackWW.academic_weeks, 37)
+  assert.equal(fallbackWW.weekly_tuition, 127)
+  assert.equal(fallbackWW.term_tuition, 37 * 127)
+  assert.equal(fallbackWW.deposit_amount, 127)
+})
+
 test('Navigation routes /programs to programs section and includes Campus Programs nav link', () => {
   assert.equal(navigationSection('operator', '/programs'), 'programs')
   assert.equal(navigationSection('operator', '/programs/some-id'), 'programs')

@@ -156,6 +156,19 @@ export const STARTER_TUITION_PLANS: TuitionPlan[] = [
   },
 ]
 
+export const GIVING_GARDENS_TUITION_PLANS: TuitionPlan[] = [
+  {
+    id: 'plan-gg-wild-willow-prek',
+    name: 'Wild Willow Pre-K (M/W/F)',
+    description: 'Ages 3-6, Monday/Wednesday/Friday 9:00 AM – 12:00 PM, 9 hrs/wk, 37-week term',
+    amount: 127.00,
+    currency: 'USD',
+    billing_frequency: 'weekly',
+    schedule_days: 3,
+    is_active: true,
+  },
+]
+
 const roundCents = (val: number): number => Math.round(Number(val || 0) * 100) / 100
 
 /**

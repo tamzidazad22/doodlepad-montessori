@@ -124,6 +124,12 @@ export interface Program {
   archived: boolean
   created_at?: string
   updated_at?: string
+  schedule_cadence?: string
+  hours_per_week?: number
+  academic_weeks?: number
+  weekly_tuition?: number
+  term_tuition?: number
+  deposit_amount?: number
 }
 export type ClassPerson = {
   id: string
@@ -465,12 +471,12 @@ export function formatCadenceBadge(subject: CustomSubject): string {
 
   return parts.length > 0 ? parts.join(' · ') : 'Schedule not configured'
 }
-
-/**
- * Whether the class form and class labels show the same-age / mixed-age choice. Off for this
- * school's demo: the setting and its data stay, so turning it on again brings everything back.
- * While it is off, new classes are saved as same-age.
- */
+
+/**
+ * Whether the class form and class labels show the same-age / mixed-age choice. Off for this
+ * school's demo: the setting and its data stay, so turning it on again brings everything back.
+ * While it is off, new classes are saved as same-age.
+ */
 export const SHOW_CLASS_GROUPING = false
 
 export function parseGradeAndSection(schoolClass: { name: string; grade_notes?: string | null }) {
@@ -537,4 +543,4 @@ export function groupClassesByGrade(classes: SchoolClass[]): GradeGroup[] {
     const gradeClasses = map.get(grade)!
     return { grade, classes: gradeClasses, sections: gradeClasses }
   })
-}
+}
