@@ -6,7 +6,36 @@
  * proration, and gross pay estimation.
  */
 
-export type TimeCategory = 'teaching' | 'prep' | 'meeting' | 'field_trip'
+export type TimeCategory =
+  | 'teaching'
+  | 'prep'
+  | 'meeting'
+  | 'field_trip'
+  | 'admin'
+  | 'farm'
+  | 'media'
+  | 'substitute'
+  | 'professional_development'
+
+export const NON_INSTRUCTIONAL_CATEGORIES = [
+  'admin',
+  'farm',
+  'media',
+  'substitute',
+  'professional_development',
+] as const satisfies readonly TimeCategory[]
+
+export const TIME_CATEGORY_LABELS: Record<TimeCategory, string> = {
+  teaching: 'Teaching',
+  prep: 'Prep',
+  meeting: 'Meeting',
+  field_trip: 'Field Trip',
+  admin: 'Admin',
+  farm: 'Farm',
+  media: 'Media',
+  substitute: 'Substitutes',
+  professional_development: 'Professional Development',
+}
 
 export type TimesheetStatus = 'draft' | 'submitted' | 'approved' | 'exported'
 
@@ -38,6 +67,11 @@ export interface StaffTimesheet {
   teachingHours?: number
   meetingHours?: number
   fieldTripHours?: number
+  adminHours?: number
+  farmHours?: number
+  mediaHours?: number
+  substituteHours?: number
+  professionalDevelopmentHours?: number
   hourlyRate?: number
   overtimeRate?: number
   entries?: TimeEntry[]
@@ -289,6 +323,11 @@ export function aggregateTimesheet(
   let teachingHours = 0
   let meetingHours = 0
   let fieldTripHours = 0
+  let adminHours = 0
+  let farmHours = 0
+  let mediaHours = 0
+  let substituteHours = 0
+  let professionalDevelopmentHours = 0
 
   for (const entry of staffEntries) {
     const hrs = typeof entry.hours === 'number' && !isNaN(entry.hours) ? entry.hours : 0
@@ -305,6 +344,21 @@ export function aggregateTimesheet(
       case 'field_trip':
         fieldTripHours += hrs
         break
+      case 'admin':
+        adminHours += hrs
+        break
+      case 'farm':
+        farmHours += hrs
+        break
+      case 'media':
+        mediaHours += hrs
+        break
+      case 'substitute':
+        substituteHours += hrs
+        break
+      case 'professional_development':
+        professionalDevelopmentHours += hrs
+        break
       default:
         prepHours += hrs
         break
@@ -315,8 +369,13 @@ export function aggregateTimesheet(
   teachingHours = Math.round(teachingHours * 100) / 100
   meetingHours = Math.round(meetingHours * 100) / 100
   fieldTripHours = Math.round(fieldTripHours * 100) / 100
+  adminHours = Math.round(adminHours * 100) / 100
+  farmHours = Math.round(farmHours * 100) / 100
+  mediaHours = Math.round(mediaHours * 100) / 100
+  substituteHours = Math.round(substituteHours * 100) / 100
+  professionalDevelopmentHours = Math.round(professionalDevelopmentHours * 100) / 100
 
-  const totalHours = Math.round((teachingHours + prepHours + meetingHours + fieldTripHours) * 100) / 100
+  const totalHours = Math.round((teachingHours + prepHours + meetingHours + fieldTripHours + adminHours + farmHours + mediaHours + substituteHours + professionalDevelopmentHours) * 100) / 100
 
   // Overtime Calculation:
   // FLSA standard: calculate overtime on a weekly basis (40 hrs/week).
@@ -399,6 +458,11 @@ export function aggregateTimesheet(
     teachingHours,
     meetingHours,
     fieldTripHours,
+    adminHours,
+    farmHours,
+    mediaHours,
+    substituteHours,
+    professionalDevelopmentHours,
     hourlyRate,
     overtimeRate,
     entries: staffEntries,
