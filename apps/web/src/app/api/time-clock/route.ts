@@ -180,7 +180,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Invalid JSON request body' }, { status: 400 })
   }
 
-  const { staff_member_id: reqStaffId, direction, note } = body
+  const { staff_member_id: reqStaffId, direction, note, category } = body
 
   let validDirection: 'in' | 'out'
   try {
@@ -239,6 +239,7 @@ export async function POST(req: NextRequest) {
 
   const nowIso = new Date().toISOString()
   const trimmedNote = typeof note === 'string' && note.trim().length > 0 ? note.trim().slice(0, 1000) : null
+  const validCategory = typeof category === 'string' && category.trim().length > 0 ? category.trim() : null
 
   if (validDirection === 'in') {
     // Check if staff member already has an open entry
@@ -256,13 +257,18 @@ export async function POST(req: NextRequest) {
       )
     }
 
+    const categoryPrefix = validCategory ? `[Category:${validCategory}]` : ''
+    const clockInNote = categoryPrefix
+      ? (trimmedNote ? `${categoryPrefix} ${trimmedNote}` : categoryPrefix)
+      : trimmedNote
+
     const { data: newEntry, error: insertError } = await admin
       .from('staff_time_entries')
       .insert({
         school_id: schoolId,
         staff_member_id: targetStaffId,
         clock_in_at: nowIso,
-        note: trimmedNote,
+        note: clockInNote,
       })
       .select('*, staff_members(id, name, email, role)')
       .single()

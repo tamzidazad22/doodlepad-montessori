@@ -41,6 +41,7 @@ export type StaffTimeEntryRow = {
   clock_in_at: string
   clock_out_at?: string | null
   note?: string | null
+  category?: string | null
   edited_by?: string | null
   edited_at?: string | null
   created_at?: string
@@ -343,6 +344,50 @@ export function exportStaffTimeEntriesCsv(rows: StaffCsvExportRow[], timeZone = 
     }),
   ]
   return lines.join('\r\n')
+}
+
+const CATEGORY_BADGE_COLORS: Record<string, string> = {
+  admin: 'bg-blue-100 text-blue-800',
+  farm: 'bg-lime-100 text-lime-800',
+  media: 'bg-purple-100 text-purple-800',
+  substitute: 'bg-orange-100 text-orange-800',
+  professional_development: 'bg-indigo-100 text-indigo-800',
+  teaching: 'bg-emerald-100 text-emerald-800',
+  prep: 'bg-slate-100 text-slate-700',
+  meeting: 'bg-amber-100 text-amber-800',
+  field_trip: 'bg-teal-100 text-teal-800',
+}
+
+export function formatEntryCategory(note: string | null | undefined): string | null {
+  if (!note) return null
+  const match = note.match(/^\[Category:(\w+)\]/)
+  return match ? match[1] : null
+}
+
+export function parseEntryCategory(entry: StaffTimeEntryRow): string | null {
+  if (entry.category) return entry.category
+  return formatEntryCategory(entry.note)
+}
+
+export function getCategoryBadgeColor(category: string | null | undefined): string {
+  if (!category) return 'bg-slate-100 text-slate-700'
+  return CATEGORY_BADGE_COLORS[category] ?? 'bg-slate-100 text-slate-700'
+}
+
+export function getCategoryLabel(category: string | null | undefined): string {
+  if (!category) return 'Standard'
+  const labels: Record<string, string> = {
+    admin: 'Admin',
+    farm: 'Farm',
+    media: 'Media',
+    substitute: 'Substitutes',
+    professional_development: 'Professional Development',
+    teaching: 'Teaching',
+    prep: 'Prep',
+    meeting: 'Meeting',
+    field_trip: 'Field Trip',
+  }
+  return labels[category] ?? category
 }
 
 const TIME_ZONE_SHORT_NAMES: Record<string, string> = {

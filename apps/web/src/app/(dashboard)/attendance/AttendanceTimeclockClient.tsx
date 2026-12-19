@@ -31,6 +31,9 @@ import {
   formatShiftDuration,
   getRollCallStatus,
   schoolToday,
+  parseEntryCategory,
+  getCategoryBadgeColor,
+  getCategoryLabel,
   ROLL_CALL_STATUSES,
   type RollCallStatus,
   type StudentAttendanceRow,
@@ -220,6 +223,17 @@ export default function AttendanceTimeclockClient({
 
   // Door-Side Guardian Emergency Quick-Card state
   const [emergencyStudent, setEmergencyStudent] = useState<Student | null>(null)
+
+  // Staff clock-in category selection
+  const CLOCK_IN_CATEGORIES = [
+    { value: '', label: 'Standard (Teaching)' },
+    { value: 'admin', label: 'Admin' },
+    { value: 'farm', label: 'Farm' },
+    { value: 'media', label: 'Media' },
+    { value: 'substitute', label: 'Substitutes' },
+    { value: 'professional_development', label: 'Professional Development' },
+  ] as const
+  const [clockInCategory, setClockInCategory] = useState<string>('')
 
   // Stale shift 1-tap close state
   const [staleShiftToClose, setStaleShiftToClose] = useState<{
@@ -685,13 +699,17 @@ export default function AttendanceTimeclockClient({
 
     startTransition(async () => {
       try {
+        const payload: Record<string, unknown> = {
+          staff_member_id: staffMemberId,
+          direction,
+        }
+        if (direction === 'in' && clockInCategory) {
+          payload.category = clockInCategory
+        }
         const res = await fetch('/api/time-clock', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            staff_member_id: staffMemberId,
-            direction,
-          }),
+          body: JSON.stringify(payload),
         })
 
         const data = await res.json()
@@ -1407,6 +1425,14 @@ export default function AttendanceTimeclockClient({
                             <span className={`text-xs font-medium ${shift ? 'text-[var(--emerald-dark)]' : 'text-[var(--slate)]'}`}>
                               {shift ? 'On the clock' : 'Off the clock'}
                             </span>
+                            {shift && (() => {
+                              const cat = parseEntryCategory(shift)
+                              return cat ? (
+                                <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${getCategoryBadgeColor(cat)}`}>
+                                  {getCategoryLabel(cat)}
+                                </span>
+                              ) : null
+                            })()}
                             {stale && <span className="rounded bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900">Stale shift</span>}
                           </div>
                           {shift ? (
@@ -1422,6 +1448,18 @@ export default function AttendanceTimeclockClient({
                             <Button type="button" size="sm" variant="secondary" onClick={() => openStaleShiftClose(shift, name)}>
                               Close stale shift
                             </Button>
+                          )}
+                          {!shift && (
+                            <select
+                              aria-label={`Clock-in category for ${name}`}
+                              value={clockInCategory}
+                              onChange={(e) => setClockInCategory(e.target.value)}
+                              className="h-9 rounded-lg border border-[var(--line)] bg-white px-2 text-xs focus:outline-none focus:ring-2 focus:ring-[var(--emerald)]"
+                            >
+                              {CLOCK_IN_CATEGORIES.map((cat) => (
+                                <option key={cat.value} value={cat.value}>{cat.label}</option>
+                              ))}
+                            </select>
                           )}
                           <Button type="button" size="sm" variant={shift ? 'secondary' : 'default'}
                             onClick={() => handleStaffClock(member.id, shift ? 'out' : 'in')} disabled={isPending}>
@@ -1448,6 +1486,7 @@ export default function AttendanceTimeclockClient({
                 <thead className="border-b border-[var(--line)] bg-slate-50/50 text-xs font-semibold text-slate-500 uppercase">
                   <tr>
                     <th className="px-5 py-3">Staff Member</th>
+                    <th className="px-4 py-3">Category</th>
                     <th className="px-4 py-3">Clock In</th>
                     <th className="px-4 py-3">Clock Out</th>
                     <th className="px-4 py-3">Duration</th>
@@ -1458,7 +1497,7 @@ export default function AttendanceTimeclockClient({
                 <tbody className="divide-y divide-[var(--line)]">
                   {staffEntries.length === 0 ? (
                     <tr>
-                      <td colSpan={6} className="p-8 text-center text-sm text-slate-500">
+                      <td colSpan={7} className="p-8 text-center text-sm text-slate-500">
                         No time clock entries recorded for this date.
                       </td>
                     </tr>
@@ -1471,6 +1510,7 @@ export default function AttendanceTimeclockClient({
                       const mins = computeShiftDurationMinutes(entry.clock_in_at, entry.clock_out_at)
                       const duration = formatShiftDuration(mins)
                       const wasEdited = Boolean(entry.edited_at)
+                      const entryCat = parseEntryCategory(entry)
 
                       const isStale = !entry.clock_out_at && isStaleShift(entry.clock_in_at, 10)
 
@@ -1478,6 +1518,11 @@ export default function AttendanceTimeclockClient({
                         <tr key={entry.id} className="hover:bg-slate-50">
                           <td className="px-5 py-3.5 font-medium text-slate-900">
                             {entry.staff_members?.name || entry.staff_members?.email || 'Staff'}
+                          </td>
+                          <td className="px-4 py-3.5">
+                            <span className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-semibold ${getCategoryBadgeColor(entryCat)}`}>
+                              {getCategoryLabel(entryCat)}
+                            </span>
                           </td>
                           <td className="px-4 py-3.5 text-slate-700">{inTime}</td>
                           <td className="px-4 py-3.5">
