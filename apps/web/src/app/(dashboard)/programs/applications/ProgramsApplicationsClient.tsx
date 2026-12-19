@@ -482,10 +482,20 @@ export default function ProgramsApplicationsClient({
                                       ? `Attending adult: ${app.caregiver_name}${app.caregiver_relationship ? ` (${app.caregiver_relationship})` : ''}`
                                       : `${app.caregiver_name} · ${app.caregiver_email}`}
                                   </p>
+                                  {app.deposit_status === 'paid' && (
+                                    <p className="mt-0.5 text-xs font-semibold text-emerald-600">
+                                      Deposit Credited (${Number(app.deposit_amount || 127).toFixed(2)} term offset)
+                                    </p>
+                                  )}
                                 </button>
 
                                 {/* Badges and Inline Actions */}
                                 <div className="flex shrink-0 flex-wrap items-center gap-2">
+                                  {app.deposit_status === 'paid' && (
+                                    <span className="inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700">
+                                      Deposit Credited (${Number(app.deposit_amount || 127).toFixed(2)} term offset)
+                                    </span>
+                                  )}
                                   {/* Status Badge */}
                                   <span
                                     className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium border ${
@@ -685,6 +695,11 @@ export default function ProgramsApplicationsClient({
                                       <p className="mt-1 font-medium text-[var(--navy)]">
                                         {app.deposit_status === 'paid' ? 'Paid' : 'Payment pending'} · ${Number(app.deposit_amount || 0).toFixed(2)}
                                       </p>
+                                      {app.deposit_status === 'paid' && (
+                                        <p className="mt-1 text-xs font-semibold text-emerald-600">
+                                          Deposit Credited (${Number(app.deposit_amount || 127).toFixed(2)} term offset)
+                                        </p>
+                                      )}
                                       {app.payment_reference && (
                                         <p className="mt-1 break-all text-xs text-slate-600">
                                           Reference: {app.payment_reference}

@@ -83,6 +83,64 @@ export const EXTENDED_AID_TIERS: ReadonlyArray<{
 
 const money = (value: number) => Math.round(Math.max(0, value) * 100) / 100
 
+export interface DepositOffsetResult {
+  termTuition: number
+  weeklyTuition: number
+  totalWeeks: number
+  depositAmount: number
+  depositPaid: boolean
+  depositCredit: number
+  creditedWeeks: number
+  remainingWeeks: number
+  remainingTermBalance: number
+  statementLineItem: string
+}
+
+export function calculateDepositTermOffset(params: {
+  termTuition: number
+  weeklyTuition?: number
+  totalWeeks?: number
+  depositAmount: number
+  depositPaid: boolean
+}): DepositOffsetResult {
+  const termTuition = money(params.termTuition)
+  const depositAmount = money(params.depositAmount)
+  const depositPaid = Boolean(params.depositPaid)
+  const totalWeeks = params.totalWeeks || 37
+  const weeklyTuition =
+    params.weeklyTuition !== undefined
+      ? money(params.weeklyTuition)
+      : totalWeeks > 0
+        ? money(termTuition / totalWeeks)
+        : 127
+
+  const depositCredit = depositPaid ? money(depositAmount) : 0
+  const creditedWeeks =
+    depositPaid && weeklyTuition
+      ? Math.round(depositCredit / weeklyTuition)
+      : depositPaid
+        ? 1
+        : 0
+  const remainingWeeks = Math.max(0, (params.totalWeeks || 37) - creditedWeeks)
+  const remainingTermBalance = money(termTuition - depositCredit)
+  const statementLineItem = depositPaid
+    ? `Registration Deposit Offset: -$${depositCredit.toFixed(2)} (1 Week Prepaid)`
+    : 'Deposit Pending'
+
+  return {
+    termTuition,
+    weeklyTuition,
+    totalWeeks,
+    depositAmount,
+    depositPaid,
+    depositCredit,
+    creditedWeeks,
+    remainingWeeks,
+    remainingTermBalance,
+    statementLineItem,
+  }
+}
+
 export function calculateProgramFinance(
   record: ProgramFinanceRecord,
   hourlyRate: number,
@@ -90,7 +148,12 @@ export function calculateProgramFinance(
   const allTiers = [...EXTENDED_AID_TIERS, ...AID_TIERS]
   const aidRate = allTiers.find((tier) => tier.value === record.aidTier)?.rate ?? 0
   const aidAmount = money(record.tuition * aidRate)
-  const depositCredit = record.depositStatus === 'paid' ? money(record.depositAmount) : 0
+  const depositOffset = calculateDepositTermOffset({
+    termTuition: record.tuition,
+    depositAmount: record.depositAmount,
+    depositPaid: record.depositStatus === 'paid',
+  })
+  const depositCredit = depositOffset.depositCredit
   const volunteerHours = money(
     record.workTradeEntries.reduce((sum, entry) => sum + Math.max(0, entry.hours), 0),
   )
@@ -101,6 +164,7 @@ export function calculateProgramFinance(
     aidRate,
     aidAmount,
     depositCredit,
+    depositOffset,
     volunteerHours,
     workTradeCredit,
     balanceDue,

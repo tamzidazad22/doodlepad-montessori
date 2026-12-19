@@ -5,6 +5,7 @@ import { loadTypescript } from './helpers/load-typescript.mjs'
 
 const {
   AID_TIERS,
+  calculateDepositTermOffset,
   calculateProgramFinance,
   formatProgramMoney,
   GRANT_COMPETENCY_OUTCOMES,
@@ -163,4 +164,49 @@ test('generateGrantReportCsv produces comprehensive 501(c)(3) CSV with all requi
   assert.match(csv, /Regenerative Agriculture & Soil Stewardship.*95%/)
   assert.match(csv, /Willow Smith/)
   assert.match(csv, /Soil bed prep/)
+})
+
+test('calculateDepositTermOffset credits 1-week deposit against term balance when paid (GG-102)', () => {
+  const result = calculateDepositTermOffset({
+    termTuition: 4699,
+    weeklyTuition: 127,
+    totalWeeks: 37,
+    depositAmount: 127,
+    depositPaid: true,
+  })
+
+  assert.equal(result.termTuition, 4699)
+  assert.equal(result.weeklyTuition, 127)
+  assert.equal(result.totalWeeks, 37)
+  assert.equal(result.depositAmount, 127)
+  assert.equal(result.depositPaid, true)
+  assert.equal(result.depositCredit, 127)
+  assert.equal(result.creditedWeeks, 1)
+  assert.equal(result.remainingWeeks, 36)
+  assert.equal(result.remainingTermBalance, 4572)
+  assert.equal(
+    result.statementLineItem,
+    'Registration Deposit Offset: -$127.00 (1 Week Prepaid)',
+  )
+})
+
+test('calculateDepositTermOffset retains full balance and weeks when deposit is pending (GG-102)', () => {
+  const result = calculateDepositTermOffset({
+    termTuition: 4699,
+    weeklyTuition: 127,
+    totalWeeks: 37,
+    depositAmount: 127,
+    depositPaid: false,
+  })
+
+  assert.equal(result.termTuition, 4699)
+  assert.equal(result.weeklyTuition, 127)
+  assert.equal(result.totalWeeks, 37)
+  assert.equal(result.depositAmount, 127)
+  assert.equal(result.depositPaid, false)
+  assert.equal(result.depositCredit, 0)
+  assert.equal(result.creditedWeeks, 0)
+  assert.equal(result.remainingWeeks, 37)
+  assert.equal(result.remainingTermBalance, 4699)
+  assert.equal(result.statementLineItem, 'Deposit Pending')
 })
