@@ -11,9 +11,11 @@ const buttonVariants = cva(
         default:
           'bg-[var(--navy)] text-white border-2 border-[var(--navy)] hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[3px_3px_0_var(--navy)] active:translate-x-0 active:translate-y-0 active:shadow-none transition-all',
         accent:
-          'bg-[var(--emerald)] text-white border-2 border-[var(--navy)] hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[3px_3px_0_var(--navy)] active:translate-x-0 active:translate-y-0 active:shadow-none transition-all',
+          'bg-[#701A75] text-white border-2 border-[var(--navy)] hover:bg-[#581C87] hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[3px_3px_0_var(--navy)] active:translate-x-0 active:translate-y-0 active:shadow-none transition-all',
+        cassis:
+          'bg-[#701A75] text-white border-2 border-[var(--navy)] hover:bg-[#581C87] hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[3px_3px_0_var(--navy)] active:translate-x-0 active:translate-y-0 active:shadow-none transition-all',
         emerald:
-          'bg-[var(--emerald)] text-white border-2 border-[var(--navy)] hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[3px_3px_0_var(--navy)] active:translate-x-0 active:translate-y-0 active:shadow-none transition-all',
+          'bg-[#701A75] text-white border-2 border-[var(--navy)] hover:bg-[#581C87] hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[3px_3px_0_var(--navy)] active:translate-x-0 active:translate-y-0 active:shadow-none transition-all',
         outline:
           'bg-white text-[var(--navy)] border-2 border-[var(--navy)] hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[3px_3px_0_var(--navy)] active:translate-x-0 active:translate-y-0 active:shadow-none transition-all',
         secondary:
@@ -23,7 +25,7 @@ const buttonVariants = cva(
         ghost:
           'text-[var(--slate)] hover:text-[var(--navy)] hover:bg-[var(--bg-soft)] transition-all',
         link:
-          'text-[var(--emerald-dark)] underline-offset-4 hover:underline shadow-none',
+          'text-[#701A75] underline-offset-4 hover:underline shadow-none',
       },
       size: {
         default: 'h-10 px-4 py-2',

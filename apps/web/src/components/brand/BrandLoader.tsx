@@ -62,10 +62,10 @@ const LOADER_STYLES = `
 
 @keyframes doodlepadGlow {
   0%, 100% {
-    filter: drop-shadow(0 0 4px rgba(16, 185, 129, 0.25));
+    filter: drop-shadow(0 0 4px rgba(112, 26, 117, 0.25));
   }
   50% {
-    filter: drop-shadow(0 0 12px rgba(16, 185, 129, 0.45));
+    filter: drop-shadow(0 0 12px rgba(112, 26, 117, 0.45));
   }
 }
 
@@ -146,8 +146,8 @@ const LOADER_STYLES = `
 
 /**
  * Doodlepad signature animated brand loading component.
- * Features the signature house-and-emerald-book mark with breathing float,
- * radiant emerald glow pulse, expanding ripple rings, and rhythmic typography.
+ * Features the signature house-and-cassis-book mark with breathing float,
+ * radiant cassis glow pulse, expanding ripple rings, and rhythmic typography.
  */
 export function BrandLoader({
   message,
@@ -160,7 +160,7 @@ export function BrandLoader({
   const config = SIZE_CONFIGS[size] || SIZE_CONFIGS.md
   const isDark = variant === 'dark'
   const houseStroke = isDark ? '#FFFFFF' : '#0F172A'
-  const bookStroke = '#10B981'
+  const bookStroke = '#701A75'
 
   // Variant typography colors
   const messageColor = isDark
@@ -203,16 +203,16 @@ export function BrandLoader({
           aria-hidden="true"
           className={`brand-loader-ripple-1 absolute rounded-full border pointer-events-none ${
             isDark
-              ? 'border-emerald-400/25 bg-emerald-400/10'
-              : 'border-emerald-500/25 bg-emerald-500/10'
+              ? 'border-[#701A75]/35 bg-[#701A75]/15'
+              : 'border-[#701A75]/25 bg-[#701A75]/10'
           } ${config.ripple1}`}
         />
         <div
           aria-hidden="true"
           className={`brand-loader-ripple-2 absolute rounded-full border pointer-events-none ${
             isDark
-              ? 'border-emerald-400/15'
-              : 'border-emerald-500/15'
+              ? 'border-[#701A75]/20'
+              : 'border-[#701A75]/15'
           } ${config.ripple2}`}
         />
 
@@ -240,7 +240,7 @@ export function BrandLoader({
             strokeLinecap="round"
             strokeLinejoin="round"
           />
-          {/* Emerald Book with Radiant Pulse */}
+          {/* Deep Cassis Book with Radiant Pulse */}
           <path
             className="brand-loader-book"
             d="M79 106Q99 96 119 106V144Q99 134 79 144V106ZM119 106Q139 96 159 106V144Q139 134 119 144V106Z"

@@ -11,8 +11,8 @@ type LogoProps = {
 }
 
 /**
- * Doodlepad Microschools logo — the approved "1E fine line" system.
- * Mark is inline SVG (navy house + emerald book); the wordmark is live text
+ * Doodlepad Montessori logo — the approved "1E fine line" system.
+ * Mark is inline SVG (navy house + deep cassis book); the wordmark is live text
  * in Plus Jakarta Sans so it always matches the product font.
  */
 export function Logo({
@@ -43,7 +43,7 @@ export function Logo({
   return (
     <span
       role="img"
-      aria-label="Doodlepad Microschools"
+      aria-label="Doodlepad Montessori"
       className={`inline-flex items-center ${className}`}
       style={{ gap: Math.round(height * 0.28) }}
     >
@@ -71,7 +71,7 @@ export function Logo({
         />
         <path
           d="M79 106Q99 96 119 106V144Q99 134 79 144V106ZM119 106Q139 96 159 106V144Q139 134 119 144V106Z"
-          stroke="#10B981"
+          stroke="#701A75"
           strokeWidth="8"
           strokeLinecap="round"
           strokeLinejoin="round"
@@ -83,7 +83,7 @@ export function Logo({
             Doodlepad
           </span>
           <span className="font-bold" style={subStyle}>
-            MICROSCHOOLS
+            MONTESSORI
           </span>
         </span>
       )}

@@ -15,12 +15,13 @@ export interface FolderTabsProps<T extends string = string> {
   activeTab: T
   onChange: (tabId: T) => void
   className?: string
-  accentColor?: 'emerald' | 'navy' | 'amber' | 'slate'
+  accentColor?: 'cassis' | 'emerald' | 'navy' | 'amber' | 'slate'
   size?: 'sm' | 'md'
   ariaLabel?: string
 }
 
 const accentClasses = {
+  cassis: 'border-t-[#701A75]',
   emerald: 'border-t-emerald-600',
   navy: 'border-t-[var(--navy)]',
   amber: 'border-t-amber-500',
@@ -37,7 +38,7 @@ export function FolderTabs<T extends string = string>({
   activeTab,
   onChange,
   className,
-  accentColor = 'emerald',
+  accentColor = 'cassis',
   size = 'md',
   ariaLabel = 'Page sections',
 }: FolderTabsProps<T>) {

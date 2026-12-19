@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 965 259" fill="none">
+  <defs>
+    <style>
+      @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@700;800&amp;display=swap');
+    </style>
+  </defs>
+
+  <!-- House + book mark -->
+  <g transform="translate(20, 20)">
+    <!-- House outline -->
+    <path
+      d="M10 114V55Q10 44 20 37L69 4Q78-2 87 4L136 37Q146 44 146 55V88"
+      stroke="#0F172A"
+      stroke-width="8"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <path
+      d="M10 114Q10 130 27 130H63"
+      stroke="#0F172A"
+      stroke-width="8"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <!-- Deep Cassis Fig book mark -->
+    <path
+      d="M79 106Q99 96 119 106V144Q99 134 79 144V106ZM119 106Q139 96 159 106V144Q139 134 119 144V106Z"
+      stroke="#701A75"
+      stroke-width="8"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+  </g>
+
+  <!-- Wordmark text -->
+  <text
+    x="230"
+    y="160"
+    font-family="'Plus Jakarta Sans', Arial, sans-serif"
+    font-size="130"
+    font-weight="800"
+    letter-spacing="-0.03em"
+    text-anchor="start"
+    fill="#0F172A"
+  >Doodlepad</text>
+
+  <!-- MONTESSORI subtext -->
+  <text
+    x="230"
+    y="218"
+    font-family="'Plus Jakarta Sans', Arial, sans-serif"
+    font-size="34"
+    font-weight="700"
+    letter-spacing="0.28em"
+    text-anchor="start"
+    fill="#64748B"
+  >MONTESSORI</text>
+</svg>
