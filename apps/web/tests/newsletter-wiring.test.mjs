@@ -99,9 +99,19 @@ test('page: operator only with the redirect and notice pattern', () => {
   assert.ok(existsSync(file('src/app/(dashboard)/newsletters/loading.tsx')))
 })
 
-test('client: 503 message, sending note, read-only sent, accessible status and counters', () => {
+test('client: 503 message, compact audience actions, read-only sent, accessible status and counters', () => {
   assert.match(client, /Broadcasts aren't switched on for this school yet\. Ask your Doodlepad administrator\./)
-  assert.match(client, /This draft has not been sent to families\./) // NL-2 replaced the NL-1 "Sending comes next" note
+  assert.match(client, /selectedAudienceSummary/)
+  assert.match(client, /aria-controls=\{`\$\{uid\}-audience-menu`\}/)
+  assert.match(client, /document\.addEventListener\('mousedown', handlePointerDown\)/)
+  assert.match(client, /Reaches ~\$\{known\.count\}/)
+  assert.match(client, /Custom groups/)
+  assert.match(client, /Specific people/)
+  assert.match(client, /Send me a test/)
+  assert.match(client, /Schedule send/)
+  assert.match(client, /Send to families/)
+  assert.doesNotMatch(client, /Select one or more segments\. Duplicate email addresses across segments are automatically merged\./)
+  assert.doesNotMatch(client, /This draft has not been sent to families\./)
   assert.match(client, /aria-live="polite"/)
   assert.match(client, /status === 'sent'/)
   assert.match(client, /readOnly=\{readOnly\}/)

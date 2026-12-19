@@ -7,6 +7,7 @@ import {
   ArrowUp,
   CalendarClock,
   Check,
+  ChevronDown,
   Copy,
   ExternalLink,
   FileText,
@@ -269,8 +270,26 @@ export default function NewslettersClient({
   const [schedDate, setSchedDate] = useState('')
   const [schedTime, setSchedTime] = useState('08:00')
   const [editingRichId, setEditingRichId] = useState<string | null>(null)
+  const [audienceMenuOpen, setAudienceMenuOpen] = useState(false)
+  const audienceMenuRef = useRef<HTMLDivElement>(null)
   const dialogRef = useRef<HTMLDialogElement>(null)
   const cancelRef = useRef<HTMLButtonElement>(null)
+
+  useEffect(() => {
+    if (!audienceMenuOpen) return
+    const handlePointerDown = (event: MouseEvent) => {
+      if (!audienceMenuRef.current?.contains(event.target as Node)) setAudienceMenuOpen(false)
+    }
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setAudienceMenuOpen(false)
+    }
+    document.addEventListener('mousedown', handlePointerDown)
+    document.addEventListener('keydown', handleKeyDown)
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown)
+      document.removeEventListener('keydown', handleKeyDown)
+    }
+  }, [audienceMenuOpen])
 
   // Setup form
   const [broadcastFormat, setBroadcastFormat] = useState<BroadcastFormat>('weekly_roundup')
@@ -976,6 +995,19 @@ export default function NewslettersClient({
           : known.count === 0
             ? 'There are no families to send this to yet.'
             : ''
+  const selectedAudienceCount = targetAudiences.length + targetGroupIds.length + targetProgramIds.length
+  const selectedAudienceSummary = (() => {
+    if (selectedAudienceCount === 1) {
+      const audienceKey = targetAudiences[0]
+      if (audienceKey) return TARGET_AUDIENCE_OPTIONS.find((option) => option.key === audienceKey)?.label ?? 'Target audience'
+      const groupId = targetGroupIds[0]
+      if (groupId) return audienceGroups.find((group) => group.id === groupId)?.name ?? 'Custom group'
+      const programId = targetProgramIds[0]
+      return programs.find((program) => program.id === programId)?.name ?? 'Program'
+    }
+    if (targetAudiences.includes('enrolled')) return `Active Enrolled Families + ${selectedAudienceCount - 1} more`
+    return `${selectedAudienceCount} audiences selected`
+  })()
   const audienceName = editing?.classId ? className(editing.classId) : 'All families'
 
   return (
@@ -1602,208 +1634,192 @@ export default function NewslettersClient({
               </p>
             </div>
           ) : (
-            <div className="space-y-4 rounded-[12px] border border-slate-200 bg-[#F8FAFC] px-4 py-4 text-sm text-[#0F172A] shadow-sm">
-              <div>
-                <p className="font-bold">Target audiences</p>
-                <p className="text-xs text-[#64748B]">
-                  Select one or more segments. Duplicate email addresses across segments are automatically merged.
-                </p>
-                <div className="mt-2.5 flex flex-wrap gap-2">
-                  {TARGET_AUDIENCE_OPTIONS.map((opt) => {
-                    const selected = targetAudiences.includes(opt.key)
-                    return (
-                      <button
-                        key={opt.key}
-                        type="button"
-                        aria-pressed={selected}
-                        onClick={() => toggleTargetAudience(opt.key)}
-                        className={`inline-flex items-center gap-2 rounded-[6px] border-2 px-3 py-1.5 text-xs font-bold transition-all ${
-                          selected
-                            ? 'border-[#0F172A] bg-[#ECFDF5] text-[#0E9E72] shadow-[2px_2px_0_#0F172A]'
-                            : 'border-[#CBD5E1] bg-white text-[#0F172A] hover:border-[#0F172A]'
-                        }`}
-                      >
-                        {selected && <span className="h-2 w-2 rounded-[1px] bg-[#10B981]" aria-hidden="true" />}
-                        {opt.label}
-                      </button>
-                    )
-                  })}
-                </div>
-              </div>
-              {programs.length > 0 && (
-                <div className="border-t border-[#E2E8F0] pt-3">
-                  <p className="text-xs font-bold uppercase tracking-wider text-[#64748B]">
-                    Programs ({programs.length})
-                  </p>
-                  <p className="mt-0.5 text-xs text-[#64748B]">
-                    Filter families by program, or pick specific people within a program.
-                  </p>
-                  <div className="mt-2.5 flex flex-wrap gap-2">
-                    {programs.map((prog) => {
-                      const selected = targetProgramIds.includes(prog.id)
-                      return (
-                        <button
-                          key={prog.id}
-                          type="button"
-                          aria-pressed={selected}
-                          onClick={() => toggleTargetProgram(prog.id)}
-                          className={`inline-flex items-center gap-2 rounded-[6px] border-2 px-3 py-1.5 text-xs font-bold transition-all ${
-                            selected
-                              ? 'border-[#0F172A] bg-[#ECFDF5] text-[#0E9E72] shadow-[2px_2px_0_#0F172A]'
-                              : 'border-[#CBD5E1] bg-white text-[#0F172A] hover:border-[#0F172A]'
-                          }`}
-                        >
-                          {selected && <span className="h-2 w-2 rounded-[1px] bg-[#10B981]" aria-hidden="true" />}
-                          {prog.name}
-                        </button>
-                      )
-                    })}
-                  </div>
+            <div className="rounded-[12px] border border-[var(--line)] bg-white p-3 shadow-sm">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <div ref={audienceMenuRef} className="relative min-w-0 grow sm:grow-0">
+                  <button
+                    type="button"
+                    aria-haspopup="true"
+                    aria-expanded={audienceMenuOpen}
+                    aria-controls={`${uid}-audience-menu`}
+                    onClick={() => setAudienceMenuOpen((open) => !open)}
+                    className="flex min-h-10 w-full min-w-0 items-center gap-2 rounded-[7px] border border-[#CBD5E1] bg-white px-3 py-2 text-left text-sm text-[var(--navy)] transition-colors hover:border-[#94A3B8] hover:bg-[var(--bg)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--emerald)] sm:w-auto sm:max-w-md"
+                  >
+                    <Users className="h-4 w-4 shrink-0 text-[var(--slate)]" aria-hidden="true" />
+                    <span className="min-w-0 flex-1 truncate font-semibold">{selectedAudienceSummary}</span>
+                    <span className="shrink-0 rounded-full bg-[var(--emerald-tint)] px-2 py-0.5 text-xs font-semibold text-[#0E7F5C]">
+                      {known ? `Reaches ~${known.count}` : audienceNow === null ? 'Checking reach…' : 'Reach unavailable'}
+                    </span>
+                    <ChevronDown
+                      className={`h-4 w-4 shrink-0 text-[var(--slate)] transition-transform ${audienceMenuOpen ? 'rotate-180' : ''}`}
+                      aria-hidden="true"
+                    />
+                  </button>
 
-                  {targetProgramIds.map((progId) => {
-                    const prog = programs.find((p) => p.id === progId)
-                    if (!prog) return null
-                    const members = programMembers[progId] || []
-                    const selectedAddresses = selectedProgramMemberKeys[progId] ?? getProgramAllAddresses(progId)
-                    const peopleCount = members.length
-                    const isPickerOpen = openProgramPickerId === progId
+                  {audienceMenuOpen && (
+                    <div
+                      id={`${uid}-audience-menu`}
+                      aria-label="Target audience options"
+                      className="absolute left-0 top-full z-20 mt-2 max-h-[70vh] w-[min(20rem,calc(100vw-2rem))] overflow-y-auto rounded-[12px] border border-[var(--line)] bg-white p-2 shadow-lg"
+                    >
+                      <p className="px-2 pb-1.5 pt-1 text-xs font-bold uppercase tracking-wider text-[var(--slate)]">Audience segments</p>
+                      <div className="space-y-0.5">
+                        {TARGET_AUDIENCE_OPTIONS.map((option) => {
+                          const checked = targetAudiences.includes(option.key)
+                          return (
+                            <label
+                              key={option.key}
+                              className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-2 text-sm hover:bg-[var(--bg-soft)]"
+                            >
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                onChange={() => toggleTargetAudience(option.key)}
+                                className="h-4 w-4 rounded border-[#CBD5E1] text-[#0E9E72] focus:ring-[var(--emerald)]"
+                              />
+                              <span className="font-medium text-[var(--navy)]">{option.label}</span>
+                            </label>
+                          )
+                        })}
+                      </div>
 
-                    return (
-                      <div key={`picker-${progId}`} className="mt-2.5 rounded-[8px] border border-[#CBD5E1] bg-white p-3 shadow-sm">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <button
-                            type="button"
-                            onClick={() => setOpenProgramPickerId(isPickerOpen ? null : progId)}
-                            className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0F172A] hover:text-[#0E9E72] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--emerald)]"
-                          >
-                            <span>👥 Pick specific people in {prog.name} ({peopleCount > 0 ? `${selectedAddresses.length}/${peopleCount}` : peopleCount})</span>
-                            <span className="text-[10px] text-[#64748B]">
-                              {isPickerOpen ? '▲ Hide' : '▼ Show'}
-                            </span>
-                          </button>
-                          {isPickerOpen && peopleCount > 0 && (
-                            <div className="flex items-center gap-2 text-xs">
-                              <button
-                                type="button"
-                                onClick={() => selectAllProgramMembers(progId)}
-                                className="font-medium text-[#0E9E72] hover:underline"
+                      {audienceGroups.length > 0 && (
+                        <div className="mt-2 border-t border-[var(--line)] pt-2">
+                          <p className="px-2 pb-1.5 text-xs font-bold uppercase tracking-wider text-[var(--slate)]">Custom groups</p>
+                          <div className="space-y-0.5">
+                            {audienceGroups.map((group) => (
+                              <label
+                                key={group.id}
+                                className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-2 text-sm hover:bg-[var(--bg-soft)]"
                               >
-                                Select all
-                              </button>
-                              <span className="text-[#CBD5E1]">|</span>
-                              <button
-                                type="button"
-                                onClick={() => deselectAllProgramMembers(progId)}
-                                className="font-medium text-[#64748B] hover:underline"
-                              >
-                                Deselect all
-                              </button>
-                            </div>
-                          )}
+                                <input
+                                  type="checkbox"
+                                  checked={targetGroupIds.includes(group.id)}
+                                  onChange={() => toggleTargetGroup(group.id)}
+                                  className="h-4 w-4 rounded border-[#CBD5E1] text-[#0E9E72] focus:ring-[var(--emerald)]"
+                                />
+                                <span className="min-w-0 flex-1 truncate font-medium text-[var(--navy)]">{group.name}</span>
+                                <span className="text-xs text-[var(--slate)]">{group.members.length}</span>
+                              </label>
+                            ))}
+                          </div>
                         </div>
+                      )}
 
-                        {isPickerOpen && (
-                          <div className="mt-2.5 border-t border-[#F1F5F9] pt-2">
-                            {loadingProgramMembers ? (
-                              <p className="py-2 text-xs text-[#64748B]">Loading people in {prog.name}...</p>
-                            ) : members.length === 0 ? (
-                              <p className="py-2 text-xs text-[#64748B]">No active families found in {prog.name}.</p>
-                            ) : (
-                              <div className="max-h-52 space-y-1.5 overflow-y-auto pr-1">
-                                {members.map((m) => {
-                                  const checked = isProgramMemberSelected(progId, m.address)
-                                  return (
-                                    <label
-                                      key={`${m.id}-${m.address}`}
-                                      className="flex cursor-pointer items-center justify-between gap-2 rounded-[6px] border border-transparent px-2 py-1 text-xs hover:border-[#E2E8F0] hover:bg-[#F8FAFC]"
-                                    >
-                                      <div className="flex items-center gap-2 min-w-0">
-                                        <input
-                                          type="checkbox"
-                                          checked={checked}
-                                          onChange={() => toggleProgramMemberAddress(progId, m.address)}
-                                          className="h-3.5 w-3.5 rounded border-[#CBD5E1] text-[#0E9E72] focus:ring-[var(--emerald)]"
-                                        />
-                                        <span className="font-semibold text-[#0F172A] truncate">
-                                          {m.studentName}
+                      {programs.length > 0 && (
+                        <div className="mt-2 border-t border-[var(--line)] pt-2">
+                          <p className="px-2 pb-1.5 text-xs font-bold uppercase tracking-wider text-[var(--slate)]">Programs</p>
+                          <div className="space-y-1">
+                            {programs.map((program) => {
+                              const checked = targetProgramIds.includes(program.id)
+                              const members = programMembers[program.id] || []
+                              const selectedAddresses = selectedProgramMemberKeys[program.id] ?? getProgramAllAddresses(program.id)
+                              const isPickerOpen = openProgramPickerId === program.id
+                              return (
+                                <div key={program.id} className="rounded-lg hover:bg-[var(--bg-soft)]">
+                                  <div className="flex items-center gap-2 px-2 py-2">
+                                    <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 text-sm">
+                                      <input
+                                        type="checkbox"
+                                        checked={checked}
+                                        onChange={() => toggleTargetProgram(program.id)}
+                                        className="h-4 w-4 rounded border-[#CBD5E1] text-[#0E9E72] focus:ring-[var(--emerald)]"
+                                      />
+                                      <span className="truncate font-medium text-[var(--navy)]">{program.name}</span>
+                                    </label>
+                                    {checked && (
+                                      <button
+                                        type="button"
+                                        aria-expanded={isPickerOpen}
+                                        onClick={() => setOpenProgramPickerId(isPickerOpen ? null : program.id)}
+                                        className="shrink-0 rounded-md px-1.5 py-1 text-xs font-semibold text-[#0E7F5C] hover:bg-[var(--emerald-tint)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--emerald)]"
+                                      >
+                                        {isPickerOpen ? 'Done' : `${selectedAddresses.length}/${members.length} people`}
+                                      </button>
+                                    )}
+                                  </div>
+
+                                  {checked && isPickerOpen && (
+                                    <div className="mx-2 mb-2 rounded-lg border border-[var(--line)] bg-white p-2">
+                                      <div className="flex items-center justify-between gap-2 px-1 pb-1.5 text-xs">
+                                        <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--navy)]">
+                                          <Users className="h-3.5 w-3.5" aria-hidden="true" /> Specific people
                                         </span>
-                                        {m.familyName && (
-                                          <span className="text-[#64748B] truncate">
-                                            ({m.familyName})
+                                        {members.length > 0 && (
+                                          <span className="flex gap-2">
+                                            <button type="button" onClick={() => selectAllProgramMembers(program.id)} className="font-semibold text-[#0E7F5C] hover:underline">
+                                              All
+                                            </button>
+                                            <button type="button" onClick={() => deselectAllProgramMembers(program.id)} className="font-semibold text-[var(--slate)] hover:underline">
+                                              None
+                                            </button>
                                           </span>
                                         )}
                                       </div>
-                                      <div className="flex items-center gap-2 shrink-0">
-                                        <span className="rounded bg-[#F1F5F9] px-1.5 py-0.5 text-[10px] font-medium text-[#475569]">
-                                          {m.className}
-                                        </span>
-                                        <span className="text-[#94A3B8] text-[11px]">
-                                          {m.address}
-                                        </span>
-                                      </div>
-                                    </label>
-                                  )
-                                })}
-                              </div>
-                            )}
+                                      {loadingProgramMembers ? (
+                                        <p className="px-1 py-2 text-xs text-[var(--slate)]">Loading people…</p>
+                                      ) : members.length === 0 ? (
+                                        <p className="px-1 py-2 text-xs text-[var(--slate)]">No active families found.</p>
+                                      ) : (
+                                        <div className="max-h-48 space-y-0.5 overflow-y-auto">
+                                          {members.map((member) => (
+                                            <label
+                                              key={`${member.id}-${member.address}`}
+                                              className="flex cursor-pointer items-center gap-2 rounded-md px-1.5 py-1.5 text-xs hover:bg-[var(--bg-soft)]"
+                                            >
+                                              <input
+                                                type="checkbox"
+                                                checked={isProgramMemberSelected(program.id, member.address)}
+                                                onChange={() => toggleProgramMemberAddress(program.id, member.address)}
+                                                className="h-3.5 w-3.5 rounded border-[#CBD5E1] text-[#0E9E72] focus:ring-[var(--emerald)]"
+                                              />
+                                              <span className="min-w-0 flex-1 truncate font-semibold text-[var(--navy)]">
+                                                {member.studentName}{member.familyName ? ` (${member.familyName})` : ''}
+                                              </span>
+                                              <span className="shrink-0 text-[var(--slate)]">{member.className}</span>
+                                            </label>
+                                          ))}
+                                        </div>
+                                      )}
+                                    </div>
+                                  )}
+                                </div>
+                              )
+                            })}
                           </div>
-                        )}
-                      </div>
-                    )
-                  })}
-                </div>
-              )}
-              {audienceGroups.length > 0 && (
-                <div className="border-t border-[#E2E8F0] pt-3">
-                  <p className="text-xs font-bold uppercase tracking-wider text-[#64748B]">Custom audience groups</p>
-                  <div className="mt-2 flex flex-wrap gap-2">
-                    {audienceGroups.map((group) => {
-                      const selected = targetGroupIds.includes(group.id)
-                      return (
-                        <button
-                          key={group.id}
-                          type="button"
-                          aria-pressed={selected}
-                          onClick={() => toggleTargetGroup(group.id)}
-                          className={`inline-flex items-center gap-2 rounded-[6px] border-2 px-3 py-1.5 text-xs font-bold transition-all ${
-                            selected
-                              ? 'border-[#0F172A] bg-[#ECFDF5] text-[#0E9E72] shadow-[2px_2px_0_#0F172A]'
-                              : 'border-[#CBD5E1] bg-white text-[#0F172A] hover:border-[#0F172A]'
-                          }`}
-                        >
-                          {selected && <span className="h-2 w-2 rounded-[1px] bg-[#10B981]" aria-hidden="true" />}
-                          {group.name} ({group.members.length})
-                        </button>
-                      )
-                    })}
-                  </div>
-                </div>
-              )}
-              <div className="border-t border-[#E2E8F0] pt-3">
-                <p className="text-xs font-medium text-[#64748B]">This draft has not been sent to families.</p>
-                <div className="mt-3 flex flex-wrap gap-2.5">
-                  <button
-                    type="button"
-                    className={btnOutline}
-                    onClick={() => void sendTest()}
-                    disabled={busy || dirty || !editing.id}
-                  >
-                    Send me a test
-                  </button>
-                  <button type="button" className={btnPrimary} onClick={() => setConfirming(true)} disabled={busy || sendBlocked !== ''}>
-                    <Send className="h-4 w-4" aria-hidden="true" /> Send to families
-                  </button>
-                  {scheduleAvailable && (
-                    <button type="button" className={btnOutline} onClick={startScheduling} disabled={busy || sendBlocked !== ''}>
-                      <CalendarClock className="h-4 w-4" aria-hidden="true" /> Schedule send
-                    </button>
+                        </div>
+                      )}
+                    </div>
                   )}
                 </div>
-                <p className="mt-2 text-xs text-[var(--slate)]">
-                  {sendBlocked ||
-                    `This would reach ${families(known?.count ?? 0)}${known?.capped ? ' (the first 200; one broadcast reaches up to 200 families)' : ''}.${scheduleAvailable ? ' If you schedule it, this is an estimate: families are checked again when it is sent. ' : ' '}A test goes only to your own email.`}
-                </p>
+
+                <button
+                  type="button"
+                  className={btnOutline}
+                  onClick={() => void sendTest()}
+                  disabled={busy || dirty || !editing.id}
+                >
+                  <Mail className="h-4 w-4" aria-hidden="true" /> Send me a test
+                </button>
+                {scheduleAvailable && (
+                  <button type="button" className={btnOutline} onClick={startScheduling} disabled={busy || sendBlocked !== ''}>
+                    <CalendarClock className="h-4 w-4" aria-hidden="true" /> Schedule send
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="inline-flex items-center justify-center gap-2 rounded-[7px] border-2 border-[#0E7F5C] bg-[#0E9E72] px-4 py-2 text-sm font-bold text-white shadow-[3px_3px_0_#0E7F5C] transition-all hover:-translate-x-0.5 hover:-translate-y-0.5 hover:bg-[#0E7F5C] hover:shadow-[5px_5px_0_#0E7F5C] active:translate-x-0 active:translate-y-0 active:shadow-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--emerald)] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 disabled:translate-x-0 disabled:translate-y-0 disabled:shadow-none"
+                  onClick={() => setConfirming(true)}
+                  disabled={busy || sendBlocked !== ''}
+                >
+                  <Send className="h-4 w-4" aria-hidden="true" /> Send to families
+                </button>
               </div>
+              {(sendBlocked || known?.capped) && (
+                <p className={`mt-2 text-xs ${sendBlocked ? 'text-[var(--slate)]' : 'text-amber-700'}`} aria-live="polite">
+                  {sendBlocked || 'This broadcast reaches the first 200 matching families.'}
+                </p>
+              )}
             </div>
           )}
 
