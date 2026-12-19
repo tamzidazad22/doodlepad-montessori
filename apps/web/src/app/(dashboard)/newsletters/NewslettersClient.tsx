@@ -275,6 +275,8 @@ export default function NewslettersClient({
   // Setup form
   const [broadcastFormat, setBroadcastFormat] = useState<BroadcastFormat>('weekly_roundup')
   const [campaignTitle, setCampaignTitle] = useState('')
+  const [manualNewsletterTitle, setManualNewsletterTitle] = useState('School Newsletter')
+  const [manualBuildMode, setManualBuildMode] = useState<'blank' | 'fetch'>('blank')
   const [preset, setPreset] = useState<'this_week' | 'last_week' | 'this_month' | 'custom'>('this_week')
   const initial = presetRange('this_week', today) ?? { from: today, to: today }
   const [from, setFrom] = useState(initial.from)
@@ -568,6 +570,8 @@ export default function NewslettersClient({
     setBroadcastFormat(format)
     setCreationMethod(null)
     setCampaignTitle('')
+    setManualNewsletterTitle('School Newsletter')
+    setManualBuildMode('blank')
     setPreset('this_week')
     setFrom(initial.from)
     setTo(initial.to)
@@ -621,6 +625,30 @@ export default function NewslettersClient({
     })
     setSavedSnapshot('')
     setScreen({ kind: 'edit' })
+  }
+
+  function startBlankNewsletter() {
+    const title = manualNewsletterTitle.trim() || 'School Newsletter'
+    setStatus(null)
+    setEditing({
+      id: null,
+      version: 0,
+      status: 'draft',
+      title,
+      dateFrom: initial.from,
+      dateTo: initial.to,
+      classId: audience,
+      sections: [
+        { id: 'text-1', kind: 'text', heading: 'Welcome', body: '' },
+        { id: 'text-2', kind: 'text', heading: 'Highlights', body: '' },
+      ],
+      notes: [],
+      sentAt: null,
+      recipientCount: null,
+    })
+    setSavedSnapshot('')
+    setScreen({ kind: 'edit' })
+    setStatus({ tone: 'ok', text: 'Blank newsletter created. Add your content, then save when it is ready.' })
   }
 
   useEffect(() => {
@@ -1196,11 +1224,11 @@ export default function NewslettersClient({
             </button>
             <button type="button" onClick={() => setCreationMethod('manual')} className={methodCard}>
               <FileText className="mb-2 h-5 w-5 text-[var(--slate)]" aria-hidden="true" />
-              <span className="block text-sm font-bold text-[var(--navy)]">Create from scratch</span>
+              <span className="block text-sm font-bold text-[var(--navy)]">Build manually</span>
               <span className="mt-1 block text-xs text-[var(--slate)]">
                 {broadcastFormat === 'campaign'
                   ? 'Start a blank campaign and write your own announcement.'
-                  : 'Choose dates and a class to build a draft from your school data.'}
+                  : 'Choose whether to fetch content from available information or start with a blank slate.'}
               </span>
             </button>
           </div>
@@ -1354,94 +1382,164 @@ export default function NewslettersClient({
       )}
 
       {screen.kind === 'setup' && broadcastFormat === 'weekly_roundup' && creationMethod === 'manual' && (
-        <section className={card} aria-labelledby={`${uid}-setup`}>
-          <h2 id={`${uid}-setup`} className="text-base font-bold text-[var(--navy)]">
-            Build a draft
-          </h2>
-          <fieldset className="mt-4">
-            <legend className="text-sm font-semibold text-[var(--navy)]">Dates to cover</legend>
-            <div className="mt-2 flex flex-wrap gap-2">
-              {(
-                [
-                  ['this_week', 'This week'],
-                  ['last_week', 'Last week'],
-                  ['this_month', 'This month'],
-                  ['custom', 'Custom'],
-                ] as const
-              ).map(([key, label]) => (
-                <button
-                  key={key}
-                  type="button"
-                  aria-pressed={preset === key}
-                  onClick={() => choosePreset(key)}
-                  className={`rounded-[7px] border px-3 py-2 text-sm font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--emerald)] ${
-                    preset === key
-                      ? 'border-2 border-[#0F172A] bg-[#ECFDF5] text-[#0E9E72]'
-                      : 'border-[#CBD5E1] bg-white text-[#0F172A] hover:bg-[#F1F5F9]'
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-            <div className="mt-3 grid gap-3 sm:grid-cols-2">
-              <label className="block text-sm font-medium text-[var(--navy)]">
-                From
-                <input
-                  type="date"
-                  className={`${field} mt-1`}
-                  value={from}
-                  onChange={(e) => {
-                    setFrom(e.target.value)
-                    setPreset('custom')
-                  }}
-                />
-              </label>
-              <label className="block text-sm font-medium text-[var(--navy)]">
-                To
-                <input
-                  type="date"
-                  className={`${field} mt-1`}
-                  value={to}
-                  onChange={(e) => {
-                    setTo(e.target.value)
-                    setPreset('custom')
-                  }}
-                />
-              </label>
-            </div>
-            <p className="mt-2 text-xs text-[var(--slate)]">Up to 93 days, so a weekly or a monthly broadcast both work.</p>
-          </fieldset>
-          <label className="mt-4 block text-sm font-medium text-[var(--navy)]">
-            Who is it for?
-            <select className={`${field} mt-1`} value={audience} onChange={(e) => setAudience(e.target.value)}>
-              <option value="">All families</option>
-              {classes.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          {externalContacts.length > 0 && (
-            <p className="mt-2 text-xs text-[var(--slate)]">
-              {externalContacts.length} external {externalContacts.length === 1 ? 'contact' : 'contacts'} in your subscriber segments. You can target them in the next step.
+        <section className={`${card} space-y-5`} aria-labelledby={`${uid}-setup`}>
+          <div>
+            <h2 id={`${uid}-setup`} className="text-base font-bold text-[var(--navy)]">
+              Build manually
+            </h2>
+            <p className="mt-1 text-sm text-[var(--slate)]">
+              Choose whether to start with an empty newsletter or fetch highlights from your school information.
             </p>
-          )}
-          <p className="mt-3 text-xs text-[var(--slate)]">
-            Drafts only use whole-class facts, such as activity titles
-            {sectionSettings.weeklyThemeEnabled ? ', the weekly theme' : ''}
-            {sectionSettings.skillsEnabled ? ' and skills practised' : ''}. No child names, notes or attendance.
-          </p>
-          <NewsletterSectionSettings settings={sectionSettings} onSaved={setSectionSettings} />
-          <div className="mt-4 flex flex-wrap gap-2">
-            <button type="button" className={btnPrimary} onClick={() => void buildDraft()} disabled={busy}>
-              {busy ? 'Building...' : 'Build draft'}
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-2" role="group" aria-label="Manual newsletter starting point">
+            <button
+              type="button"
+              aria-pressed={manualBuildMode === 'blank'}
+              disabled={busy}
+              onClick={() => setManualBuildMode('blank')}
+              className={`${methodCard} ${
+                manualBuildMode === 'blank' ? 'border-[var(--emerald)] bg-[var(--emerald-tint)]' : ''
+              }`}
+            >
+              <FileText className="mb-2 h-5 w-5 text-[var(--slate)]" aria-hidden="true" />
+              <span className="block text-sm font-bold text-[var(--navy)]">Start with a blank slate</span>
+              <span className="mt-1 block text-xs text-[var(--slate)]">
+                Start with an empty newsletter and compose your own sections.
+              </span>
             </button>
-            <button type="button" className={btnSecondary} onClick={() => setScreen({ kind: 'list' })} disabled={busy}>
-              Cancel
+            <button
+              type="button"
+              aria-pressed={manualBuildMode === 'fetch'}
+              disabled={busy}
+              onClick={() => setManualBuildMode('fetch')}
+              className={`${methodCard} ${
+                manualBuildMode === 'fetch' ? 'border-[var(--emerald)] bg-[var(--emerald-tint)]' : ''
+              }`}
+            >
+              <CalendarClock className="mb-2 h-5 w-5 text-[var(--slate)]" aria-hidden="true" />
+              <span className="block text-sm font-bold text-[var(--navy)]">Fetch from available information</span>
+              <span className="mt-1 block text-xs text-[var(--slate)]">
+                Auto-fill classroom highlights, weekly themes, and skills recorded in your school data.
+              </span>
             </button>
           </div>
+
+          {manualBuildMode === 'blank' ? (
+            <div className="space-y-4 rounded-[12px] border border-[var(--line)] bg-[var(--bg)] p-4">
+              <label className="block max-w-xl text-sm font-medium text-[var(--navy)]">
+                Newsletter title
+                <input
+                  type="text"
+                  value={manualNewsletterTitle}
+                  maxLength={MAX_TITLE_LENGTH}
+                  onChange={(e) => setManualNewsletterTitle(e.target.value)}
+                  placeholder="e.g., Winter Term Community Newsletter"
+                  className={`${field} mt-1`}
+                />
+              </label>
+              <label className="block max-w-xl text-sm font-medium text-[var(--navy)]">
+                Who is it for?
+                <select className={`${field} mt-1`} value={audience} onChange={(e) => setAudience(e.target.value)}>
+                  <option value="">All families</option>
+                  {classes.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button type="button" className={btnPrimary} onClick={startBlankNewsletter} disabled={busy}>
+                Create blank newsletter
+              </button>
+            </div>
+          ) : (
+            <div className="rounded-[12px] border border-[var(--line)] bg-[var(--bg)] p-4">
+              <fieldset>
+                <legend className="text-sm font-semibold text-[var(--navy)]">Dates to cover</legend>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {(
+                    [
+                      ['this_week', 'This week'],
+                      ['last_week', 'Last week'],
+                      ['this_month', 'This month'],
+                      ['custom', 'Custom'],
+                    ] as const
+                  ).map(([key, label]) => (
+                    <button
+                      key={key}
+                      type="button"
+                      aria-pressed={preset === key}
+                      onClick={() => choosePreset(key)}
+                      className={`rounded-[7px] border px-3 py-2 text-sm font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--emerald)] ${
+                        preset === key
+                          ? 'border-2 border-[#0F172A] bg-[#ECFDF5] text-[#0E9E72]'
+                          : 'border-[#CBD5E1] bg-white text-[#0F172A] hover:bg-[#F1F5F9]'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                  <label className="block text-sm font-medium text-[var(--navy)]">
+                    From
+                    <input
+                      type="date"
+                      className={`${field} mt-1`}
+                      value={from}
+                      onChange={(e) => {
+                        setFrom(e.target.value)
+                        setPreset('custom')
+                      }}
+                    />
+                  </label>
+                  <label className="block text-sm font-medium text-[var(--navy)]">
+                    To
+                    <input
+                      type="date"
+                      className={`${field} mt-1`}
+                      value={to}
+                      onChange={(e) => {
+                        setTo(e.target.value)
+                        setPreset('custom')
+                      }}
+                    />
+                  </label>
+                </div>
+                <p className="mt-2 text-xs text-[var(--slate)]">Up to 93 days, so a weekly or a monthly broadcast both work.</p>
+              </fieldset>
+              <label className="mt-4 block text-sm font-medium text-[var(--navy)]">
+                Who is it for?
+                <select className={`${field} mt-1`} value={audience} onChange={(e) => setAudience(e.target.value)}>
+                  <option value="">All families</option>
+                  {classes.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {externalContacts.length > 0 && (
+                <p className="mt-2 text-xs text-[var(--slate)]">
+                  {externalContacts.length} external {externalContacts.length === 1 ? 'contact' : 'contacts'} in your subscriber segments. You can target them in the next step.
+                </p>
+              )}
+              <p className="mt-3 text-xs text-[var(--slate)]">
+                Drafts only use whole-class facts, such as activity titles
+                {sectionSettings.weeklyThemeEnabled ? ', the weekly theme' : ''}
+                {sectionSettings.skillsEnabled ? ' and skills practised' : ''}. No child names, notes or attendance.
+              </p>
+              <NewsletterSectionSettings settings={sectionSettings} onSaved={setSectionSettings} />
+              <button type="button" className={`${btnPrimary} mt-4`} onClick={() => void buildDraft()} disabled={busy}>
+                {busy ? 'Fetching...' : 'Fetch & build draft'}
+              </button>
+            </div>
+          )}
+
+          <button type="button" className={btnSecondary} onClick={() => setScreen({ kind: 'list' })} disabled={busy}>
+            Cancel
+          </button>
         </section>
       )}
 
