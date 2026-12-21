@@ -1,3 +1,4 @@
+import { createClient as createSupabaseClient } from '@supabase/supabase-js'
 import { PostgresClient } from '../db-query-builder.ts'
 import {
   createAuthUser,
@@ -15,52 +16,150 @@ function authError(error: unknown) {
   return { message: value?.message || 'Authentication operation failed.', code: value?.code || 'AUTH_ERROR' }
 }
 
+function getSupabaseAdmin() {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim()
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()
+  if (!url || !key) return null
+  return createSupabaseClient(url, key, {
+    auth: { autoRefreshToken: false, persistSession: false },
+  })
+}
+
+async function listAllSupabaseUsers(supabase: ReturnType<typeof createSupabaseClient>) {
+  const allUsers: any[] = []
+  let page = 1
+  const perPage = 1000
+  while (true) {
+    const { data, error } = await supabase.auth.admin.listUsers({ page, perPage })
+    if (error) throw error
+    if (!data.users?.length) break
+    allUsers.push(...data.users)
+    if (data.users.length < perPage) break
+    page++
+  }
+  return allUsers
+}
+
 // Service-role client bypasses RLS. Callers must retain explicit school_id filters.
 export function createAdminClient(): SupabaseClient {
   const client = new PostgresClient({ role: 'service_role', userId: null }) as any
   client.storage = createStorageAdapter()
-  client.auth = {
-    admin: {
-      async listUsers(options: { page?: number; perPage?: number } = {}) {
-        try {
-          return { data: { users: await listAuthUsers(options.page, options.perPage) }, error: null }
-        } catch (error) {
-          return { data: { users: [] }, error: authError(error) }
-        }
+
+  const supabase = getSupabaseAdmin()
+
+  if (supabase) {
+    client.auth = {
+      admin: {
+        async listUsers(options: { page?: number; perPage?: number } = {}) {
+          try {
+            if (!options.page && !options.perPage) {
+              return { data: { users: await listAllSupabaseUsers(supabase) }, error: null }
+            }
+            const { data, error } = await supabase.auth.admin.listUsers({
+              page: options.page ?? 1,
+              perPage: options.perPage ?? 50,
+            })
+            if (error) return { data: { users: [] }, error: authError(error) }
+            return { data: { users: data.users }, error: null }
+          } catch (error) {
+            return { data: { users: [] }, error: authError(error) }
+          }
+        },
+        async getUserById(id: string) {
+          try {
+            const { data, error } = await supabase.auth.admin.getUserById(id)
+            if (error) return { data: { user: null }, error: authError(error) }
+            return { data: { user: data.user }, error: null }
+          } catch (error) {
+            return { data: { user: null }, error: authError(error) }
+          }
+        },
+        async createUser(attributes: Parameters<typeof createAuthUser>[0]) {
+          try {
+            const { data, error } = await supabase.auth.admin.createUser({
+              email: attributes.email,
+              password: attributes.password,
+              email_confirm: attributes.email_confirm,
+              app_metadata: attributes.app_metadata,
+              user_metadata: attributes.user_metadata,
+            })
+            if (error) return { data: { user: null }, error: authError(error) }
+            return { data: { user: data.user }, error: null }
+          } catch (error) {
+            return { data: { user: null }, error: authError(error) }
+          }
+        },
+        async updateUserById(id: string, attributes: Parameters<typeof updateAuthUser>[1]) {
+          try {
+            const { data, error } = await supabase.auth.admin.updateUserById(id, {
+              email: attributes.email,
+              password: attributes.password,
+              email_confirm: attributes.email_confirm,
+              app_metadata: attributes.app_metadata,
+              user_metadata: attributes.user_metadata,
+            })
+            if (error) return { data: { user: null }, error: authError(error) }
+            return { data: { user: data.user }, error: null }
+          } catch (error) {
+            return { data: { user: null }, error: authError(error) }
+          }
+        },
+        async deleteUser(id: string) {
+          try {
+            const { error } = await supabase.auth.admin.deleteUser(id)
+            if (error) return { data: { user: null }, error: authError(error) }
+            return { data: { user: null }, error: null }
+          } catch (error) {
+            return { data: { user: null }, error: authError(error) }
+          }
+        },
       },
-      async getUserById(id: string) {
-        try {
-          const user = await getAuthUserById(id)
-          return user ? { data: { user }, error: null } : { data: { user: null }, error: { message: 'User not found.', code: 'user_not_found' } }
-        } catch (error) {
-          return { data: { user: null }, error: authError(error) }
-        }
+    }
+  } else {
+    client.auth = {
+      admin: {
+        async listUsers(options: { page?: number; perPage?: number } = {}) {
+          try {
+            return { data: { users: await listAuthUsers(options.page, options.perPage) }, error: null }
+          } catch (error) {
+            return { data: { users: [] }, error: authError(error) }
+          }
+        },
+        async getUserById(id: string) {
+          try {
+            const user = await getAuthUserById(id)
+            return user ? { data: { user }, error: null } : { data: { user: null }, error: { message: 'User not found.', code: 'user_not_found' } }
+          } catch (error) {
+            return { data: { user: null }, error: authError(error) }
+          }
+        },
+        async createUser(attributes: Parameters<typeof createAuthUser>[0]) {
+          try {
+            return { data: { user: await createAuthUser(attributes) }, error: null }
+          } catch (error) {
+            return { data: { user: null }, error: authError(error) }
+          }
+        },
+        async updateUserById(id: string, attributes: Parameters<typeof updateAuthUser>[1]) {
+          try {
+            const user = await updateAuthUser(id, attributes)
+            return user ? { data: { user }, error: null } : { data: { user: null }, error: { message: 'User not found.', code: 'user_not_found' } }
+          } catch (error) {
+            return { data: { user: null }, error: authError(error) }
+          }
+        },
+        async deleteUser(id: string) {
+          try {
+            await deleteAuthUser(id)
+            return { data: { user: null }, error: null }
+          } catch (error) {
+            return { data: { user: null }, error: authError(error) }
+          }
+        },
       },
-      async createUser(attributes: Parameters<typeof createAuthUser>[0]) {
-        try {
-          return { data: { user: await createAuthUser(attributes) }, error: null }
-        } catch (error) {
-          return { data: { user: null }, error: authError(error) }
-        }
-      },
-      async updateUserById(id: string, attributes: Parameters<typeof updateAuthUser>[1]) {
-        try {
-          const user = await updateAuthUser(id, attributes)
-          return user ? { data: { user }, error: null } : { data: { user: null }, error: { message: 'User not found.', code: 'user_not_found' } }
-        } catch (error) {
-          return { data: { user: null }, error: authError(error) }
-        }
-      },
-      async deleteUser(id: string) {
-        try {
-          await deleteAuthUser(id)
-          return { data: { user: null }, error: null }
-        } catch (error) {
-          return { data: { user: null }, error: authError(error) }
-        }
-      },
-    },
+    }
   }
+
   return client as SupabaseClient
 }
 
