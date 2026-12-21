@@ -38,7 +38,7 @@ const defaultStubs = {
   }),
   '@/lib/supabase/admin': () => ({
     __esModule: true,
-    ADMIN_EMAILS: ['tamzidazad1@gmail.com', 'tazad22@gmail.com'],
+    ADMIN_EMAILS: ['tamzidazad1@gmail.com', 'tazad22@gmail.com', 'abrar.hasan@doodlepad.ai', 'abrar@doodlepad.ai'],
   }),
 }
 

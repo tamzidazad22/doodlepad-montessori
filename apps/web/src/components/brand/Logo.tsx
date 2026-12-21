@@ -31,6 +31,7 @@ export function Logo({
     lineHeight: 1,
     letterSpacing: '-0.03em',
     color: wordColor,
+    textAlign: 'left',
   }
   const subStyle: CSSProperties = {
     fontSize: Math.round(height * 0.185),
@@ -38,6 +39,7 @@ export function Logo({
     letterSpacing: '0.34em',
     marginTop: Math.round(height * 0.1),
     color: subColor,
+    textAlign: 'left',
   }
 
   return (
@@ -78,11 +80,11 @@ export function Logo({
         />
       </svg>
       {!markOnly && (
-        <span className="flex flex-col justify-center">
-          <span className="font-extrabold" style={wordStyle}>
+        <span className="flex flex-col justify-center items-start text-left">
+          <span className="font-extrabold text-left" style={wordStyle}>
             Doodlepad
           </span>
-          <span className="font-bold" style={subStyle}>
+          <span className="font-bold text-left" style={subStyle}>
             MONTESSORI
           </span>
         </span>

@@ -16,9 +16,13 @@
 
 ## Multi-Tenant Client Isolation & Human Approval Protocol (Blast Radius Check)
 
-> **Product Scope Notice**: This protocol is strictly and exclusively applicable to the **Doodlepad Microschool** product codebase (`doodlepad-microschool`), which serves multiple school clients and operator archetypes (e.g., Everroot Academy, Giving Gardens, Sage, standard microschools, hybrid microschools, childcare centres, and elementary programs). It does not govern separate or unrelated standalone products.
+> **Product Scope Notice**: This codebase (`doodlepad-montessori`) powers **`montessori.doodlepad.ai`** specifically for **Montessori schools** (e.g., Sage Montessori).
+> - Uses Montessori-aligned terminology: **"Age Range"** / **"Environment"** / **"Plane of Development"** (Nido, Toddler, Primary 3-6, Elementary 6-12) instead of traditional "Grade" or outdoor "Program".
+> - **`school.doodlepad.ai`** (`doodlepad-microschool`) serves online & hybrid microschools (Everroot).
+> - **`campus.doodlepad.ai`** (`doodlepad-campus`) serves program-based outdoor immersion hubs (Giving Gardens).
+> - **`care.doodlepad.ai`** (`doodlepad-childcare`) serves childcares and daycares.
 
-A change requested by or optimized for one specific school client (e.g., Everroot Academy, Giving Gardens) within Doodlepad Microschool must NEVER degrade, disrupt, or unintentionally alter the workflow, navigation, schema, or permissions of other schools or shared modules.
+A change requested by or optimized for one specific Montessori client within this codebase must NEVER degrade, disrupt, or unintentionally alter the workflow, navigation, schema, or permissions of other schools or shared modules.
 
 ### When Blast Radius Assessment is Mandatory
 Any time a ticket, change, or PR:
