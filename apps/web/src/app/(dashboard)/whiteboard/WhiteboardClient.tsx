@@ -283,7 +283,7 @@ function Studio({
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [color, setColor] = useState<string>(BOARD_COLORS[0].value)
   const [width, setWidth] = useState(4)
-  const [zoom, setZoom] = useState(1.25)
+  const [zoom, setZoom] = useState(1)
   const [template, setTemplate] = useState<BoardTemplate>('blank')
   const [templatePrompts, setTemplatePrompts] = useState<string[]>(['I notice', 'I wonder', 'Because'])
   const [showPromptModal, setShowPromptModal] = useState(false)
