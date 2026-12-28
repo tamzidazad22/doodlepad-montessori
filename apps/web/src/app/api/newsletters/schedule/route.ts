@@ -5,7 +5,9 @@ import { BAD_BODY, errorResponse, newsletterContext, readBody, serverError } fro
 import { parseScheduleRequest, validateSchedule } from '@/lib/newsletter-schedule'
 import { scheduleNewsletter } from '@/lib/newsletter-schedule-server'
 import { emailConfigured } from '@/lib/email'
+import { scheduleNewsletterTrigger } from '@/lib/qstash-client'
 import { getSchoolTimeZone } from '@/lib/school-week'
+import { siteOrigin } from '@/lib/site-origin'
 
 // POST /api/newsletters/schedule { id, version, date, time } -> { newsletter }
 // Schedules a saved draft, or reschedules a scheduled or failed newsletter. Operator only; the school
@@ -51,6 +53,10 @@ export async function POST(req: NextRequest) {
       scheduledFor: when.scheduledFor,
     })
     if (!result.ok) return errorResponse(result)
+    await scheduleNewsletterTrigger({
+      origin: siteOrigin(req.nextUrl.origin),
+      scheduledFor: when.scheduledFor,
+    })
     return NextResponse.json({ newsletter: result.newsletter, timeZone })
   } catch (e) {
     return serverError(e)

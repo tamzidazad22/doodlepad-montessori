@@ -1,19 +1,37 @@
 import { timingSafeEqual } from 'node:crypto'
+import { Receiver } from '@upstash/qstash'
 import { NextRequest, NextResponse } from 'next/server'
 import { claimDueNewsletters, markClaimFailed, releaseStaleSending } from '@/lib/newsletter-schedule-server'
 import { prepareClaimedDelivery } from '@/lib/newsletter-delivery-server'
 import { siteOrigin } from '@/lib/site-origin'
 
-// Emails newsletters whose scheduled time has come (see vercel.json, every 15 minutes). Sending is paced
-// (about 0.6 s per family), so allow the function a long run.
+// Emails newsletters whose scheduled time has come. QStash calls this route at the requested time. Sending
+// is paced (about 0.6 s per family), so allow the function a long run.
 export const maxDuration = 300
 
-function authorized(req: NextRequest) {
+function hasValidBearerToken(req: NextRequest) {
   const secret = process.env.CRON_SECRET
   if (!secret) return false
   const given = Buffer.from(req.headers.get('authorization') ?? '')
   const wanted = Buffer.from(`Bearer ${secret}`)
   return given.length === wanted.length && timingSafeEqual(given, wanted)
+}
+
+async function authorized(req: NextRequest) {
+  if (hasValidBearerToken(req)) return true
+
+  const signature = req.headers.get('upstash-signature')
+  const currentSigningKey = process.env.QSTASH_CURRENT_SIGNING_KEY
+  const nextSigningKey = process.env.QSTASH_NEXT_SIGNING_KEY
+  if (!signature || !currentSigningKey || !nextSigningKey) return false
+
+  const receiver = new Receiver({ currentSigningKey, nextSigningKey })
+  const url = `${siteOrigin(req.nextUrl.origin)}${req.nextUrl.pathname}${req.nextUrl.search}`
+  try {
+    return await receiver.verify({ signature, body: await req.text(), url })
+  } catch {
+    return false
+  }
 }
 
 /**
@@ -26,7 +44,7 @@ function authorized(req: NextRequest) {
  * it failed, which the operator sees in the app with a retry.
  */
 export async function GET(req: NextRequest) {
-  if (!authorized(req)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  if (!(await authorized(req))) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   const origin = siteOrigin(req.nextUrl.origin)
   const released = await releaseStaleSending()
   const { claimed, available } = await claimDueNewsletters()
@@ -52,3 +70,5 @@ export async function GET(req: NextRequest) {
   }
   return NextResponse.json({ claimed: claimed.length, sent, failed, emailFailures, released })
 }
+
+export const POST = GET

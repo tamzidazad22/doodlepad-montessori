@@ -36,6 +36,7 @@
     "@tiptap/pm": "^3.35.1",
     "@tiptap/react": "^3.35.1",
     "@tiptap/starter-kit": "^3.35.1",
+    "@upstash/qstash": "^2.13.0",
     "@vercel/otel": "2.3.0",
     "ai": "7.0.176",
     "class-variance-authority": "^0.7.1",

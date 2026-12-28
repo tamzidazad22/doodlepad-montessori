@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { loadTypescript } from './helpers/load-typescript.mjs'
 
@@ -15,6 +15,28 @@ const s = loadTypescript(file('src/lib/newsletter-schedule.ts'), { '@/lib/week-c
 
 const TORONTO = 'America/Toronto'
 const ID = '11111111-1111-4111-8111-111111111111'
+
+function withEnv(values, run) {
+  const previous = Object.fromEntries(Object.keys(values).map((key) => [key, process.env[key]]))
+  for (const [key, value] of Object.entries(values)) {
+    if (value === undefined) delete process.env[key]
+    else process.env[key] = value
+  }
+  return Promise.resolve()
+    .then(run)
+    .finally(() => {
+      for (const [key, value] of Object.entries(previous)) {
+        if (value === undefined) delete process.env[key]
+        else process.env[key] = value
+      }
+    })
+}
+
+function request(url, { method = 'GET', headers = {} } = {}) {
+  const req = new Request(url, { method, headers })
+  Object.defineProperty(req, 'nextUrl', { value: new URL(url) })
+  return req
+}
 
 test('zonedTimeToUtc converts school-local time, winter and summer', () => {
   assert.equal(s.zonedTimeToUtc('2026-12-07', '08:00', TORONTO).toISOString(), '2026-12-07T13:00:00.000Z')
@@ -135,6 +157,190 @@ test('cron: bearer secret, constant-time compare, guarded claim, invoices untouc
   const vercel = JSON.parse(src('vercel.json'))
   assert.deepEqual(vercel.crons, [{ path: '/api/cron/invoices', schedule: '0 6 * * *' }])
   assert.equal(vercel.crons.find((c) => c.path === '/api/cron/newsletters'), undefined)
+})
+
+test('QStash client publishes the delayed newsletter trigger and degrades safely', async () => {
+  const publications = []
+  const clients = []
+  let failPublish = false
+  class Client {
+    constructor(options) {
+      clients.push(options)
+    }
+
+    async publish(options) {
+      publications.push(options)
+      if (failPublish) throw new Error('QStash is unavailable')
+      return { messageId: 'message-1' }
+    }
+
+    async publishJSON(options) {
+      return this.publish(options)
+    }
+  }
+
+  await withEnv({ QSTASH_TOKEN: 'qstash-token', CRON_SECRET: 'cron-secret' }, async () => {
+    const qstash = loadTypescript(file('src/lib/qstash-client.ts'), { '@upstash/qstash': { Client } })
+    const scheduledFor = '2026-12-07T13:00:00.999Z'
+    await qstash.scheduleNewsletterTrigger({ origin: 'https://montessori.doodlepad.ai', scheduledFor })
+
+    assert.deepEqual(clients, [{ token: 'qstash-token' }])
+    assert.equal(publications.length, 1)
+    assert.equal(publications[0].url, 'https://montessori.doodlepad.ai/api/cron/newsletters')
+    assert.equal(publications[0].notBefore, Math.floor(new Date(scheduledFor).getTime() / 1000))
+    assert.equal(publications[0].headers.Authorization, 'Bearer cron-secret')
+
+    failPublish = true
+    const originalError = console.error
+    const logged = []
+    console.error = (...args) => logged.push(args)
+    try {
+      await assert.doesNotReject(() =>
+        qstash.scheduleNewsletterTrigger({ origin: 'https://montessori.doodlepad.ai', scheduledFor }),
+      )
+    } finally {
+      console.error = originalError
+    }
+    assert.equal(logged.length, 1)
+  })
+})
+
+test('schedule route publishes only after the newsletter schedule is persisted', async () => {
+  const calls = []
+  const scheduledFor = '2026-12-07T13:00:00.000Z'
+  const newsletter = { id: ID, version: 2, status: 'scheduled', class_id: null }
+  const route = loadTypescript(file('src/app/api/newsletters/schedule/route.ts'), {
+    'next/server': {
+      NextRequest: Request,
+      NextResponse: { json: (body, options = {}) => ({ body, status: options.status ?? 200 }) },
+    },
+    '@/lib/newsletter-access': { authorizeSend: () => ({ ok: true }) },
+    '@/lib/newsletter-server': {
+      getNewsletter: async () => ({ ok: true, newsletter: { ...newsletter, status: 'draft' } }),
+      resolveNewsletterRecipients: async () => ({ ok: true, emails: ['family@example.test'] }),
+    },
+    '@/lib/newsletter-route': {
+      BAD_BODY: { ok: false, status: 400, error: 'Bad body' },
+      errorResponse: (result) => result,
+      newsletterContext: async () => ({
+        ok: true,
+        ctx: { schoolId: 'school-1', actorId: 'operator-1', db: {} },
+      }),
+      readBody: async () => ({ id: ID, version: 2, date: '2026-12-07', time: '08:00' }),
+      serverError: (error) => {
+        throw error
+      },
+    },
+    '@/lib/newsletter-schedule': {
+      parseScheduleRequest: () => ({
+        ok: true,
+        value: { id: ID, version: 2, date: '2026-12-07', time: '08:00' },
+      }),
+      validateSchedule: () => ({ ok: true, scheduledFor }),
+    },
+    '@/lib/newsletter-schedule-server': {
+      scheduleNewsletter: async (params) => {
+        calls.push(['persist', params])
+        return { ok: true, newsletter }
+      },
+    },
+    '@/lib/qstash-client': {
+      scheduleNewsletterTrigger: async (params) => calls.push(['publish', params]),
+    },
+    '@/lib/email': { emailConfigured: () => true },
+    '@/lib/school-week': { getSchoolTimeZone: async () => TORONTO },
+    '@/lib/site-origin': { siteOrigin: () => 'https://montessori.doodlepad.ai' },
+  })
+
+  const response = await route.POST(request('http://localhost:3000/api/newsletters/schedule', { method: 'POST' }))
+  assert.equal(response.status, 200)
+  assert.deepEqual(calls.map(([name]) => name), ['persist', 'publish'])
+  assert.deepEqual(calls[1][1], {
+    origin: 'https://montessori.doodlepad.ai',
+    scheduledFor,
+  })
+})
+
+test('newsletter cron accepts bearer or QStash authentication and exposes POST', async () => {
+  const receiverOptions = []
+  const verifications = []
+  let claims = 0
+  class Receiver {
+    constructor(options) {
+      receiverOptions.push(options)
+    }
+
+    async verify(options) {
+      verifications.push(options)
+      return options.signature === 'valid-qstash-signature'
+    }
+  }
+
+  await withEnv(
+    {
+      CRON_SECRET: 'cron-secret',
+      QSTASH_CURRENT_SIGNING_KEY: 'current-key',
+      QSTASH_NEXT_SIGNING_KEY: 'next-key',
+    },
+    async () => {
+      const route = loadTypescript(file('src/app/api/cron/newsletters/route.ts'), {
+        '@upstash/qstash': { Receiver },
+        'next/server': {
+          NextRequest: Request,
+          NextResponse: { json: (body, options = {}) => ({ body, status: options.status ?? 200 }) },
+        },
+        '@/lib/newsletter-schedule-server': {
+          claimDueNewsletters: async () => {
+            claims += 1
+            return { claimed: [], available: true }
+          },
+          markClaimFailed: async () => {},
+          releaseStaleSending: async () => 0,
+        },
+        '@/lib/newsletter-delivery-server': {
+          prepareClaimedDelivery: async () => {
+            throw new Error('No newsletter should be claimed in this test')
+          },
+        },
+        '@/lib/site-origin': { siteOrigin: (origin) => origin },
+      })
+
+      assert.equal(typeof route.POST, 'function')
+
+      const bearer = await route.GET(
+        request('https://montessori.doodlepad.ai/api/cron/newsletters', {
+          headers: { Authorization: 'Bearer cron-secret' },
+        }),
+      )
+      assert.equal(bearer.status, 200)
+
+      const qstash = await route.POST(
+        request('https://montessori.doodlepad.ai/api/cron/newsletters', {
+          method: 'POST',
+          headers: { 'upstash-signature': 'valid-qstash-signature' },
+        }),
+      )
+      assert.equal(qstash.status, 200)
+
+      const denied = await route.POST(
+        request('https://montessori.doodlepad.ai/api/cron/newsletters', {
+          method: 'POST',
+          headers: { 'upstash-signature': 'invalid-qstash-signature' },
+        }),
+      )
+      assert.equal(denied.status, 401)
+      assert.equal(claims, 2)
+      assert.deepEqual(receiverOptions.at(-1), {
+        currentSigningKey: 'current-key',
+        nextSigningKey: 'next-key',
+      })
+      assert.equal(verifications.at(-1).signature, 'invalid-qstash-signature')
+    },
+  )
+})
+
+test('legacy newsletter polling workflow is removed', () => {
+  assert.equal(existsSync(file('../../.github/workflows/newsletter-cron.yml')), false)
 })
 
 test('schedule routes are operator-only through the shared newsletter context', () => {
