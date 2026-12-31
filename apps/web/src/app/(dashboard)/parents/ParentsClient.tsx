@@ -89,15 +89,13 @@ const localDate = (iso: string) => {
 const endOfDayIso = (day: string) => new Date(`${day}T23:59:59`).toISOString()
 interface Props {
   initialAnnouncements: Announcement[]
-  classes: Array<{ id: string; name: string; program_id?: string | null }>
-  programs?: Array<{ id: string; name: string }>
-  isMultiProgramEnabled?: boolean
+  classes: Array<{ id: string; name: string }>
   /** 'class' is for a teacher: they post only to their own classes and edit only those posts. */
   scope?: 'school' | 'class'
 }
 
 /** The school's announcements: write, edit, pin, set an end date, and optionally email families. */
-export default function ParentsClient({ initialAnnouncements, classes, programs = [], isMultiProgramEnabled: isMultiProgEnabled = false, scope = 'school' }: Props) {
+export default function ParentsClient({ initialAnnouncements, classes, scope = 'school' }: Props) {
   const classOnly = scope === 'class'
   /** The operator manages everything; a teacher manages only posts for their own classes. */
   const canManage = (ann: Announcement) => !classOnly || Boolean(ann.class_id)
@@ -105,10 +103,7 @@ export default function ParentsClient({ initialAnnouncements, classes, programs 
   const [showModal, setShowModal] = useState(false)
   const [form, setForm] = useState<FormState>(emptyForm)
   const [saving, setSaving] = useState(false)
-  const [targetModeRaw, setTargetModeRaw] = useState<'school' | 'program' | 'classes'>('school')
-  const targetMode = !isMultiProgEnabled && targetModeRaw === 'program' ? 'school' : targetModeRaw
-  const setTargetMode = setTargetModeRaw
-  const [selectedProgramIds, setSelectedProgramIds] = useState<string[]>([])
+  const [targetMode, setTargetMode] = useState<'school' | 'classes'>('school')
 
   const fetchAnnouncements = useCallback(async () => {
     const res = await fetch('/api/announcements')
@@ -139,7 +134,6 @@ export default function ParentsClient({ initialAnnouncements, classes, programs 
         (c) => c.toLowerCase() === (parsed.category || '').toLowerCase()
       )
       setTargetMode(ann.class_id ? 'classes' : 'school')
-      setSelectedProgramIds([])
       setForm({
         title: parsed.cleanTitle,
         category: parsed.category ? (isPreset ? parsed.category : 'custom') : 'General',
@@ -153,7 +147,6 @@ export default function ParentsClient({ initialAnnouncements, classes, programs 
       })
     } else {
       setTargetMode(classOnly ? 'classes' : 'school')
-      setSelectedProgramIds([])
       setForm({
         ...emptyForm,
         selected_class_ids: classOnly ? (classes.length > 0 ? [classes[0].id] : []) : [],
@@ -189,17 +182,6 @@ export default function ParentsClient({ initialAnnouncements, classes, programs 
     if (!editingId && classOnly && selected_class_ids.length === 0) {
       setSaving(false)
       return setAnnouncementError('Please select at least one class.')
-    }
-
-    if (!editingId && !classOnly && targetMode === 'program') {
-      if (selectedProgramIds.length === 0) {
-        setSaving(false)
-        return setAnnouncementError('Please select at least one program.')
-      }
-      if (selected_class_ids.length === 0) {
-        setSaving(false)
-        return setAnnouncementError('Please select at least one cohort in the selected program(s).')
-      }
     }
 
     const finalCategory = category === 'custom' ? customCategory.trim() : category
@@ -591,7 +573,7 @@ export default function ParentsClient({ initialAnnouncements, classes, programs 
                   </div>
                 </div>
               </div>
-            ) : (classes.length > 0 || form.selected_class_ids.length > 0 || programs.length > 0) && (
+            ) : (classes.length > 0 || form.selected_class_ids.length > 0) && (
               <div>
                 <div className="flex items-center justify-between mb-1.5">
                   <label className="block text-sm font-medium text-gray-700">For</label>
@@ -601,8 +583,7 @@ export default function ParentsClient({ initialAnnouncements, classes, programs 
                         type="button"
                         onClick={() => {
                           setTargetMode('school')
-                          setSelectedProgramIds([])
-                          setForm((f) => ({ ...f, selected_class_ids: [] }))
+                                              setForm((f) => ({ ...f, selected_class_ids: [] }))
                         }}
                         className={cn(
                           'px-2.5 py-1 rounded-[6px] transition-all',
@@ -613,22 +594,6 @@ export default function ParentsClient({ initialAnnouncements, classes, programs 
                       >
                         The Whole School
                       </button>
-                      {isMultiProgEnabled && programs.length > 0 && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setTargetMode('program')
-                          }}
-                          className={cn(
-                            'px-2.5 py-1 rounded-[6px] transition-all',
-                            targetMode === 'program'
-                              ? 'bg-white text-gray-900 shadow-sm font-bold'
-                              : 'hover:text-gray-900',
-                          )}
-                        >
-                          By Program {selectedProgramIds.length > 0 ? `(${selectedProgramIds.length})` : ''}
-                        </button>
-                      )}
                       <button
                         type="button"
                         onClick={() => {
@@ -654,162 +619,6 @@ export default function ParentsClient({ initialAnnouncements, classes, programs 
                   <p className="text-xs text-gray-500 bg-gray-50 border border-gray-200 rounded-lg p-2.5">
                     Broadcast to the entire school community.
                   </p>
-                ) : isMultiProgEnabled && targetMode === 'program' && !classOnly ? (
-                  <div className="space-y-3 rounded-lg border border-gray-200 bg-gray-50/50 p-3">
-                    <div>
-                      <div className="flex items-center justify-between mb-1.5">
-                        <span className="text-xs font-medium text-gray-600">
-                          Select one or more programs:
-                        </span>
-                        {programs.length > 1 && (
-                          <div className="flex gap-2">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                const allProgIds = programs.map((p) => p.id)
-                                setSelectedProgramIds(allProgIds)
-                                const matchedClassIds = classes
-                                  .filter((c) => c.program_id && allProgIds.includes(c.program_id))
-                                  .map((c) => c.id)
-                                setForm((f) => ({ ...f, selected_class_ids: matchedClassIds }))
-                              }}
-                              className="text-[11px] font-semibold text-[var(--navy)] hover:underline"
-                            >
-                              Select all
-                            </button>
-                            <span className="text-gray-300">·</span>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setSelectedProgramIds([])
-                                setForm((f) => ({ ...f, selected_class_ids: [] }))
-                              }}
-                              className="text-[11px] font-semibold text-gray-500 hover:underline"
-                            >
-                              Clear
-                            </button>
-                          </div>
-                        )}
-                      </div>
-                      <div className="flex flex-wrap gap-2 pt-1">
-                        {programs.map((p) => {
-                          const isSelected = selectedProgramIds.includes(p.id)
-                          return (
-                            <button
-                              key={p.id}
-                              type="button"
-                              onClick={() => {
-                                const isCurrentlySelected = selectedProgramIds.includes(p.id)
-                                const nextProgramIds = isCurrentlySelected
-                                  ? selectedProgramIds.filter((id) => id !== p.id)
-                                  : [...selectedProgramIds, p.id]
-                                setSelectedProgramIds(nextProgramIds)
-
-                                const progClassIds = classes
-                                  .filter((c) => c.program_id === p.id)
-                                  .map((c) => c.id)
-                                setForm((f) => {
-                                  if (isCurrentlySelected) {
-                                    return {
-                                      ...f,
-                                      selected_class_ids: f.selected_class_ids.filter(
-                                        (cid) => !progClassIds.includes(cid),
-                                      ),
-                                    }
-                                  } else {
-                                    const combined = Array.from(
-                                      new Set([...f.selected_class_ids, ...progClassIds]),
-                                    )
-                                    return {
-                                      ...f,
-                                      selected_class_ids: combined,
-                                    }
-                                  }
-                                })
-                              }}
-                              className={cn(
-                                'px-3 py-1.5 rounded-full text-xs font-semibold border transition-all flex items-center gap-1.5',
-                                isSelected
-                                  ? 'bg-[var(--navy)] text-white border-[var(--navy)] shadow-sm'
-                                  : 'bg-white text-gray-700 border-gray-300 hover:border-gray-400',
-                              )}
-                            >
-                              {isSelected && <Check className="h-3.5 w-3.5" />}
-                              {p.name}
-                            </button>
-                          )
-                        })}
-                      </div>
-                    </div>
-
-                    {selectedProgramIds.length > 0 && (
-                      <div className="space-y-2.5 pt-2 border-t border-gray-200">
-                        {selectedProgramIds.map((pid) => {
-                          const prog = programs.find((p) => p.id === pid)
-                          if (!prog) return null
-                          const progCohorts = classes.filter((c) => c.program_id === pid)
-                          return (
-                            <div key={pid} className="rounded-md bg-white border border-gray-200 p-2.5">
-                              <p className="text-xs font-semibold text-gray-700 mb-1.5">
-                                Cohorts in {prog.name}:
-                              </p>
-                              {progCohorts.length === 0 ? (
-                                <p className="text-xs text-gray-400 italic">No cohorts assigned to this program yet.</p>
-                              ) : (
-                                <div className="flex flex-wrap gap-1.5">
-                                  {progCohorts.map((cohort) => {
-                                    const isChecked = form.selected_class_ids.includes(cohort.id)
-                                    return (
-                                      <button
-                                        key={cohort.id}
-                                        type="button"
-                                        onClick={() => {
-                                          setForm((f) => {
-                                            const exists = f.selected_class_ids.includes(cohort.id)
-                                            return {
-                                              ...f,
-                                              selected_class_ids: exists
-                                                ? f.selected_class_ids.filter((id) => id !== cohort.id)
-                                                : [...f.selected_class_ids, cohort.id],
-                                            }
-                                          })
-                                        }}
-                                        className={cn(
-                                          'px-2.5 py-1 rounded text-xs font-medium border transition-colors flex items-center gap-1.5',
-                                          isChecked
-                                            ? 'border-emerald-600 bg-emerald-50 text-emerald-800'
-                                            : 'border-gray-200 bg-gray-50 text-gray-500 hover:bg-gray-100',
-                                        )}
-                                      >
-                                        <input
-                                          type="checkbox"
-                                          checked={isChecked}
-                                          readOnly
-                                          className="h-3.5 w-3.5 rounded accent-emerald-600 pointer-events-none"
-                                        />
-                                        <span>{cohort.name}</span>
-                                      </button>
-                                    )
-                                  })}
-                                </div>
-                              )}
-                            </div>
-                          )
-                        })}
-                      </div>
-                    )}
-
-                    {selectedProgramIds.length === 0 && (
-                      <p className="text-xs text-amber-600 font-medium">
-                        Please select at least one program.
-                      </p>
-                    )}
-                    {selectedProgramIds.length > 0 && form.selected_class_ids.length === 0 && (
-                      <p className="text-xs text-amber-600 font-medium">
-                        No cohorts selected. Please check at least one cohort under the selected programs.
-                      </p>
-                    )}
-                  </div>
                 ) : (
                   <div className="space-y-2 rounded-lg border border-gray-200 bg-gray-50/50 p-3">
                     <div className="flex items-center justify-between">
@@ -910,11 +719,9 @@ export default function ParentsClient({ initialAnnouncements, classes, programs 
                 <span className="text-sm font-medium text-gray-700">
                   {form.audience === 'staff'
                     ? 'Also email all staff & teachers'
-                    : targetMode === 'program'
-                      ? 'Also email families of selected program(s)'
-                      : form.selected_class_ids.length > 0
-                        ? `Also email families of selected ${form.selected_class_ids.length === 1 ? 'class' : 'classes'}`
-                        : 'Also email families'}
+                    : form.selected_class_ids.length > 0
+                      ? `Also email families of selected ${form.selected_class_ids.length === 1 ? 'class' : 'classes'}`
+                      : 'Also email families'}
                 </span>
               </label>
             )}

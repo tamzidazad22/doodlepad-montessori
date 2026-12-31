@@ -81,12 +81,6 @@ import {
   type ChildTuitionProfile,
   type VoucherReconciliationRow,
 } from '@/lib/tuition-plans'
-import {
-  BILLING_PROGRAM_OPTIONS,
-  type BillingProgramFilter,
-  matchesInvoiceProgram,
-  matchesTuitionPlanProgram,
-} from '@/lib/program-finance'
 
 const invoiceSorts: Array<{ field: InvoiceSortField; direction: InvoiceSortDirection; label: string }> = [
   { field: 'due_date', direction: 'asc', label: 'Due date: earliest first' },
@@ -470,7 +464,6 @@ export default function OperatorBilling({
   const { onlinePayments, tuitionPlans: showPlans, vouchers: showVouchers } = capabilities
   const plansTabLabel = showPlans ? 'Tuition Settings' : 'Vouchers & Aid'
   const [plans, setPlans] = useState<TuitionPlan[]>(initialPlans)
-  const [selectedProgram, setSelectedProgram] = useState<BillingProgramFilter>('All Programs')
 
   // Auto-invoice generation state
   const [showAutoGenerateModal, setShowAutoGenerateModal] = useState(false)
@@ -856,11 +849,6 @@ export default function OperatorBilling({
 
   const filteredStudents = useMemo(() => {
     return studentProfiles.filter((s) => {
-      if (selectedProgram !== 'All Programs') {
-        if (!s.plan || !matchesTuitionPlanProgram(s.plan, selectedProgram)) {
-          return false
-        }
-      }
       if (ledgerSearch) {
         const query = ledgerSearch.toLowerCase()
         const matchesName = (s.student_name || '').toLowerCase().includes(query)
@@ -884,7 +872,7 @@ export default function OperatorBilling({
       }
       return true
     })
-  }, [studentProfiles, selectedProgram, ledgerSearch, ledgerScheduleFilter, ledgerVoucherFilter])
+  }, [studentProfiles, ledgerSearch, ledgerScheduleFilter, ledgerVoucherFilter])
 
   const previewGross = useMemo(() => {
     if (!studentForm.tuition_plan_id) {
@@ -1012,50 +1000,8 @@ export default function OperatorBilling({
 
   const today = dayString()
 
-  const programFilteredInvoices = useMemo(() => {
-    if (selectedProgram === 'All Programs') return invoices
-    return invoices.filter((inv) =>
-      matchesInvoiceProgram(
-        { ...inv, line_items: parseInvoiceLineItems(inv) },
-        selectedProgram,
-        studentProfiles,
-      ),
-    )
-  }, [invoices, selectedProgram, studentProfiles])
-
-  const filteredPlans = useMemo(() => {
-    if (selectedProgram === 'All Programs') return plans
-    return plans.filter((p) => matchesTuitionPlanProgram(p, selectedProgram))
-  }, [plans, selectedProgram])
-
-  const programCounts = useMemo(() => {
-    const isPlans = billingTab === 'tuition_plans'
-    const counts: Record<BillingProgramFilter, number> = {
-      'All Programs': isPlans ? plans.length : invoices.length,
-      'Farm & Forest': 0,
-      'Wild Willow': 0,
-      'Little Willows': 0,
-      'Summer Camps': 0,
-    }
-    for (const prog of BILLING_PROGRAM_OPTIONS) {
-      if (prog === 'All Programs') continue
-      if (isPlans) {
-        counts[prog] = plans.filter((p) => matchesTuitionPlanProgram(p, prog)).length
-      } else {
-        counts[prog] = invoices.filter((inv) =>
-          matchesInvoiceProgram(
-            { ...inv, line_items: parseInvoiceLineItems(inv) },
-            prog,
-            studentProfiles,
-          ),
-        ).length
-      }
-    }
-    return counts
-  }, [billingTab, plans, invoices, studentProfiles])
-
-  const counts = useMemo(() => countByFilter(programFilteredInvoices, today), [programFilteredInvoices, today])
-  const sendable = programFilteredInvoices.filter((i) => i.status === 'draft' && Number(i.amount) > 0).length
+  const counts = useMemo(() => countByFilter(invoices, today), [invoices, today])
+  const sendable = invoices.filter((i) => i.status === 'draft' && Number(i.amount) > 0).length
   const offlinePaymentsByInvoice = useMemo(() => {
     const byInvoice = new Map<string, OperatorOfflinePayment[]>()
     for (const payment of offlinePayments) {
@@ -1066,23 +1012,23 @@ export default function OperatorBilling({
     return byInvoice
   }, [offlinePayments])
   const totals = useMemo(() => {
-    const collectionPayments = programFilteredInvoices.flatMap((invoice) =>
+    const collectionPayments = invoices.flatMap((invoice) =>
       (offlinePaymentsByInvoice.get(invoice.id) ?? []).map((payment) => ({
         amount: payment.amount,
         paid_at: payment.paid_at,
         currency: invoice.currency,
       })),
     )
-    return summarize(programFilteredInvoices, today, collectionPayments)
-  }, [programFilteredInvoices, offlinePaymentsByInvoice, today])
-  const financialMetrics = useMemo(() => calculateFinancialMetrics(programFilteredInvoices), [programFilteredInvoices])
+    return summarize(invoices, today, collectionPayments)
+  }, [invoices, offlinePaymentsByInvoice, today])
+  const financialMetrics = useMemo(() => calculateFinancialMetrics(invoices), [invoices])
   const familyByEmail = useMemo(
     () => new Map(families.map((family) => [family.email.toLowerCase(), family.name])),
     [families],
   )
   const paidInvoices = useMemo(() => {
-    return programFilteredInvoices.filter((i) => i.status === 'paid')
-  }, [programFilteredInvoices])
+    return invoices.filter((i) => i.status === 'paid')
+  }, [invoices])
 
   const filteredReceipts = useMemo(() => {
     const q = receiptSearch.toLowerCase().trim()
@@ -1107,10 +1053,10 @@ export default function OperatorBilling({
     })
   }, [paidInvoices, receiptSearch, familyByEmail])
   const shown = useMemo(() => {
-    const list = programFilteredInvoices.filter((invoice) => matchesFilter(invoice, filter, today))
+    const list = invoices.filter((invoice) => matchesFilter(invoice, filter, today))
     const searched = search ? searchInvoices(list, search, familyByEmail) : list
     return sortInvoices(searched, sortBy, sortDir, familyByEmail)
-  }, [programFilteredInvoices, filter, search, sortBy, sortDir, today, familyByEmail])
+  }, [invoices, filter, search, sortBy, sortDir, today, familyByEmail])
   const chosenFamily = families.find((family) => family.id === form.family_id)
 
   const downloadCsv = () => {
@@ -1529,7 +1475,7 @@ export default function OperatorBilling({
           <FileText className="h-4 w-4" />
           Invoices
           <Badge variant="outline" className="ml-1 text-xs">
-            {programFilteredInvoices.length}
+            {invoices.length}
           </Badge>
         </button>
         <button
@@ -1560,43 +1506,10 @@ export default function OperatorBilling({
             <Layers className="h-4 w-4" />
             {plansTabLabel}
             <Badge variant="outline" className="ml-1 text-xs">
-              {filteredPlans.length}
+              {plans.length}
             </Badge>
           </button>
         )}
-      </div>
-
-      {/* Program filter pill bar */}
-      <div className="mb-6 flex flex-wrap items-center gap-2" data-testid="billing-program-filter">
-        <span className="text-xs font-semibold uppercase tracking-wider text-[var(--slate)] mr-1">
-          Program:
-        </span>
-        {BILLING_PROGRAM_OPTIONS.map((prog) => {
-          const isSelected = selectedProgram === prog
-          const count = programCounts[prog]
-          return (
-            <button
-              key={prog}
-              type="button"
-              onClick={() => setSelectedProgram(prog)}
-              aria-pressed={isSelected}
-              className={`flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold transition-colors ${
-                isSelected
-                  ? 'bg-[var(--navy)] text-white shadow-sm'
-                  : 'border border-[var(--line)] bg-[var(--bg-soft)] text-[var(--navy)] hover:bg-white hover:border-[var(--slate-light)]'
-              }`}
-            >
-              <span>{prog}</span>
-              <span
-                className={`rounded-full px-1.5 py-0.2 text-[10px] font-bold ${
-                  isSelected ? 'bg-white/20 text-white' : 'bg-slate-200 text-[var(--navy)]'
-                }`}
-              >
-                {count}
-              </span>
-            </button>
-          )
-        })}
       </div>
 
       {billingTab === 'invoices' && (
@@ -1697,17 +1610,8 @@ export default function OperatorBilling({
           <p className="font-medium text-gray-500">
             {search
               ? `No invoices matching "${search}" found in ${FILTER_LABELS[filter]}.`
-              : selectedProgram !== 'All Programs'
-              ? `No invoices found for ${selectedProgram} in ${FILTER_LABELS[filter]}.`
               : emptyText[filter]}
           </p>
-          {selectedProgram !== 'All Programs' && !search && (
-            <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
-              <Button size="sm" variant="outline" onClick={() => setSelectedProgram('All Programs')}>
-                View All Programs
-              </Button>
-            </div>
-          )}
           {search && (
             <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
               <Button size="sm" variant="outline" onClick={() => setSearch('')}>
@@ -2160,11 +2064,9 @@ export default function OperatorBilling({
               </Button>
             </div>
 
-            {filteredPlans.length === 0 ? (
+            {plans.length === 0 ? (
               <div className="rounded-[13px] border border-dashed border-[var(--line)] bg-white p-8 text-center text-sm text-[var(--slate)]">
-                {selectedProgram === 'All Programs'
-                  ? 'No tuition plans created yet. Click "Add Tuition Plan" to define your first pod pricing tier.'
-                  : `No tuition plans found matching ${selectedProgram}.`}
+                No tuition plans created yet. Click &quot;Add Tuition Plan&quot; to define your first tuition plan.
               </div>
             ) : (
               <div className="overflow-x-auto rounded-xl border border-[var(--line)] bg-white shadow-sm">
@@ -2179,7 +2081,7 @@ export default function OperatorBilling({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[var(--line)]">
-                    {filteredPlans.map((p) => {
+                    {plans.map((p) => {
                       const assignedCount = studentProfiles.filter((s) => s.tuition_plan_id === p.id).length
                       const freqLabel = p.billing_frequency
                         ? p.billing_frequency.charAt(0).toUpperCase() + p.billing_frequency.slice(1)

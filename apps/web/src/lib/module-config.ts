@@ -129,21 +129,11 @@ export function toggleDomain(current: ModuleVisibility, domain: DomainKey, on: b
   return on ? applyChanges(current, keys, []) : applyChanges(current, [], keys)
 }
 
-/** Keep a legacy opt-in visible and editable on the first configuration save. */
+/** The school's stored capability flags, normalized for the configuration screen. */
 export function schoolConfigVisibility(school: {
   module_visibility?: Partial<ModuleVisibility> | null
-  multi_program?: boolean | null
 }): ModuleVisibility {
-  const raw = school.module_visibility
-  const visibility = normalizeModuleVisibility(raw)
-  if (
-    school.multi_program &&
-    raw?.['multi_program.programs_catalog'] === undefined &&
-    raw?.['multi_program.cohort_scoping'] === undefined
-  ) {
-    visibility['multi_program.programs_catalog'] = true
-  }
-  return visibility
+  return normalizeModuleVisibility(school.module_visibility)
 }
 
 /** Body sent to PATCH /api/admin/schools by the school configuration screen. */
@@ -154,23 +144,17 @@ export function buildSchoolConfigPayload(input: {
   visibility: ModuleVisibility
   time_zone?: string
 }) {
-  const hasMultiProgram = Boolean(
-    input.visibility['multi_program.programs_catalog'] ||
-    input.visibility['multi_program.cohort_scoping']
-  )
   const payload: {
     schoolId: string
     name: string
     philosophy: string
     module_visibility: ModuleVisibility
-    multi_program: boolean
     time_zone?: string
   } = {
     schoolId: input.schoolId,
     name: input.name.trim(),
     philosophy: input.philosophy.trim(),
     module_visibility: input.visibility,
-    multi_program: hasMultiProgram,
   }
   if (input.time_zone && input.time_zone.trim()) {
     payload.time_zone = input.time_zone.trim()
