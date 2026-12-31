@@ -16,11 +16,9 @@ const m = loadTypescript(modulesPath)
 const nav = loadTypescript(navigationPath)
 
 test('module definitions and archetypes are well-formed', () => {
-  assert.equal(m.ALL_MODULE_KEYS.length, 12)
+  assert.equal(m.ALL_MODULE_KEYS.length, 10)
   assert.deepEqual(m.ALL_MODULE_KEYS, [
-    'portfolios',
     'curriculum',
-    'gradebook',
     'daily_care',
     'health_safety',
     'attendance',
@@ -32,7 +30,7 @@ test('module definitions and archetypes are well-formed', () => {
     'forms',
   ])
 
-  // Presets have all 12 keys and school_model
+  // Presets have every legacy key and school_model
   for (const arch of ['microschool', 'childcare', 'elementary']) {
     const preset = m.ARCHETYPE_PRESETS[arch]
     assert.ok(preset, `Preset ${arch} exists`)
@@ -40,14 +38,14 @@ test('module definitions and archetypes are well-formed', () => {
     for (const key of m.ALL_MODULE_KEYS) {
       assert.equal(typeof preset[key], 'boolean', `${arch}.${key} is boolean`)
     }
+    for (const removed of ['portfolios', 'gradebook']) assert.equal(removed in preset, false, `${arch}.${removed} removed`)
   }
 
   // Presets differ per archetype (derived from submodule defaultPresets)
-  assert.equal(m.ARCHETYPE_PRESETS.microschool.gradebook, false)
-  assert.equal(m.ARCHETYPE_PRESETS.elementary.gradebook, true)
   assert.equal(m.ARCHETYPE_PRESETS.childcare.daily_care, true)
-  assert.equal(m.ARCHETYPE_PRESETS.childcare.portfolios, false)
-  assert.equal(m.ARCHETYPE_PRESETS.microschool.portfolios, true)
+  assert.equal(m.ARCHETYPE_PRESETS.microschool.daily_care, false)
+  assert.equal(m.ARCHETYPE_PRESETS.microschool.curriculum, true)
+  assert.equal(m.ARCHETYPE_PRESETS.childcare.curriculum, false)
   for (const arch of ['microschool', 'childcare', 'elementary']) {
     assert.equal(m.ARCHETYPE_PRESETS[arch].health_safety, true, `${arch} keeps health_safety on`)
   }
@@ -56,15 +54,15 @@ test('module definitions and archetypes are well-formed', () => {
   assert.deepEqual(m.DEFAULT_MODULE_VISIBILITY, m.ARCHETYPE_PRESETS.microschool)
 })
 
-test('module categories and settings cover all 12 modules', () => {
-  assert.equal(m.MODULE_SETTINGS.length, 12)
+test('module categories and settings cover every module', () => {
+  assert.equal(m.MODULE_SETTINGS.length, 10)
   const settingKeys = m.MODULE_SETTINGS.map((s) => s.key)
   assert.deepEqual(settingKeys.sort(), [...m.ALL_MODULE_KEYS].sort())
 
   assert.deepEqual(m.MODULE_CATEGORIES.map(({ id, modules }) => [id, modules]), [
     ['community', ['communication', 'feed']],
     ['admissions', ['forms']],
-    ['academics', ['curriculum', 'portfolios', 'gradebook']],
+    ['academics', ['curriculum']],
     ['operations', ['attendance', 'scheduling', 'daily_care', 'health_safety']],
     ['finances', ['billing', 'vouchers_esa']],
   ])
@@ -76,6 +74,10 @@ test('module categories and settings cover all 12 modules', () => {
     assert.ok(category?.modules.includes(s.key), `${s.key} belongs to ${s.category}`)
     assert.ok(Array.isArray(s.archetypes), `${s.key} has archetypes array`)
   }
+  const label = (key) => m.MODULE_SETTINGS.find((s) => s.key === key).label
+  assert.equal(label('curriculum'), 'Montessori Records & Parent Education')
+  assert.equal(label('vouchers_esa'), 'Childcare Subsidies')
+  assert.ok(!m.MODULE_SETTINGS.some((s) => /ESA|voucher|gradebook|portfolio/i.test(`${s.label} ${s.description}`)))
 
   // All modules in categories match ALL_MODULE_KEYS
   const categorizedModules = m.MODULE_CATEGORIES.flatMap((c) => c.modules)
@@ -108,12 +110,10 @@ test('normalizeModuleVisibility backfills legacy 4-key settings from microschool
 
   // Backfilled missing keys from microschool defaults
   const defaults = m.ARCHETYPE_PRESETS.microschool
-  for (const key of ['portfolios', 'curriculum', 'gradebook', 'daily_care', 'health_safety', 'vouchers_esa', 'feed', 'communication']) {
+  for (const key of ['curriculum', 'daily_care', 'health_safety', 'vouchers_esa', 'feed', 'communication']) {
     assert.equal(normalized[key], defaults[key], `${key} backfilled from microschool preset`)
   }
-  assert.equal(normalized.portfolios, true)
   assert.equal(normalized.health_safety, true)
-  assert.equal(normalized.gradebook, false)
 })
 
 test('normalizeModuleVisibility preserves complete configurations and ignores invalid fields', () => {
@@ -134,9 +134,7 @@ test('normalizeModuleVisibility preserves complete configurations and ignores in
   }
 
   const normalized = m.normalizeModuleVisibility(custom)
-  assert.equal(normalized.portfolios, true)
   assert.equal(normalized.curriculum, false)
-  assert.equal(normalized.gradebook, true)
   assert.equal(normalized.daily_care, true)
   assert.equal(normalized.health_safety, false)
   assert.equal(normalized.attendance, false)
@@ -147,6 +145,10 @@ test('normalizeModuleVisibility preserves complete configurations and ignores in
   assert.equal(normalized.communication, false)
   assert.equal(normalized.forms, true)
   assert.equal('extra_field' in normalized, false)
+  // Removed modules are read for classification only, never kept.
+  assert.equal('portfolios' in normalized, false)
+  assert.equal('gradebook' in normalized, false)
+  assert.equal(normalized.school_model, 'custom')
 })
 
 test('detectArchetype detects exact matches and custom configurations', () => {
@@ -159,7 +161,7 @@ test('detectArchetype detects exact matches and custom configurations', () => {
     m.detectArchetype({
       ...m.ARCHETYPE_PRESETS.microschool,
       school_model: undefined,
-      portfolios: false,
+      forms: false,
     }),
     'custom',
   )
@@ -200,17 +202,14 @@ test('filterNavigationByModules filters operator navigation for microschool pres
   const groups = nav.primaryNavigation('operator')
   const filtered = nav.filterNavigationByModules(groups, m.ARCHETYPE_PRESETS.microschool)
 
-  // In microschool, all operator groups and links are active
   assert.deepEqual(
     filtered.map((g) => g.groupTitle),
-    ['Overview', 'Communication', 'Students & Admissions', 'Learning & Studios', 'Finance', 'Administration'],
+    ['Overview', 'Communication', 'Students & Admissions', 'Classrooms & Learning', 'Finance', 'Administration'],
   )
 
-  const learningGroup = filtered.find((g) => g.groupTitle === 'Learning & Studios')
-  assert.deepEqual(
-    learningGroup.links.map((l) => l.label),
-    ['Classes', 'Schedule', 'Curriculum', 'Weekly Theme', 'Whiteboard', 'Assignments', 'Daily Log & Attendance', 'Progress Reports', 'Parent Education'],
-  )
+  // Montessori records are opt-in, so the microschool preset hides them.
+  const learningGroup = filtered.find((g) => g.groupTitle === 'Classrooms & Learning')
+  assert.deepEqual(learningGroup.links.map((l) => l.label), ['Classes', 'Daily Log & Attendance', 'Parent Education'])
 })
 
 test('filterNavigationByModules filters operator navigation when modules are disabled', () => {
@@ -220,12 +219,11 @@ test('filterNavigationByModules filters operator navigation when modules are dis
     'daily_care',
     'scheduling',
     'curriculum',
-    'portfolios',
     'forms',
   ])
   const filtered = nav.filterNavigationByModules(groups, customVisibility)
 
-  // When all learning/studios modules are false, Learning & Studios group has 0 links and is removed
+  // When every classroom module is off, the Classrooms & Learning group has 0 links and is removed
   assert.deepEqual(
     filtered.map((g) => g.groupTitle),
     ['Overview', 'Communication', 'Students & Admissions', 'Finance', 'Administration'],
@@ -235,22 +233,14 @@ test('filterNavigationByModules filters operator navigation when modules are dis
   assert.deepEqual(students.links.map((l) => l.label), ['Families', 'Students', 'Enrollment'])
 })
 
-test('filterNavigationByModules filters operator navigation when portfolios is disabled', () => {
-  const groups = nav.primaryNavigation('operator')
-  const noPortfolios = withModulesOff(m.ARCHETYPE_PRESETS.elementary, ['portfolios', 'gradebook'])
-  const filtered = nav.filterNavigationByModules(groups, noPortfolios)
-
-  assert.deepEqual(
-    filtered.map((g) => g.groupTitle),
-    ['Overview', 'Communication', 'Students & Admissions', 'Learning & Studios', 'Finance', 'Administration'],
-  )
-
-  // When portfolios is false, Progress Reports is removed
-  const learning = filtered.find((g) => g.groupTitle === 'Learning & Studios')
-  assert.deepEqual(
-    learning.links.map((l) => l.label),
-    ['Classes', 'Schedule', 'Curriculum', 'Weekly Theme', 'Whiteboard', 'Assignments', 'Daily Log & Attendance'],
-  )
+test('filterNavigationByModules shows Montessori records only when the submodule is on', () => {
+  const groups = nav.primaryNavigation('operator', 'elementary')
+  const on = m.normalizeModuleVisibility({ ...m.ARCHETYPE_PRESETS.elementary, curriculum: true, 'curriculum.montessori': true })
+  const learning = nav.filterNavigationByModules(groups, on).find((g) => g.groupTitle === 'Classrooms & Learning')
+  assert.deepEqual(learning.links.map((l) => l.label), ['Classrooms', 'Montessori Records', 'Daily Log & Attendance'])
+  const off = withModulesOff(on, ['curriculum'])
+  const pruned = nav.filterNavigationByModules(groups, off).find((g) => g.groupTitle === 'Classrooms & Learning')
+  assert.deepEqual(pruned.links.map((l) => l.label), ['Classrooms', 'Daily Log & Attendance'])
 })
 
 test('filterNavigationByModules keeps enrollment and family groups when optional links are disabled', () => {
@@ -266,40 +256,26 @@ test('filterNavigationByModules keeps enrollment and family groups when optional
   assert.deepEqual(admissions.links.map((l) => l.label), ['Families', 'Students', 'Enrollment'])
 })
 
-test('filterNavigationByModules filters teacher, student, and parent navigation', () => {
-  // Teacher with disabled scheduling, curriculum, portfolios, gradebook
+test('filterNavigationByModules filters teacher and parent navigation', () => {
   const teacherGroups = nav.primaryNavigation('teacher_guide')
   const teacherFiltered = nav.filterNavigationByModules(teacherGroups, {
-    ...m.ARCHETYPE_PRESETS.childcare,
+    ...m.ARCHETYPE_PRESETS.microschool,
     scheduling: false,
     curriculum: false,
-    portfolios: false,
-    gradebook: false,
   })
 
-  // Today hub remains, Sessions Calendar is hidden
   const todayGroup = teacherFiltered.find((g) => g.groupTitle === 'Today')
-  assert.deepEqual(todayGroup.links.map((l) => l.label), ["Today's Hub"])
+  assert.deepEqual(todayGroup.links.map((l) => l.label), ["Today's Hub", 'Timesheets'])
+  // Classroom Moments needs the feed, which the microschool preset leaves off
+  const learners = teacherFiltered.find((g) => g.groupTitle === 'My Learners')
+  assert.deepEqual(learners.links.map((l) => l.label), ['My Classes'])
 
-  // My Learners group is completely hidden (Classes, Activities, Progress all disabled)
-  assert.equal(teacherFiltered.some((g) => g.groupTitle === 'My Learners'), false)
-
-  // Parent with disabled scheduling
-  const parentGroups = nav.primaryNavigation('parent')
-  const parentFiltered = nav.filterNavigationByModules(parentGroups, {
-    ...m.ARCHETYPE_PRESETS.childcare,
-    scheduling: false,
-  })
-
-  // Daily Feed is present, Schedule is hidden
+  const parentFiltered = nav.filterNavigationByModules(nav.primaryNavigation('parent'), m.ARCHETYPE_PRESETS.childcare)
   const myChild = parentFiltered.find((g) => g.groupTitle === 'My Child')
   assert.deepEqual(myChild.links.map((l) => l.label), ['Home', 'Daily Feed'])
 
-  // Student in microschool
-  const studentGroups = nav.primaryNavigation('student')
-  const studentFiltered = nav.filterNavigationByModules(studentGroups, m.ARCHETYPE_PRESETS.microschool)
-  const myLearning = studentFiltered.find((g) => g.groupTitle === 'My Learning')
-  assert.deepEqual(myLearning.links.map((l) => l.label), ['Today', 'My Learning', 'My Work', 'Whiteboard', 'Assignments', 'Messages'])
+  // Student navigation was removed with the student portal: an unknown role gets the parent fallback.
+  assert.deepEqual(nav.primaryNavigation('student'), nav.primaryNavigation('parent'))
 })
 
 test('settings exposes section links, a school model selector, and labeled optional feature controls', () => {

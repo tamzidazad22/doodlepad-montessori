@@ -30,7 +30,6 @@ import {
   Mail,
   PanelLeftClose,
   PanelLeftOpen,
-  Presentation,
   User,
 } from 'lucide-react'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
@@ -59,7 +58,6 @@ const icons = {
   user: User,
   attendance: Clock,
   work: FileText,
-  assignments: FileText,
   people: Users,
   forms: FileText,
   classes: Users,
@@ -86,7 +84,6 @@ const icons = {
   today: LayoutDashboard,
   admissions: FileText,
   staff: Users,
-  whiteboard: Presentation,
   timesheets: Calendar,
 }
 
@@ -108,16 +105,14 @@ function getModuleIcon(title: string) {
   ) {
     return Users
   }
-  if (lower.includes('campus management') || lower.includes('campus program')) {
-    return Layers
-  }
   if (
     lower.includes('learning') ||
     lower.includes('studio') ||
     lower.includes('care') ||
     lower.includes('today') ||
     lower.includes('curriculum') ||
-    lower.includes('program')
+    lower.includes('classroom') ||
+    lower.includes('montessori')
   ) {
     return BookOpen
   }

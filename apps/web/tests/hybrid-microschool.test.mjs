@@ -16,9 +16,10 @@ test('hybrid_microschool is a valid archetype with the expected preset', () => {
   assert.equal(m.isSchoolArchetype('hybrid'), false)
   const p = m.ARCHETYPE_PRESETS.hybrid_microschool
   assert.equal(p.school_model, 'hybrid_microschool')
-  assert.equal(p.gradebook, true)
   assert.equal(p.daily_care, false)
-  for (const key of ['portfolios', 'curriculum', 'health_safety', 'attendance', 'scheduling', 'billing', 'vouchers_esa', 'communication', 'forms']) {
+  assert.equal('gradebook' in p, false, 'the gradebook was removed')
+  assert.equal('portfolios' in p, false, 'mastery portfolios were removed')
+  for (const key of ['curriculum', 'health_safety', 'attendance', 'scheduling', 'billing', 'vouchers_esa', 'communication', 'forms']) {
     assert.equal(p[key], true, key)
   }
   assert.equal(m.ARCHETYPE_LABELS.hybrid_microschool.name, 'Hybrid Microschool')
@@ -27,13 +28,22 @@ test('hybrid_microschool is a valid archetype with the expected preset', () => {
 test('detectArchetype round-trips hybrid and does not confuse it with microschool', () => {
   assert.equal(m.detectArchetype(m.ARCHETYPE_PRESETS.hybrid_microschool), 'hybrid_microschool')
   assert.equal(m.detectArchetype(m.ARCHETYPE_PRESETS.microschool), 'microschool')
-  const { school_model, ...legacyHybrid } = m.ARCHETYPE_PRESETS.hybrid_microschool
+  // A record written before the gradebook was removed still carries gradebook: true and stays hybrid.
+  const legacyHybrid = {
+    portfolios: true, curriculum: true, gradebook: true, daily_care: false, health_safety: true, attendance: true,
+    scheduling: true, billing: true, vouchers_esa: true, feed: false, communication: true, forms: true,
+  }
   assert.equal(m.detectArchetype(legacyHybrid), 'hybrid_microschool')
-  const { school_model: _s, ...legacyMicro } = m.ARCHETYPE_PRESETS.microschool
-  assert.equal(m.detectArchetype(legacyMicro), 'microschool')
+  assert.equal(m.detectArchetype({ ...legacyHybrid, gradebook: false }), 'microschool')
+  assert.equal(m.normalizeModuleVisibility(legacyHybrid).school_model, 'hybrid_microschool')
+  assert.equal(m.preserveSchoolModel(undefined, legacyHybrid).school_model, 'hybrid_microschool')
   const n = m.normalizeModuleVisibility({ ...m.ARCHETYPE_PRESETS.hybrid_microschool })
   assert.equal(n.school_model, 'hybrid_microschool')
   assert.equal(m.preserveSchoolModel(n, n).school_model, 'hybrid_microschool')
+  // Without the gradebook the two presets carry the same features, so only school_model tells them apart.
+  const modelLess = { ...m.ARCHETYPE_PRESETS.hybrid_microschool }
+  delete modelLess.school_model
+  assert.equal(m.detectArchetype(modelLess), 'microschool')
 })
 
 test('hybrid taxonomy vocabulary', () => {
@@ -45,34 +55,26 @@ test('hybrid taxonomy vocabulary', () => {
   assert.equal(v.classGroupSingular, 'Class')
   assert.equal(v.classGroupPlural, 'Classes')
   assert.equal(v.calendarUnit, 'Schedule')
-  assert.equal(v.assessment, 'Mastery & Gradebook')
+  assert.equal(v.assessment, 'Progress Notes')
   assert.ok(v.pillLabel && v.badgeLabel && v.badgeDescription)
   const t = tax.getArchetypeTaxonomy('hybrid_microschool')
-  assert.equal(t.assessmentLabel, 'Mastery & Gradebook')
+  assert.equal(t.assessmentLabel, 'Progress Notes')
   assert.equal(t.scheduleLabel, 'Schedule')
   assert.equal(tax.getArchetypeTelemetryCards('hybrid_microschool').length, 4)
   assert.ok(tax.getArchetypeQuickActions('hybrid_microschool').length > 0)
 })
 
-test('hybrid navigation reaches gradebook and gates modules', () => {
-  const groups = nav.primaryNavigation('operator', 'hybrid_microschool')
-  const links = groups.flatMap((g) => g.links)
-  const gradebook = links.find((l) => l.href === '/gradebook')
-  assert.ok(gradebook, 'hybrid has /gradebook link')
-  assert.equal(gradebook.label, 'Gradebook')
-  assert.ok(!links.some((l) => l.href === '/learning-progress'), '/learning-progress must not appear for hybrid')
-  assert.ok(links.some((l) => l.label === 'Schedule'))
-
-  const portfoliosOff = { ...m.ARCHETYPE_PRESETS.hybrid_microschool, portfolios: false }
-  const kept = nav.filterNavigationByModules(groups, portfoliosOff).flatMap((g) => g.links)
-  assert.ok(kept.some((l) => l.href === '/gradebook'), 'gradebook keeps gradebook link reachable when portfolios off')
-  const bothOff = { ...portfoliosOff, gradebook: false }
-  const pruned = nav.filterNavigationByModules(groups, bothOff).flatMap((g) => g.links)
-  assert.ok(!pruned.some((l) => l.href === '/gradebook'), 'gradebook link pruned when both off')
-
-  const micro = nav.primaryNavigation('operator', 'microschool').flatMap((g) => g.links)
-  assert.equal(micro.find((l) => l.href === '/learning-progress').label, 'Progress Reports')
-  assert.ok(!micro.some((l) => l.href === '/gradebook'), 'microschool has no /gradebook link')
+test('hybrid navigation matches microschool now that the gradebook is gone', () => {
+  const links = nav.primaryNavigation('operator', 'hybrid_microschool').flatMap((g) => g.links)
+  for (const removed of ['/gradebook', '/learning-progress', '/sessions']) {
+    assert.ok(!links.some((l) => l.href === removed), `${removed} must not appear for hybrid`)
+  }
+  assert.deepEqual(
+    links.map((l) => l.href),
+    nav.primaryNavigation('operator', 'microschool').flatMap((g) => g.links).map((l) => l.href),
+  )
+  const teacher = nav.primaryNavigation('teacher_guide', 'hybrid_microschool').flatMap((g) => g.links)
+  assert.ok(!teacher.some((l) => l.href === '/gradebook'))
 })
 
 test('hybrid type is offered in admin, settings and setup pickers', () => {

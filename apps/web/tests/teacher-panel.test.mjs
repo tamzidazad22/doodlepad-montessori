@@ -17,15 +17,9 @@ test('teacher navigation has Messages, and Messages and Account are inside their
     teacherLinks.map((l) => l.label),
     [
       "Today's Hub",
-      'Cohort Content',
-      'Sessions Calendar',
-      'Weekly Theme',
-      'Whiteboard',
-      'Assignments',
       'Timesheets',
       'My Classes',
       'Classroom Moments',
-      'Student Progress',
       'Messages',
     ],
   )
@@ -34,14 +28,11 @@ test('teacher navigation has Messages, and Messages and Account are inside their
   for (const p of [
     '/teacher-messages',
     '/teacher-account',
-    '/sessions',
-    '/assignments',
-    '/programs/content',
     '/attendance',
     '/staff',
   ])
     assert.equal(roles.canAccessPath('teacher_guide', p), true, p)
-  for (const p of ['/billing', '/settings', '/parents', '/families', '/quizzes'])
+  for (const p of ['/billing', '/settings', '/parents', '/families', '/quizzes', '/sessions', '/assignments', '/programs/content', '/gradebook', '/whiteboard'])
     assert.equal(roles.canAccessPath('teacher_guide', p), false, p)
 })
 
