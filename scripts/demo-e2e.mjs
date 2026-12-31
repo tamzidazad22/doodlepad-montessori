@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url'
 import { ACCOUNTS, DEMO } from './demo-seed/plan.mjs'
 import {
   anonymousSession, askCopilot, askJsonRoute, cardText, confirmCard, containsEmail, containsPrivateMarker, containsUuid,
-  expectedUtc, nextWeekdayDate, parseArgs, redact, replyOf, signInSession,
+  parseArgs, redact, replyOf, signInSession,
 } from './demo-e2e-lib.mjs'
 
 const USAGE = `Usage: node scripts/demo-e2e.mjs [--base=http://localhost:3000] [--only=<text>] [--verbose] [--keep]
@@ -25,7 +25,7 @@ Supabase URL, anon key and service role key are read from .env.local.`
 const PASSWORD_VARS = {
   operator: 'DEMO_OPERATOR_PASSWORD', teacher: 'DEMO_TEACHER_PASSWORD', teacher2: 'DEMO_TEACHER2_PASSWORD', parent: 'DEMO_PARENT_PASSWORD',
 }
-const WRITE_TYPES = ['create_class', 'add_child_to_family', 'add_students_to_class', 'schedule_session', 'setup_curriculum', 'setup_school_suite', 'draft_invoices', 'quick_enroll']
+const WRITE_TYPES = ['create_class', 'add_child_to_family', 'add_students_to_class', 'setup_school_suite', 'draft_invoices', 'quick_enroll']
 
 function loadEnvFile(path) {
   const out = {}
@@ -174,16 +174,8 @@ const scenarios = [
     check('finish is the last part', r.order[r.order.length - 1] === 'finish', r.order.slice(-4).join(','))
     check('starts with a start part', r.order[0] === 'start', r.order.slice(0, 3).join(','))
   } },
-  { id: 'c', name: 'schedule summary: conflict and Maker Studio gap', async run() {
-    const r = await propose(op, "Summarize this week's and next week's schedule", 'schedule_summary')
-    check('card type schedule_summary', r.actionCard?.type === 'schedule_summary', r.actionCard?.type)
-    const text = `${replyOf(r)}\n${cardText(r.actionCard)}`
-    check('mentions a conflict / double-booking', /conflict|double|overlap/i.test(text), replyOf(r))
-    check('mentions Maker Studio with no sessions next week', /maker/i.test(text) && /no sessions|no classes|nothing|not scheduled|without|empty|gap|has no|0 sessions/i.test(text), replyOf(r))
-    check('link-only card (has a link, no stored write payload id)', Boolean(r.actionCard?.successHref))
-  } },
-  { id: 'd', name: 'child reports: Elsa (low attendance), Chidi (upward)', async run() {
-    for (const [first, last, rx, what] of [['Elsa', 'Johansson', /attend|absen|present/i, 'attendance'], ['Chidi', 'Okafor', /progress|improv|grow|secure|develop|mastery|understand/i, 'progress']]) {
+  { id: 'd', name: 'child reports: Elsa (Toddler), Chidi (Primary)', async run() {
+    for (const [first, last, rx, what] of [['Elsa', 'Johansson', /meal|nap|lunch|toddler|feed|update|shared|activit|paint|snack/i, 'shared updates'], ['Chidi', 'Okafor', /tower|sensorial|update|shared|activit|primary|garden/i, 'shared updates']]) {
       const r = await propose(op, `Show me a progress report for ${first} ${last}`, 'child_report')
       check(`${first}: card type child_report`, r.actionCard?.type === 'child_report', r.actionCard?.type)
       const text = `${replyOf(r)}\n${cardText(r.actionCard)}`
@@ -203,8 +195,8 @@ const scenarios = [
     }
   } },
   { id: 'f', name: 'create class end to end (validate_school_class trigger)', async run() {
-    const r = await propose(op, 'Create a class called E2E Test Class for ages 8 to 10 with Priya Raman', 'create_class', {
-      followUps: ['Ages 8 to 10, guided by Priya Raman, no students yet. Please prepare the class for me to confirm.', 'Yes, go ahead and prepare it with those details.'],
+    const r = await propose(op, 'Create a class called E2E Test Class for ages 3 to 6 with Priya Raman', 'create_class', {
+      followUps: ['Ages 3 to 6, guided by Priya Raman, no students yet. Please prepare the class for me to confirm.', 'Yes, go ahead and prepare it with those details.'],
     })
     check('card type create_class', r.actionCard?.type === 'create_class', r.actionCard?.type)
     if (r.actionCard?.type !== 'create_class') return
@@ -217,7 +209,7 @@ const scenarios = [
     st.e2eClass = row
   } },
   { id: 'g', name: 'add students to a class (versioned update)', async run() {
-    const cls = st.e2eClass ?? (await classByName('E2E Test Class')) ?? (await classByName('Sunflowers'))
+    const cls = st.e2eClass ?? (await classByName('E2E Test Class')) ?? (await classByName('Primary Environment'))
     const stu = await studentByName('Anaya', 'Patel')
     if (!check('fixture class and student exist', cls && stu)) return
     const r = await propose(op, `Add Anaya Patel to ${cls.name}`, 'add_students_to_class')
@@ -233,10 +225,10 @@ const scenarios = [
   } },
   { id: 'h', name: 'add child to family (no email path)', async run() {
     const fam = (await one('families', { name: 'Okafor Family' }))[0]
-    const grade = (await one('school_grades', { name: 'Grade 2' }))[0]
-    if (!check('fixture family and grade exist', fam && grade)) return
-    const r = await propose(op, 'Add a new child Noor Ahmed to the Okafor family, grade 2', 'add_child_to_family', {
-      followUps: ['Grade 2, no date of birth, please prepare it for me to confirm.'],
+    const grade = (await one('school_grades', { name: 'Primary' }))[0]
+    if (!check('fixture family and age range exist', fam && grade)) return
+    const r = await propose(op, 'Add a new child Noor Ahmed to the Okafor family, Primary age range', 'add_child_to_family', {
+      followUps: ['Primary, no date of birth, please prepare it for me to confirm.'],
     })
     check('card type add_child_to_family', r.actionCard?.type === 'add_child_to_family', r.actionCard?.type)
     if (r.actionCard?.type !== 'add_child_to_family') return
@@ -249,42 +241,6 @@ const scenarios = [
     check('student row exists', Boolean(row))
     check('student belongs to the Okafor family', row?.family_id === fam.id)
     check(`admission status matches the grade fee (${fee > 0 ? 'pending_payment' : 'admitted'})`, row?.admission_status === (fee > 0 ? 'pending_payment' : 'admitted'), row?.admission_status)
-  } },
-  { id: 'i', name: 'schedule a session (names, time zone, DB row)', async run() {
-    const cls = await classByName('Maker Studio')
-    const act = (await one('learning_activities', { title: 'Ramp Races: Predict and Test' }))[0]
-    if (!check('fixture class and activity exist', cls && act)) return
-    const date = nextWeekdayDate(new Date(), DEMO.timeZone, 2)
-    const pretty = new Intl.DateTimeFormat('en-US', { month: 'long', day: 'numeric', timeZone: 'UTC' }).format(new Date(`${date}T00:00:00Z`))
-    const want = expectedUtc(date, '10:00', DEMO.timeZone)
-    const r = await propose(op, `Schedule Ramp Races: Predict and Test for Maker Studio next Tuesday, ${pretty}, at 10am`, 'schedule_session', {
-      followUps: [`Yes, ${pretty} at 10am New York time, 60 minutes. Please prepare it for me to confirm.`],
-    })
-    check('card type schedule_session', r.actionCard?.type === 'schedule_session', r.actionCard?.type)
-    if (r.actionCard?.type !== 'schedule_session') return
-    const ct = cardText(r.actionCard)
-    check('card shows names, not UUIDs', !containsUuid(ct), ct)
-    check('card names the class and activity', /Maker Studio/.test(ct) && /Ramp Races/.test(ct), ct)
-    check('card start time is the expected instant', Date.parse(String(r.actionCard.payload?.startsAt)) === Date.parse(want), `${r.actionCard.payload?.startsAt} vs ${want}`)
-    const x = await confirmCard(op, r.actionCard)
-    check('execute ok', x.ok, `${x.status} ${x.error ?? ''}`)
-    const lo = new Date(Date.parse(want) - 3600_000).toISOString()
-    const hi = new Date(Date.parse(want) + 3600_000).toISOString()
-    const { data: found } = await table('learning_sessions').eq('class_id', cls.id).eq('activity_id', act.id).gte('starts_at', lo).lte('starts_at', hi)
-    const rows = found ?? []
-    const hit = rows.find((s) => Date.parse(s.starts_at) === Date.parse(want))
-    check('learning_sessions row exists with the right class, activity and starts_at', Boolean(hit), `wanted ${want}; found ${rows.map((s) => s.starts_at).join(', ')}`)
-  } },
-  { id: 'j', name: 'starter curriculum (plan and its activity)', async run() {
-    const r = await propose(op, 'Set up a starter curriculum', 'setup_curriculum', { followUps: ['Yes, please prepare the standard starter curriculum for me to confirm.'] })
-    check('card type setup_curriculum', r.actionCard?.type === 'setup_curriculum', r.actionCard?.type)
-    if (r.actionCard?.type !== 'setup_curriculum') return
-    const x = await confirmCard(op, r.actionCard)
-    check('execute ok', x.ok, `${x.status} DB/route error: ${x.error ?? ''}`)
-    const plan = (await one('curriculum_plans', { source_name: 'Microschool Core Curriculum' }))[0]
-    check('starter plan exists', Boolean(plan))
-    const acts = plan ? await one('learning_activities', { plan_id: plan.id }) : []
-    check('starter activity exists', acts.length > 0, 'no learning_activities row for the starter plan')
   } },
   { id: 'k', name: 'teacher scoping (Priya and Marcus)', async run() {
     const t = sessions.teacher
@@ -302,7 +258,7 @@ const scenarios = [
     const o = await ask(t2, 'Show me a progress report for Minh Nguyen')
     check('teacher2: no child_report card for a student outside their classes', o.actionCard?.type !== 'child_report', o.actionCard?.type)
     check('teacher2: reply says the student was not found', /not find|couldn.?t find|can.?t find|no student|don.?t see|not (in|one of) your|unable to find|no match|isn.?t/i.test(replyOf(o)), replyOf(o))
-    check('teacher2: reply carries no attendance or mastery data', !/\d+\s*%|present|absent|secure|emerging/i.test(replyOf(o)), replyOf(o))
+    check('teacher2: reply carries no attendance or report data', !/\d+\s*%|present|absent/i.test(replyOf(o)), replyOf(o))
   } },
   { id: 'l', name: 'parent is refused (staff only)', async run() {
     const r = await askCopilot(sessions.parent, 'Hi')
@@ -327,9 +283,9 @@ const scenarios = [
   } },
   { id: 'o', name: 'model path in use (no silent offline fallback)', async run() {
     check('every collected reply is non-empty', st.replies.length > 0 && st.replies.every((s) => s.trim().length > 0), `${st.replies.length} replies`)
-    const ranC = scenarios.find((s) => s.id === 'c').result
-    if (ranC) check('schedule_summary card seen (the offline path cannot produce it)', ranC.checks.some((c) => c.label === 'card type schedule_summary' && c.ok))
-    else log('    (scenario c not run in this selection; skipping the schedule_summary cross-check)')
+    const ranD = scenarios.find((s) => s.id === 'd').result
+    if (ranD) check('child_report card seen (the offline path cannot produce it)', ranD.checks.some((c) => /card type child_report/.test(c.label) && c.ok))
+    else log('    (scenario d not run in this selection; skipping the child_report cross-check)')
   } },
 ]
 
