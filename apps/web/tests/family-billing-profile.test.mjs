@@ -20,7 +20,7 @@ test('getDefaultBillingProfile returns default Tier 1 Full Tuition with no vouch
 
 test('serializeFamilyBillingProfile and parseFamilyBillingProfile roundtrip cleanly', () => {
   const original = {
-    familyId: 'fam-everroot-1',
+    familyId: 'fam-stone-1',
     tier: 'tier_2',
     tierLabel: 'Tier 2 - Indexed Aid (25% off)',
     discountPercent: 25,
@@ -36,7 +36,7 @@ test('serializeFamilyBillingProfile and parseFamilyBillingProfile roundtrip clea
   const serialized = fbp.serializeFamilyBillingProfile(original)
   assert.match(serialized, /^\[BILLING_PROFILE\]:/)
 
-  const parsed = fbp.parseFamilyBillingProfile(serialized, 'fam-everroot-1')
+  const parsed = fbp.parseFamilyBillingProfile(serialized, 'fam-stone-1')
   assert.equal(parsed.tier, 'tier_2')
   assert.equal(parsed.discountPercent, 25)
   assert.equal(parsed.voucherProgram, 'ma_eec')

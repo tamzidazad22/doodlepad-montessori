@@ -76,7 +76,7 @@ test('cta sections validate safe URLs, reject javascript: URLs, and render in em
     heading: 'Summer Camp',
     body: 'Join us this June.',
     button_text: 'Apply for Summer Camp',
-    button_url: 'https://givinggardens.org/camp',
+    button_url: 'https://example.org/camp',
   })
   assert.equal(ok.ok, true)
 
@@ -91,14 +91,14 @@ test('cta sections validate safe URLs, reject javascript: URLs, and render in em
   assert.equal(badUrl.ok, false)
 
   const email = mail.newsletterEmail({
-    schoolName: 'Giving Gardens',
+    schoolName: 'Sage Montessori',
     title: 'Summer Camp Open House',
     sections: [ok.value],
     url: 'https://doodlepad.ai/parents/newsletters/1',
   })
   assert.match(email.html, /Apply for Summer Camp/)
-  assert.match(email.html, /href="https:\/\/givinggardens\.org\/camp"/)
-  assert.match(email.text, /Apply for Summer Camp: https:\/\/givinggardens\.org\/camp/)
+  assert.match(email.html, /href="https:\/\/example\.org\/camp"/)
+  assert.match(email.text, /Apply for Summer Camp: https:\/\/example\.org\/camp/)
 })
 
 test('campaign templates provide 4 pre-built templates with valid sections', () => {

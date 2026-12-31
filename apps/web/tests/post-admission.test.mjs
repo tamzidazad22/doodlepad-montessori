@@ -128,10 +128,10 @@ test('executePostAdmissionOnboarding inserts missing forms and announcement in m
   const mock = createMockSupabase()
 
   const summary = await executePostAdmissionOnboarding(mock, {
-    schoolId: 'sch-everroot',
+    schoolId: 'sch-sage',
     applicantName: 'Soren Stone',
     familyName: 'Stone',
-    parentEmail: 'katelynn@everroot.com',
+    parentEmail: 'jordan.stone@example.com',
     gradeLabel: 'Elementary Studio',
   })
 
@@ -152,10 +152,10 @@ test('executePostAdmissionOnboarding is strictly idempotent on repeated executio
 
   // First run: provisions 5 forms and 1 welcome announcement
   const summary1 = await executePostAdmissionOnboarding(mock, {
-    schoolId: 'sch-everroot',
+    schoolId: 'sch-sage',
     applicantName: 'Soren Stone',
     familyName: 'Stone',
-    parentEmail: 'katelynn@everroot.com',
+    parentEmail: 'jordan.stone@example.com',
   })
 
   assert.equal(summary1.formsProvisioned, 5)
@@ -164,10 +164,10 @@ test('executePostAdmissionOnboarding is strictly idempotent on repeated executio
 
   // Second run: no new forms or duplicate announcements should be added
   const summary2 = await executePostAdmissionOnboarding(mock, {
-    schoolId: 'sch-everroot',
+    schoolId: 'sch-sage',
     applicantName: 'Soren Stone',
     familyName: 'Stone',
-    parentEmail: 'katelynn@everroot.com',
+    parentEmail: 'jordan.stone@example.com',
   })
 
   assert.equal(summary2.formsProvisioned, 0)

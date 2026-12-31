@@ -34,10 +34,10 @@ test('the onboarding message carries the paperwork guidance', () => {
 test('placeholders are filled when known and stay visible when not', () => {
   const out = t.fillPlaceholders('Hi {{first_name}}, welcome to {{ School_Name }} - {{family_name}}', {
     first_name: 'Maya',
-    school_name: 'Everroot',
+    school_name: 'Sage Montessori',
     family_name: '   ',
   })
-  assert.equal(out, 'Hi Maya, welcome to Everroot - {{family_name}}')
+  assert.equal(out, 'Hi Maya, welcome to Sage Montessori - {{family_name}}')
   assert.deepEqual(t.unfilledPlaceholders('{{a}} {{B}}', 'x {{a}}', null), ['a', 'b'])
   assert.equal(t.firstNameOf('  Maya Rao '), 'Maya')
   assert.equal(t.firstNameOf(null), '')

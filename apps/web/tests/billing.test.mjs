@@ -144,7 +144,7 @@ test('sortInvoices sorts by amount, due_date, family, and status', () => {
 })
 
 test('searchInvoices finds matches in family, student, title, description and reference', () => {
-  const familyMap = new Map([['test@example.com', 'Katelynn Stone Family']])
+  const familyMap = new Map([['test@example.com', 'Jordan Stone Family']])
   const list = [
     {
       id: 'inv1',
@@ -165,7 +165,7 @@ test('searchInvoices finds matches in family, student, title, description and re
   ]
 
   assert.equal(b.searchInvoices(list, 'military', familyMap).length, 1)
-  assert.equal(b.searchInvoices(list, 'Katelynn', familyMap).length, 1)
+  assert.equal(b.searchInvoices(list, 'Jordan', familyMap).length, 1)
   assert.equal(b.searchInvoices(list, 'PEP-9921', familyMap).length, 1)
   assert.equal(b.searchInvoices(list, 'Maya', familyMap).length, 1)
   assert.equal(b.searchInvoices(list, 'nonexistent', familyMap).length, 0)

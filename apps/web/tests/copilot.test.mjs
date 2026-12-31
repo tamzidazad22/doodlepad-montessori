@@ -39,7 +39,7 @@ const mockContext = {
   currency: 'USD',
   families: [
     { id: 'fam-1', name: 'Stanford Family', email: 'ed@sage.org' },
-    { id: 'fam-2', name: 'Stone Family', email: 'katelynn@everroot.com' },
+    { id: 'fam-2', name: 'Stone Family', email: 'jordan.stone@example.com' },
   ],
   activeClasses: [
     { id: 'class-1', name: 'Primary Casa (Ages 3–6)' },

@@ -325,8 +325,8 @@ export async function loadAnnouncements(base: ParentBase, limit = 30) {
   return (data || []).filter((a) => !isExpired(a))
 }
 
-export function isPolicyConsentRequired(schoolId: string, moduleVisibility: ModuleVisibility): boolean {
-  return Boolean(moduleVisibility.policy_consent_required || schoolId === 'ebf28897-84dc-5184-b951-21147220f3bd')
+export function isPolicyConsentRequired(_schoolId: string, moduleVisibility: ModuleVisibility): boolean {
+  return Boolean(moduleVisibility.policy_consent_required)
 }
 
 export async function loadFamilyConsentStatus(
