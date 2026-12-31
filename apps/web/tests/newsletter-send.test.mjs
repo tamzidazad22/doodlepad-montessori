@@ -395,7 +395,8 @@ test('composer: test and send controls, confirmation dialog, unsaved/zero/unconf
   assert.match(client, /Sent to \{families\(editing\.recipientCount/)
   assert.match(client, /Sending to \$\{families\(res\.data\.recipients\)\} now\. Delivery problems are logged\./)
   assert.match(client, /role="status" aria-live="polite"/)
-  assert.match(client, /\/api\/newsletters\/recipients\?id=/)
+  // The count lookup now carries the draft id plus the selected audiences and groups.
+  assert.match(client, /\/api\/newsletters\/recipients\?\$\{new URLSearchParams\(\{\s*id: draftId,/)
   assert.match(client, /bg-\[var\(--navy\)\]/)
   assert.match(client, /rounded-\[12px\]/)
 })

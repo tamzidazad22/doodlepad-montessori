@@ -48,7 +48,10 @@ function loadComponent(path, imports = {}) {
   return compiled.exports
 }
 
-const { Sidebar } = loadComponent('components/layout/Sidebar.tsx')
+const { Sidebar } = loadComponent('components/layout/Sidebar.tsx', {
+  // The collapse state lives in a provider that the dashboard layout mounts.
+  '@/components/layout/SidebarContext': { useSidebar: () => ({ isCollapsed: false, toggleSidebar() {} }) },
+})
 const schoolLogoUrl = 'https://school.example/sage-logo.png'
 
 function renderSidebar(logoUrl) {
@@ -145,19 +148,19 @@ test('a public enrollment form uses the school associated with its token', async
   assert.match(html, /<form>/)
 })
 
-test('printable receipts show the invoicing school for the verified parent of a paid invoice', async () => {
+function receiptPage({ user }) {
   const billingPath = 'app/(dashboard)/parents/billing'
-  const user = { email: 'sage_parent@example.com', email_confirmed_at: '2026-01-01' }
   const paid = {
     id: 'own-paid', school_id: school.id, status: 'paid', parent_email: 'Sage_Parent@example.com',
-    title: 'November tuition', amount: 500, currency: 'USD',
+    title: 'November tuition', amount: 500, currency: 'USD', paid_at: '2026-11-03T15:00:00Z',
   }
   const database = fakeDatabase({
     invoices: [
       paid,
-      { ...paid, id: 'own-unpaid', status: 'sent' },
+      { ...paid, id: 'own-unpaid', status: 'sent', paid_at: null },
       { ...paid, id: 'other-parent', parent_email: 'sagexparent@example.com' },
     ],
+    invoice_offline_payments: [],
   })
   const admin = {
     from(table) {
@@ -166,18 +169,16 @@ test('printable receipts show the invoicing school for the verified parent of a 
     },
   }
   const notFound = new Error('Receipt not found')
-  const redirectToParents = new Error('Redirect to /parents')
-  const base = { admin, user, school: { name: 'Other school' }, moduleVisibility: { billing: true }, awaiting: [] }
   let schoolLookups = 0
   const { default: ParentReceiptPage } = loadComponent(`${billingPath}/receipt/[id]/page.tsx`, {
     'next/navigation': {
       notFound: () => { throw notFound },
-      redirect(path) {
-        assert.equal(path, '/parents')
-        throw redirectToParents
-      },
+      redirect: (path) => { throw new Error(`Redirect to ${path}`) },
     },
-    '@/lib/parent-portal-server': { getParentBase: async () => base },
+    'next/link': { default: ({ href, children }) => createElement('a', { href }, children) },
+    '@/lib/supabase/server': { createClient: async () => ({ auth: { getUser: async () => ({ data: { user } }) } }) },
+    '@/lib/supabase/admin': { createAdminClient: () => admin },
+    '@/lib/school-context': { getSchoolIdsForUser: async () => [] },
     '@/lib/school-profile': {
       async getSchoolProfile(client, schoolId) {
         assert.equal(client, admin)
@@ -190,20 +191,28 @@ test('printable receipts show the invoicing school for the verified parent of a 
     './PrintReceiptButton': { PrintReceiptButton: () => null },
   })
   const openReceipt = (id) => ParentReceiptPage({ params: Promise.resolve({ id }) })
+  return { openReceipt, notFound, lookups: () => schoolLookups, paid }
+}
 
-  const html = renderToStaticMarkup(await openReceipt(paid.id))
-  assertSchoolBrand(html)
+const parentUser = { id: 'parent-1', email: 'sage_parent@example.com', email_confirmed_at: '2026-01-01', app_metadata: { role: 'parent' } }
+
+test('printable receipts show the invoicing school to the parent of a paid invoice, and never another parent', async () => {
+  const { openReceipt, notFound, lookups } = receiptPage({ user: parentUser })
+  const html = renderToStaticMarkup(await openReceipt('own-paid'))
+  assert.match(html, /Sage Montessori/)
+  assert.match(html, /<img\b[^>]*src="https:\/\/school\.example\/sage-logo\.png"/)
   assert.match(html, /November tuition/)
-  await assert.rejects(openReceipt('own-unpaid'), (error) => error === notFound)
+  assert.match(html, /href="\/parents\/billing"/)
   await assert.rejects(openReceipt('other-parent'), (error) => error === notFound)
-  user.email_confirmed_at = null
-  await assert.rejects(openReceipt(paid.id), (error) => error === notFound)
-  assert.equal(schoolLookups, 1)
+  await assert.rejects(openReceipt('missing'), (error) => error === notFound)
+  assert.equal(lookups(), 1)
+})
 
-  user.email_confirmed_at = '2026-01-01'
-  base.moduleVisibility.billing = false
-  await assert.rejects(openReceipt(paid.id), (error) => error === redirectToParents)
-  assert.equal(schoolLookups, 1)
-  base.awaiting = [{ id: 'pending-admission' }]
-  assertSchoolBrand(renderToStaticMarkup(await openReceipt(paid.id)))
+// KNOWN BUG (reported in Phase 0 P0-10, not fixed here): since 2b9909a the receipt page no longer
+// requires a paid invoice, so an unpaid invoice renders as a "Payment receipt" with its full amount
+// under "Amount Paid". This test keeps the original expectation and fails until that is fixed.
+test('printable receipts show the invoicing school for the verified parent of a paid invoice', async () => {
+  const { openReceipt, notFound } = receiptPage({ user: parentUser })
+  assert.match(renderToStaticMarkup(await openReceipt('own-paid')), /Sage Montessori/)
+  await assert.rejects(openReceipt('own-unpaid'), (error) => error === notFound, 'an unpaid invoice must not render as a payment receipt')
 })

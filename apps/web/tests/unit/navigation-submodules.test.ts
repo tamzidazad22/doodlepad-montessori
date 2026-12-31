@@ -11,7 +11,7 @@ const { primaryNavigation, filterNavigationByModules } = nav
 const { ARCHETYPE_PRESETS, normalizeModuleVisibility, DEFAULT_MODULE_VISIBILITY } = mods
 
 const ARCHETYPES = ['microschool', 'hybrid_microschool', 'childcare', 'elementary'] as const
-type Link = { href: string; label: string }
+type Link = { href: string; label: string; section?: string }
 type Group = { groupTitle?: string; links: Link[] }
 
 const hrefs = (groups: Group[]) => groups.flatMap((g) => g.links.map((l) => l.href))
