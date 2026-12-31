@@ -171,11 +171,10 @@ test('the weekly theme route highlights its own section', () => {
   assert.equal(nav.navigationSection('teacher_guide', '/weekly-theme'), 'weekly-theme')
 })
 
-test('route guard: operators and teachers reach /weekly-theme, students and parents go home', () => {
+test('route guard: operators and teachers reach /weekly-theme, parents go home', () => {
   assert.equal(guard.routeDecision('/weekly-theme', 'operator'), null)
   assert.equal(guard.routeDecision('/weekly-theme', 'teacher_guide'), null)
   assert.equal(guard.routeDecision('/weekly-theme/', 'teacher_guide'), null)
-  assert.equal(guard.routeDecision('/weekly-theme', 'student'), '/student-home')
   assert.equal(guard.routeDecision('/weekly-theme', 'parent'), '/parents')
   assert.equal(guard.routeDecision('/weekly-theme', null), '/login')
   assert.equal(guard.routeDecision('/weekly-themes', 'teacher_guide'), '/teacher-home')
@@ -185,7 +184,6 @@ test('route guard: operators and teachers reach /weekly-theme, students and pare
 
 const MOUNTS = [
   ['parent home', 'src/app/(dashboard)/parents/ParentHome.tsx', /base\.classes\.map\(\(c\) => c\.id\)/],
-  ['student home', 'src/app/(dashboard)/student-home/page.tsx', /contains\('student_ids', \[student\.id\]\)/],
   ['teacher home', 'src/app/(dashboard)/teacher-home/page.tsx', /workspace\.classes\.map\(\(c\) => c\.id\)/],
 ]
 

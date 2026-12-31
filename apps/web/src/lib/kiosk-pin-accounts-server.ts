@@ -1,7 +1,12 @@
 import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { deriveLearnerPinHint } from '@/lib/kiosk-badges'
-import { studentSecretToPassword, suggestUsername, usernameToEmail } from '@/lib/auth/student-login'
+import {
+  KIOSK_PIN_ACCOUNT_ROLE,
+  studentSecretToPassword,
+  suggestUsername,
+  usernameToEmail,
+} from '@/lib/kiosk-pin-accounts'
 import { logServerError } from '@/lib/server-error-logger'
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -54,7 +59,7 @@ export async function autoProvisionStudentAccount(
     email: usernameToEmail(username),
     password: studentSecretToPassword(pin),
     email_confirm: true,
-    app_metadata: { role: 'student', school_id: input.schoolId },
+    app_metadata: { role: KIOSK_PIN_ACCOUNT_ROLE, school_id: input.schoolId },
   })
 
   if (created.error || !created.data.user) {
@@ -65,7 +70,7 @@ export async function autoProvisionStudentAccount(
         email: usernameToEmail(username),
         password: studentSecretToPassword(pin),
         email_confirm: true,
-        app_metadata: { role: 'student', school_id: input.schoolId },
+        app_metadata: { role: KIOSK_PIN_ACCOUNT_ROLE, school_id: input.schoolId },
       })
       if (retried.error || !retried.data.user) {
         return { ok: false, reason: retried.error?.message || 'auth_error' }

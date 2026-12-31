@@ -1,7 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { workflowAccess } from '@/lib/workflow-access'
-import { canAccessEvidenceFile } from '@/lib/gradebook-access'
-import { listScoresWithEvidenceFile } from '@/lib/gradebook-server'
 import type { LearningSession, LearningWork } from '@/lib/learning-workflow'
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -15,7 +13,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
       .in('school_id', a.schoolIds)
       .maybeSingle()
     if (!file) return NextResponse.json({ error: 'File not found.' }, { status: 404 })
-    // Families only ever open a file attached as evidence to their own child's score (GB-4).
+    // Families do not open learning files directly.
     let allowed =
       a.role !== 'parent' &&
       (a.role === 'operator' ||
@@ -23,9 +21,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
         (a.role === 'teacher_guide' && !file.session_id))
     if (!allowed && a.role !== 'parent') {
       let query = a.db.from('learning_sessions').select('*').in('school_id', a.schoolIds)
-      if (a.role === 'student') query = query.contains('student_ids', [a.student!.id])
-      else
-        query = query.in(
+      query = query.in(
           'class_id',
           a.classes.map((c) => c.id),
         )
@@ -48,58 +44,6 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
         allowed = ((work as LearningWork[]) || []).some((w) =>
           w.resources.some((r) => r.file_id === id),
         )
-      }
-    }
-    if (!allowed) {
-      const scores = await listScoresWithEvidenceFile(file.school_id as string, id)
-      allowed = canAccessEvidenceFile(
-        {
-          role: a.role,
-          classIds: a.classes.map((c) => c.id),
-          studentIds: a.studentIds,
-          schoolIds: a.schoolIds,
-        },
-        { id, school_id: file.school_id as string },
-        scores,
-      )
-    }
-    if (!allowed && a.schoolIds.includes(file.school_id as string)) {
-      const { data: assignments } = await a.db
-        .from('assignments')
-        .select('template_materials')
-        .eq('school_id', file.school_id)
-
-      if (assignments && Array.isArray(assignments)) {
-        allowed = assignments.some((asgn: { template_materials?: unknown }) => {
-          const materials = asgn.template_materials
-          if (!Array.isArray(materials)) return false
-          return materials.some((m: any) => {
-            if (!m) return false
-            if (m.id === id) return true
-            if (typeof m.url === 'string' && m.url.includes(id)) return true
-            if (typeof m.doctored_url === 'string' && m.doctored_url.includes(id)) return true
-            return false
-          })
-        })
-      }
-
-      if (!allowed) {
-        const { data: submissions } = await a.db
-          .from('assignment_submissions')
-          .select('attachments')
-          .eq('school_id', file.school_id)
-
-        if (submissions && Array.isArray(submissions)) {
-          allowed = submissions.some((sub: { attachments?: unknown }) => {
-            const attachments = sub.attachments
-            if (!Array.isArray(attachments)) return false
-            return attachments.some((att: any) => {
-              if (!att) return false
-              if (typeof att.url === 'string' && att.url.includes(id)) return true
-              return false
-            })
-          })
-        }
       }
     }
     if (!allowed)

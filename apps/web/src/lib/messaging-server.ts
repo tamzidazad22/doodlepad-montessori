@@ -3,7 +3,6 @@ import type { User } from '@supabase/supabase-js'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getUserRole, isOperatorRole } from '@/lib/auth/roles'
 import { getTeacherWorkspace } from '@/lib/portal-server'
-import { getStudentProfile } from '@/lib/student-portal'
 import { getParentFamilyIds } from '@/lib/families-server'
 import { getPrimarySchoolContextForUser } from '@/lib/school-context'
 import { emailConfigured, sendEmail } from '@/lib/email'
@@ -243,14 +242,7 @@ export async function getMessagingIdentity(user: User): Promise<MessagingIdentit
     return { userId: user.id, role: 'parent', schoolId: null, name: user.email?.split('@')[0] || 'Parent' }
   }
 
-  // student
-  const student = await getStudentProfile(user.id)
-  return {
-    userId: user.id,
-    role: 'student',
-    schoolId: student?.school_id ?? null,
-    name: student ? `${student.first_name} ${student.last_name}`.trim() : 'Student',
-  }
+  return { userId: user.id, role: 'parent', schoolId: null, name: user.email?.split('@')[0] || 'Parent' }
 }
 
 // ---------------------------------------------------------------------------
@@ -263,7 +255,6 @@ export async function getRecipientsForUser(user: User): Promise<ParticipantSumma
   try {
     if (role === 'parent') return await parentRecipients(admin, user)
     if (role === 'teacher_guide') return await teacherRecipients(admin, user)
-    if (role === 'student') return await studentRecipients(admin, user)
     if (isOperatorRole(role)) return await operatorRecipients(admin, user)
   } catch {
     // fall through to empty; routes supply demo recipients when nothing resolves
@@ -338,7 +329,7 @@ async function parentRecipients(admin: Admin, user: User): Promise<ParticipantSu
   return dedupeById([...officeRecipients, ...staffRecipients])
 }
 
-/** A guide can message the parents and students of their classes, and the School Office. */
+/** A guide can message the parents of their classes and the School Office. */
 async function teacherRecipients(admin: Admin, user: User): Promise<ParticipantSummary[]> {
   const w = await getTeacherWorkspace(user)
   if (!w.schoolId) return []
@@ -376,12 +367,6 @@ async function teacherRecipients(admin: Admin, user: User): Promise<ParticipantS
     : { data: [] as Array<{ id: string; name: string; user_id: string | null }> }
   const familyById = new Map((families ?? []).map((f) => [f.id, f]))
 
-  const { data: accounts } = await admin
-    .from('student_accounts')
-    .select('student_id, user_id')
-    .in('student_id', studentIds)
-  const accountByStudent = new Map((accounts ?? []).map((a) => [a.student_id, a.user_id]))
-
   const recipients: ParticipantSummary[] = []
   for (const s of students) {
     const childName = `${s.first_name} ${s.last_name}`.trim()
@@ -394,50 +379,8 @@ async function teacherRecipients(admin: Admin, user: User): Promise<ParticipantS
         subtitle: `${s.first_name}’s parent`,
       })
     }
-    const studentUserId = accountByStudent.get(s.id)
-    if (studentUserId && studentUserId !== user.id) {
-      recipients.push({
-        id: studentUserId,
-        name: childName,
-        role: 'student',
-        subtitle: 'Student',
-      })
-    }
   }
   return dedupeById([...officeRecipients, ...recipients])
-}
-
-/** A student can message the guides of their classes. */
-async function studentRecipients(admin: Admin, user: User): Promise<ParticipantSummary[]> {
-  const student = await getStudentProfile(user.id)
-  if (!student) return []
-  const { data: classes } = await admin
-    .from('school_classes')
-    .select('guide_ids, student_ids')
-    .eq('school_id', student.school_id)
-    .eq('archived', false)
-  const guideIds = new Set<string>()
-  for (const c of classes ?? []) {
-    if ((c.student_ids ?? []).includes(student.id)) {
-      for (const g of c.guide_ids ?? []) guideIds.add(g)
-    }
-  }
-  if (!guideIds.size) return []
-  const { data: staff } = await admin
-    .from('staff_members')
-    .select('name, email, user_id')
-    .in('id', [...guideIds])
-    .eq('status', 'active')
-  return dedupeById(
-    (staff ?? [])
-      .filter((s) => s.user_id && s.user_id !== user.id)
-      .map((s) => ({
-        id: s.user_id as string,
-        name: s.name?.trim() || s.email?.split('@')[0] || 'Guide',
-        role: 'teacher_guide' as ParticipantRole,
-        subtitle: 'Your guide',
-      })),
-  )
 }
 
 /** An operator can message their guides and families. */
@@ -607,8 +550,6 @@ export function buildMessageNotificationUrl(origin: string, role: string, conver
       return `${base}/parents/messages?conversationId=${id}`
     case 'teacher_guide':
       return `${base}/teacher-messages?conversationId=${id}`
-    case 'student':
-      return `${base}/student-messages?conversationId=${id}`
     case 'operator':
       return `${base}/parents?tab=messages&conversationId=${id}`
     default:

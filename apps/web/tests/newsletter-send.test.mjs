@@ -367,18 +367,16 @@ test('parent nav: Newsletters entry is gated on communication; staff and student
     assert.equal(flat(role).some((l) => /newsletters/.test(l.href)), false, role)
 })
 
-test('route guard: /parents/newsletters is for parents (and operators), teachers and students bounce', () => {
+test('route guard: /parents/newsletters is for parents (and operators), teachers bounce', () => {
   for (const path of ['/parents/newsletters', `/parents/newsletters/${ID}`]) {
     assert.equal(guard.routeDecision(path, 'parent'), null)
     assert.equal(guard.routeDecision(path, 'operator'), null)
     assert.equal(guard.routeDecision(path, 'teacher_guide'), '/teacher-home')
-    assert.equal(guard.routeDecision(path, 'student'), '/student-home')
     assert.equal(guard.routeDecision(path, null), '/login')
   }
   assert.equal(guard.routeDecision('/newsletters', 'operator'), null)
   assert.equal(guard.routeDecision('/newsletters', 'parent'), '/parents')
   assert.equal(guard.routeDecision('/newsletters', 'teacher_guide'), '/teacher-home')
-  assert.equal(guard.routeDecision('/newsletters', 'student'), '/student-home')
 })
 
 // ---------------------------------------------------------------------------------------------

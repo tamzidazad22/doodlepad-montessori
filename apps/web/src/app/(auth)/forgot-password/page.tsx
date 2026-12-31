@@ -6,7 +6,8 @@ import { Logo } from '@/components/brand/Logo'
 import { createClient } from '@/lib/supabase/client'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { isStudentLoginEmail } from '@/lib/auth/student-login'
+import { isKioskPinAccountEmail } from '@/lib/kiosk-pin-accounts'
+import { STUDENT_ACCOUNTS_RETIRED_MESSAGE } from '@/lib/auth/roles'
 
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState('')
@@ -19,9 +20,9 @@ export default function ForgotPasswordPage() {
     setLoading(true)
     setError('')
 
-    // A student's private address has no mailbox, so a link would never arrive.
-    if (isStudentLoginEmail(email.trim())) {
-      setError('Students cannot reset a password by email. Ask a parent or your school to set a new one.')
+    // Retired student accounts use a private address with no mailbox, so a link would never arrive.
+    if (isKioskPinAccountEmail(email.trim())) {
+      setError(STUDENT_ACCOUNTS_RETIRED_MESSAGE)
       setLoading(false)
       return
     }

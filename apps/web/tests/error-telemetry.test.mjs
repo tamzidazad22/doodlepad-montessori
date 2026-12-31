@@ -210,7 +210,6 @@ test('ErrorTelemetryLimiter throttles to max 10 error reports per minute', () =>
 test('all shared route modules import logServerError and call it in serverError', () => {
   const routeFiles = [
     'src/lib/montessori-route.ts',
-    'src/lib/gradebook-route.ts',
     'src/lib/newsletter-route.ts',
     'src/lib/weekly-theme-route.ts',
   ]

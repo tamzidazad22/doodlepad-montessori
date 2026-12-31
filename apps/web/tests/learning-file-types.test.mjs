@@ -80,14 +80,10 @@ test('resolveLearningFileType resolves valid MIME or falls back to filename exte
   assert.equal(t.resolveLearningFileType('application/octet-stream', 'bad.exe'), null)
 })
 
-test('route and evidence picker use the shared module with no hard-coded image/*', () => {
+test('upload route uses the shared module with no hard-coded image/*', () => {
   const route = read('src/app/api/learning-files/route.ts')
-  const picker = read('src/app/(dashboard)/gradebook/EvidencePicker.tsx')
   assert.match(route, /@\/lib\/learning-file-types/)
-  assert.match(picker, /@\/lib\/learning-file-types/)
-  assert.match(picker, /accept=\{acceptAttribute\}/)
-  assert.match(picker, /isAllowedLearningFileType\(file\.type\)/)
-  for (const src of [route, picker]) assert.ok(!src.includes('image/*'))
+  assert.ok(!route.includes('image/*'))
   assert.ok(!route.includes("'application/pdf'"))
   assert.match(route, /10485760/)
 })

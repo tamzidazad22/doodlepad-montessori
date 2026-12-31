@@ -10,7 +10,6 @@ const readSource = (relPath) => fs.readFileSync(path.join(root, relPath), 'utf8'
 
 const routeSrc = readSource('src/app/api/learning-workspace/route.ts')
 const workspaceSrc = readSource('src/components/LearningWorkspace.tsx')
-const studentWorkspaceServerSrc = readSource('src/lib/student-workspace-server.ts')
 
 test('API route handles delete_session action with ownership verification and cascade deletions', () => {
   // Action check
@@ -50,13 +49,6 @@ test('API route handles delete_session action with ownership verification and ca
 
   // Success response
   assert.match(routeSrc, /NextResponse\.json\(\{\s*ok:\s*true,\s*deleted_id:\s*b\.id\s*\}\)/)
-})
-
-test('student workspace server filters out cancelled sessions', () => {
-  assert.match(
-    studentWorkspaceServerSrc,
-    /\.from\('learning_sessions'\)[\s\S]*?\.neq\('status',\s*'cancelled'\)/,
-  )
 })
 
 test('LearningWorkspace provides handleDeleteSession with confirmation and UI delete buttons', () => {

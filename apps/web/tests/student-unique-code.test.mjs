@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { loadTypescript } from './helpers/load-typescript.mjs'
 
 const kb = loadTypescript(fileURLToPath(new URL('../src/lib/kiosk-badges.ts', import.meta.url)))
-const login = loadTypescript(fileURLToPath(new URL('../src/lib/auth/student-login.ts', import.meta.url)))
+const login = loadTypescript(fileURLToPath(new URL('../src/lib/kiosk-pin-accounts.ts', import.meta.url)))
 
 // ---------------------------------------------------------------------------
 // 1. School Numeric Prefix Generation

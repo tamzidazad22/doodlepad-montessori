@@ -1,7 +1,11 @@
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
-import { getUserRole } from '@/lib/auth/roles'
-import { routeDecision } from '@/lib/auth/route-guard'
+import {
+  STUDENT_ACCOUNTS_RETIRED_PATH,
+  getUserRole,
+  isRetiredStudentAccount,
+} from '@/lib/auth/roles'
+import { isPublicPath, routeDecision } from '@/lib/auth/route-guard'
 
 // Supabase stores the session in cookies named sb-<project>-auth-token (optionally chunked).
 const hasSessionCookie = (request: NextRequest) =>
@@ -11,6 +15,7 @@ export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl
   let response = NextResponse.next({ request })
   let role: ReturnType<typeof getUserRole> | null = null
+  let retiredStudent = false
 
   if (hasSessionCookie(request)) {
     try {
@@ -37,11 +42,26 @@ export async function proxy(request: NextRequest) {
       const {
         data: { user },
       } = await supabase.auth.getUser()
-      role = user ? getUserRole(user) : null
+      retiredStudent = isRetiredStudentAccount(user)
+      role = user && !retiredStudent ? getUserRole(user) : null
     } catch {
       // If Supabase is unreachable, treat the visitor as signed out rather than failing the page.
       role = null
     }
+  }
+
+  if (retiredStudent) {
+    // Children no longer sign in. End the session and explain why, instead of routing the
+    // account to a portal that no longer exists.
+    const clearCookies = (res: NextResponse) => {
+      request.cookies
+        .getAll()
+        .filter((c) => (c.name.startsWith('sb-') && c.name.includes('auth-token')) || c.name === 'doodlepad_session')
+        .forEach((c) => res.cookies.set(c.name, '', { path: '/', maxAge: 0 }))
+      return res
+    }
+    if (isPublicPath(pathname)) return clearCookies(response)
+    return clearCookies(NextResponse.redirect(new URL(STUDENT_ACCOUNTS_RETIRED_PATH, request.url)))
   }
 
   const redirectTo = routeDecision(pathname, role)

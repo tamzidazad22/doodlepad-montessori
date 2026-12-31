@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { loadTypescript } from './helpers/load-typescript.mjs'
 
 // Exercise the real validation predicate the login route uses, so the test and the route never drift.
-const login = loadTypescript(fileURLToPath(new URL('../src/lib/auth/student-login.ts', import.meta.url)))
+const login = loadTypescript(fileURLToPath(new URL('../src/lib/kiosk-pin-accounts.ts', import.meta.url)))
 const kb = loadTypescript(fileURLToPath(new URL('../src/lib/kiosk-badges.ts', import.meta.url)))
 
 test('a 4-digit numeric PIN is an accepted student secret', () => {
@@ -36,8 +36,6 @@ test('a kiosk login URL carries the identifier that signs the learner in', () =>
   const url = kb.buildKioskLoginUrl('https://s.doodlepad.app', student)
   const learner = new URL(url).searchParams.get('learner')
   assert.equal(learner, kb.kioskLoginIdentifier(student))
-  // The sign-in form maps that identifier to the private student email used as the auth login.
-  assert.equal(login.loginIdentifierToEmail(learner), login.usernameToEmail(learner))
 })
 
 test('studentSecretToPassword expands a 4-digit PIN with the pin: prefix', () => {
@@ -58,7 +56,7 @@ test('studentSecretToPassword leaves standard passwords unchanged', () => {
   assert.equal(login.studentSecretToPassword('longerpassword'), 'longerpassword')
 })
 
-test('loginIdentifierToEmail normalizes whitespace in student names without @', () => {
-  assert.equal(login.loginIdentifierToEmail('Michael Jordan'), 'michaeljordan@students.doodlepad.invalid')
-  assert.equal(login.loginIdentifierToEmail('  Sarah   Connor  '), 'sarahconnor@students.doodlepad.invalid')
+test('usernameToEmail normalizes whitespace in kiosk usernames', () => {
+  assert.equal(login.usernameToEmail('Michael Jordan'), 'michaeljordan@students.doodlepad.invalid')
+  assert.equal(login.usernameToEmail('  Sarah   Connor  '), 'sarahconnor@students.doodlepad.invalid')
 })

@@ -72,7 +72,7 @@ export async function GET() {
       const hasAccount = new Set((accounts ?? []).map((a) => a.student_id as string))
       const stranded = needChecking.filter((s) => !hasAccount.has(s.id as string))
       if (stranded.length > 0) {
-        const { autoProvisionStudentAccount } = await import('@/lib/auth/student-login-server')
+        const { autoProvisionStudentAccount } = await import('@/lib/kiosk-pin-accounts-server')
         await Promise.allSettled(
           stranded.map((s) =>
             autoProvisionStudentAccount(admin, {

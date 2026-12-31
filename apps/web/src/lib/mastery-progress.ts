@@ -1,4 +1,23 @@
-import type { MasteryLevel, MasteryMilestone, MasterySkill } from '@/components/mastery/MasteryRubricView'
+// Mastery is scored on a 0–4 rubric. Used by the copilot child report.
+export type MasteryLevel = 0 | 1 | 2 | 3 | 4
+
+export type MasteryMilestone = 'Introduced' | 'Practicing' | 'Mastered'
+
+export type MasteryCheckpoint = {
+  label: string
+  date?: string
+  level: MasteryLevel
+}
+
+export type MasterySkill = {
+  id?: string
+  name: string
+  level: MasteryLevel
+  milestone?: MasteryMilestone
+  rationale?: string
+  trajectory?: MasteryCheckpoint[]
+  artifacts?: Array<{ id?: string; url?: string; caption?: string; kind?: string }>
+}
 
 // Doodlepad records "understanding" on a four-word scale. The parent mastery portal maps that,
 // plus whether the activity was completed, onto the 0–4 rubric families see. There is no separate

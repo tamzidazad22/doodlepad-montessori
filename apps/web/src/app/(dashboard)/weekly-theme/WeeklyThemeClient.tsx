@@ -477,12 +477,9 @@ export default function WeeklyThemeClient({
               <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-[var(--line)] pt-3">
                 <button type="button" onClick={() => startEdit(saved)} className={primaryButton}>Edit</button>
                 {isClass && (
-                  <>
-                    <button type="button" disabled={busy !== null} onClick={createProject} className={textLink}>
-                      {busy === 'project' ? 'Creating…' : 'Create Friday project'}
-                    </button>
-                    <a href={`/whiteboard?class=${scope}&themeQuestion=${encodeURIComponent(saved.question)}`} className={textLink}>Open whiteboard</a>
-                  </>
+                  <button type="button" disabled={busy !== null} onClick={createProject} className={textLink}>
+                    {busy === 'project' ? 'Creating…' : 'Create Friday project'}
+                  </button>
                 )}
               </div>
             )}

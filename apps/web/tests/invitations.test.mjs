@@ -8,7 +8,7 @@ const invites = loadTypescript(path('src/lib/invitations.ts'), {
   'server-only': {},
   'node:crypto': crypto,
 })
-const login = loadTypescript(path('src/lib/auth/student-login.ts'))
+const login = loadTypescript(path('src/lib/kiosk-pin-accounts.ts'))
 
 test('invitation tokens are long, unique and only their hash is stored', () => {
   const a = invites.newInviteToken(),
@@ -39,12 +39,10 @@ test('invitation state distinguishes unusable links', () => {
   assert.equal(invites.inviteState({ ...base, expires_at: '2026-05-31T00:00:00Z' }, now), 'expired')
 })
 
-test('student usernames map to a private address and the login form accepts either', () => {
+test('kiosk PIN usernames map to a private address', () => {
   assert.equal(login.usernameToEmail(' Maya.K7 '), 'maya.k7@students.doodlepad.invalid')
-  assert.equal(login.loginIdentifierToEmail('maya.k7'), 'maya.k7@students.doodlepad.invalid')
-  assert.equal(login.loginIdentifierToEmail('parent@example.test'), 'parent@example.test')
-  assert.equal(login.isStudentLoginEmail('maya.k7@students.doodlepad.invalid'), true)
-  assert.equal(login.isStudentLoginEmail('parent@example.test'), false)
+  assert.equal(login.isKioskPinAccountEmail('maya.k7@students.doodlepad.invalid'), true)
+  assert.equal(login.isKioskPinAccountEmail('parent@example.test'), false)
   for (const ok of ['maya', 'maya.k_7-1', 'a1b'])
     assert.equal(login.isValidUsername(ok), true, ok)
   for (const bad of ['ab', 'Maya', 'has space', '-lead', 'x@y', 'a'.repeat(31)])

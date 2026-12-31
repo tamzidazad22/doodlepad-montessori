@@ -11,7 +11,6 @@ export const isSeenArea = (value: unknown): value is SeenArea =>
 export const SEEN_PATHS: Record<string, Partial<Record<SeenArea, string>>> = {
   parent: { messages: '/parents/messages', billing: '/parents/billing' },
   teacher_guide: { messages: '/teacher-messages' },
-  student: { messages: '/student-messages' },
 }
 
 /** The area a person has just opened, or null when this page clears nothing. */

@@ -193,27 +193,11 @@ export async function loadSessions(
     .order('starts_at')
     .limit(300)
   if (error) return []
-  const sessionIds = (data || []).map((s) => s.id as string)
   const classIds = [...new Set((data || []).map((s) => s.class_id as string))]
-  const [{ data: classes }, assignmentsRes] = await Promise.all([
-    classIds.length
-      ? base.admin.from('school_classes').select('id,name,meet_url').in('id', classIds)
-      : Promise.resolve({ data: [] as { id: unknown; name: unknown; meet_url?: unknown }[] }),
-    sessionIds.length
-      ? base.admin
-          .from('assignments')
-          .select('id, title, session_id')
-          .in('session_id', sessionIds)
-          .neq('status', 'draft')
-      : Promise.resolve({ data: [] as { id: unknown; title: unknown; session_id: unknown }[] }),
-  ])
+  const { data: classes } = classIds.length
+    ? await base.admin.from('school_classes').select('id,name,meet_url').in('id', classIds)
+    : { data: [] as { id: unknown; name: unknown; meet_url?: unknown }[] }
   const className = new Map((classes || []).map((c) => [c.id as string, c.name as string]))
-  const assignmentsBySession = new Map<string, { id: string; title: string }[]>()
-  for (const a of assignmentsRes.data || []) {
-    const sid = a.session_id as string
-    if (!assignmentsBySession.has(sid)) assignmentsBySession.set(sid, [])
-    assignmentsBySession.get(sid)!.push({ id: a.id as string, title: a.title as string })
-  }
   return (data || []).map((s) => {
     const snap = s.activity_snapshot as Record<string, unknown> | null
     const cls = (classes || []).find((c) => (c.id as string) === (s.class_id as string)) as Record<string, unknown> | undefined
@@ -227,7 +211,6 @@ export async function loadSessions(
       status: s.status as PortalSession['status'],
       title: (snap?.title as string) || 'Session',
       class_name: className.get(s.class_id as string) ?? '',
-      assignments: assignmentsBySession.get(s.id as string),
       resources: (snap?.resources as any[] | undefined) ?? undefined,
       materials: (snap?.materials as string | undefined) ?? undefined,
       meet_url: (snap?.meet_url as string | undefined) ?? (cls?.meet_url as string | undefined) ?? undefined,

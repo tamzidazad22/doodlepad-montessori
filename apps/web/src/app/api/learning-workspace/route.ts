@@ -19,11 +19,9 @@ import {
   type FamilyUpdate,
 } from '@/lib/learning-workflow'
 import { isUuid } from '@/lib/curriculum'
-import { loadStudentWorkspace } from '@/lib/student-workspace-server'
 import { getSchoolTimeZone } from '@/lib/school-week'
 import { DEFAULT_TIME_ZONE } from '@/lib/school-settings'
 import { STARTER_ACTIVITY_PRESETS } from '@/lib/starter-activities'
-import { extractLinkedSessionIds } from '@/lib/assignments-server'
 export async function GET() {
   try {
     const a = await workflowAccess()
@@ -44,7 +42,6 @@ export async function GET() {
         updates: ((data || []) as FamilyUpdate[]).map(safeFamilyUpdate),
       })
     }
-    if (role === 'student') return NextResponse.json({ role, ...(await loadStudentWorkspace(db, a.student!)) })
     let sessionQuery = db
       .from('learning_sessions')
       .select('*')
@@ -133,28 +130,6 @@ export async function GET() {
           .in('session_id', sessionIds)
           .order('recorded_at', { ascending: false }),
       ])
-    const assignmentsRes = await db
-      .from('assignments')
-      .select('id, title, session_id, class_id, status, quiz_data')
-      .in('school_id', schoolIds)
-      .neq('status', 'archived')
-    const parsedAssignments = ((assignmentsRes.data || []) as any[])
-      .map((a) => {
-        const session_ids = extractLinkedSessionIds(a.quiz_data, a.session_id)
-        return {
-          id: a.id,
-          title: a.title,
-          session_id: a.session_id,
-          class_id: a.class_id,
-          status: a.status,
-          session_ids,
-        }
-      })
-      .filter(
-        (a) =>
-          (a.session_id && sessionIds.includes(a.session_id)) ||
-          (Array.isArray(a.session_ids) && a.session_ids.some((sid: string) => sessionIds.includes(sid))),
-      )
     for (const result of [
       plans,
       activities,
@@ -183,7 +158,6 @@ export async function GET() {
       work: workRes.data || [],
       updates: updates.data || [],
       history: history.data || [],
-      assignments: parsedAssignments,
     })
   } catch {
     return NextResponse.json(
@@ -205,23 +179,6 @@ export async function POST(req: NextRequest) {
         { error: 'Parents can read published updates only.' },
         { status: 403 },
       )
-    if (b.action === 'work') {
-      if (role !== 'student' || !isUuid(b.session_id))
-        return NextResponse.json({ error: 'Student session required.' }, { status: 403 })
-      const links = resources(b.resources)
-      await checkResourceFiles(a, links, b.session_id)
-      const { data, error } = await db.rpc('submit_learning_work', {
-        p_actor: user.id,
-        p_school: schoolId,
-        p_student: a.student!.id,
-        p_session: b.session_id,
-        p_version: version(b.version),
-        p_response: text(b.response, 10000, true),
-        p_resources: links,
-      })
-      if (error) throw error
-      return NextResponse.json({ work: data })
-    }
     if (role !== 'operator' && role !== 'teacher_guide')
       return NextResponse.json({ error: 'Teaching access required.' }, { status: 403 })
     if (b.action === 'delete_session') {

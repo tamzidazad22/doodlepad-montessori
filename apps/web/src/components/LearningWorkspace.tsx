@@ -13,14 +13,10 @@ import { DisclosureChevron } from '@/components/ui/disclosure-chevron'
 import { summarizeObjectives } from '@/lib/activity-summary'
 import { ResourceEditor, ResourceLinks, isImageResource } from '@/components/LearningResources'
 import { GoogleIcon } from '@/components/icons/GoogleIcon'
-import MasteryRubricView from '@/components/mastery/MasteryRubricView'
-import { buildMasteryByStudent } from '@/lib/mastery-progress'
 import { Video, Info, Calendar, Clock, BookOpen, Presentation, LayoutGrid, ExternalLink, RotateCcw, Plus, Layers, Search, Check, X, Upload, Maximize2, Download, Paperclip, ChevronDown, ChevronRight, FileText, Pencil, Trash2, Copy, Loader2 } from 'lucide-react'
 import { useConfirm } from '@/components/ui/ConfirmProvider'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog'
 import { STARTER_ACTIVITY_PRESETS, extractActivityTags } from '@/lib/starter-activities'
-import { detectMeetingProvider, detectInteractiveResource } from '@/lib/virtual-classroom'
-import { whiteboardHref } from '@/lib/whiteboard'
 import {
   ATTENDANCE,
   COMPLETION,
@@ -72,7 +68,6 @@ type Data = {
     recorded_at: string
     state: LearningSession
   }[]
-  assignments?: { id: string; title: string; session_id: string; session_ids?: string[]; class_id?: string | null; status?: string }[]
 }
 type ActivityForm = {
   id?: string
@@ -252,7 +247,7 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
   const [picked, setPicked] = useState<{ from: string; id: string } | null>(null),
     [showPast, setShowPast] = useState(false),
     [progressClass, setProgressClass] = useState(classParam),
-    [progressView, setProgressView] = useState<'progress' | 'mastery' | 'family'>('family'),
+    [progressView, setProgressView] = useState<'progress' | 'family'>('family'),
     [progressQueue, setProgressQueue] = useState('Ready to share'),
     [activityQuery, setActivityQuery] = useState(''),
     [activityPlan, setActivityPlan] = useState(''),
@@ -389,12 +384,6 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
   const [boardUrl, setBoardUrl] = useState('')
   const [boardPreview, setBoardPreview] = useState(false)
   const [artifactGrid, setArtifactGrid] = useState(false)
-  const [revisionPrompt, setRevisionPrompt] = useState<{
-    session_id: string
-    student_id: string
-    note: string
-    busy: boolean
-  } | null>(null)
   const [attendancePopoverSessionId, setAttendancePopoverSessionId] = useState<string | null>(null)
   const attendancePopoverRef = useRef<HTMLDivElement | null>(null)
 
@@ -418,46 +407,6 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
     }
   }, [attendancePopoverSessionId])
 
-  async function handleRequestRevision(sessionId: string, studentId: string, revisionNote: string) {
-    if (!revisionNote.trim()) return
-    setRevisionPrompt((prev) => (prev ? { ...prev, busy: true } : null))
-    setError('')
-    try {
-      const res = await fetch('/api/teacher/work/revision', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          session_id: sessionId,
-          student_id: studentId,
-          revision_note: revisionNote.trim(),
-        }),
-      })
-      const body = await res.json()
-      if (!res.ok) throw new Error(body.error || 'Could not request revision.')
-      setData((d) =>
-        d
-          ? {
-              ...d,
-              work: d.work.map((w) =>
-                w.session_id === sessionId && w.student_id === studentId
-                  ? {
-                      ...w,
-                      status: 'revision_requested',
-                      revision_note: revisionNote.trim(),
-                      revision_requested_at: new Date().toISOString(),
-                    }
-                  : w,
-              ),
-            }
-          : d,
-      )
-      setRevisionPrompt(null)
-      setNotice('Revision request sent to the student.')
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not request revision.')
-      setRevisionPrompt((prev) => (prev ? { ...prev, busy: false } : null))
-    }
-  }
   async function generateMeet() {
     setGeneratingMeet(true)
     try {
@@ -2604,7 +2553,6 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
                         (r) => r.title === 'Online Meeting' || (r.url && /(meet\.google\.com|zoom\.us|teams\.microsoft\.com)/i.test(r.url)),
                       )
                       const currentMeetUrl = meetingResource?.url || findMeetingUrl(session.private_notes, session.resources) || ''
-                      const provider = currentMeetUrl ? detectMeetingProvider(currentMeetUrl) : null
                       return (
                         <div className="space-y-2 rounded-xl border border-[var(--line)] bg-white p-3.5 shadow-2xs">
                           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -2663,18 +2611,6 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
                             <p className="text-[11px] text-slate-500 font-medium mt-1.5 flex items-center gap-1">
                               <Info className="h-3 w-3" /> Connect Google above to generate Meet links
                             </p>
-                          )}
-                          {provider && (
-                            <span
-                              className="text-xs font-semibold flex items-center gap-1"
-                              style={{ color: provider.color }}
-                            >
-                              <span
-                                className="h-2 w-2 rounded-full inline-block"
-                                style={{ backgroundColor: provider.color }}
-                              />
-                              {provider.label} detected
-                            </span>
                           )}
                           {seriesMode && !session.id ? (
                             <p className="text-[11px] text-slate-500">
@@ -3407,28 +3343,8 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
                         {s.activity_snapshot?.title || (s as any).title || (s as any).custom_topic || 'Class Session'}
                       </h3>
                       <p className="mt-1 text-sm text-slate-500">{compact ? when(s) : stamp(s)}</p>
-                      {data.assignments?.filter((a) => a.session_id === s.id || (Array.isArray((a as any).session_ids) && (a as any).session_ids.includes(s.id))).map((a) => (
-                        <Link
-                          key={a.id}
-                          href={`/assignments#assignment-${a.id}`}
-                          onClick={(e) => e.stopPropagation()}
-                          className="mt-1.5 inline-flex items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50/80 px-2.5 py-0.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 transition-colors shadow-2xs"
-                        >
-                          <FileText className="h-3 w-3" />
-                          Assignment: {a.title}
-                        </Link>
-                      ))}
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
-                      <Link
-                        href={whiteboardHref(s.id, s.class_id)}
-                        onClick={(e) => e.stopPropagation()}
-                        title="Launch Live Whiteboard"
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--line)] bg-white px-3 py-1.5 text-xs font-semibold text-[var(--navy)] shadow-2xs hover:bg-slate-50 transition-colors"
-                      >
-                        <Presentation className="h-3.5 w-3.5 text-indigo-600" />
-                        Whiteboard
-                      </Link>
                       {meetUrl ? (
                         <Button
                           variant="outline"
@@ -3872,13 +3788,6 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
                                   <Upload className="h-3.5 w-3.5 mr-1" />
                                   Upload Student Work
                                 </Button>
-                                <Link
-                                  href={whiteboardHref(s.id, s.class_id)}
-                                  className="inline-flex items-center gap-1.5 rounded-lg border-2 border-[var(--navy)] bg-[var(--navy)] px-3 py-1.5 text-xs font-bold text-white shadow-2xs hover:bg-[var(--navy-hover)] transition-colors"
-                                >
-                                  <Presentation className="h-3.5 w-3.5" />
-                                  Open Whiteboard
-                                </Link>
                               </div>
                             </div>
 
@@ -4037,12 +3946,6 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
                                       + Attach an activity
                                     </button>
                                   )}
-                                  <Link
-                                    href={whiteboardHref(s.id, s.class_id)}
-                                    className="font-semibold text-indigo-600 hover:text-indigo-800 underline underline-offset-2"
-                                  >
-                                    Open live whiteboard to capture work →
-                                  </Link>
                                 </div>
                               </div>
                             )}
@@ -4183,164 +4086,6 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
                               </div>
                             )}
 
-                            {/* Student Submitted Work and Revision Requests */}
-                            {data.work.filter((w) => w.session_id === s.id).length > 0 && (
-                              <div className="space-y-2 pt-2 border-t border-slate-100">
-                                <p className="text-xs font-semibold text-slate-700">Submitted Student Work</p>
-                                {data.work
-                                  .filter((w) => w.session_id === s.id)
-                                  .map((w) => {
-                                    const isPrompting =
-                                      revisionPrompt?.session_id === s.id &&
-                                      revisionPrompt?.student_id === w.student_id
-                                    return (
-                                      <div key={w.id} className="space-y-2 rounded-lg bg-slate-50 p-3 text-sm">
-                                        <div className="flex flex-wrap items-center justify-between gap-2">
-                                          <p className="font-medium">
-                                            Student work · {name(data.students.find((p) => p.id === w.student_id))}
-                                          </p>
-                                          {w.status && (
-                                            <span
-                                              className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                                                w.status === 'revision_requested'
-                                                  ? 'bg-amber-100 text-amber-900'
-                                                  : w.status === 'resubmitted'
-                                                  ? 'bg-blue-100 text-blue-900'
-                                                  : w.status === 'reviewed'
-                                                  ? 'bg-slate-200 text-slate-800'
-                                                  : 'bg-emerald-100 text-emerald-900'
-                                              }`}
-                                            >
-                                              {label(w.status)}
-                                            </span>
-                                          )}
-                                        </div>
-                                        <p className="whitespace-pre-wrap text-xs">{w.response}</p>
-                                        <ResourceLinks items={w.resources} />
-
-                                        {w.revision_note && (
-                                          <p className="rounded bg-amber-50 p-2 text-xs text-amber-900 border border-amber-200">
-                                            <span className="font-semibold">Revision note sent:</span> {w.revision_note}
-                                          </p>
-                                        )}
-
-                                        {w.self_reflection &&
-                                          (w.self_reflection.challenged_by ||
-                                            w.self_reflection.proud_of ||
-                                            w.self_reflection.next_goal) && (
-                                            <div className="rounded-md border border-emerald-100 bg-emerald-50/70 p-2.5 text-xs text-emerald-950">
-                                              <p className="font-semibold text-emerald-900">Student Self-Reflection:</p>
-                                              {w.self_reflection.challenged_by && (
-                                                <p className="mt-0.5">
-                                                  <span className="font-medium">Challenged by:</span>{' '}
-                                                  {w.self_reflection.challenged_by}
-                                                </p>
-                                              )}
-                                              {w.self_reflection.proud_of && (
-                                                <p className="mt-0.5">
-                                                  <span className="font-medium">Proud of:</span> {w.self_reflection.proud_of}
-                                                </p>
-                                              )}
-                                              {w.self_reflection.next_goal && (
-                                                <p className="mt-0.5">
-                                                  <span className="font-medium">Next goal:</span> {w.self_reflection.next_goal}
-                                                </p>
-                                              )}
-                                            </div>
-                                          )}
-
-                                        {w.revision_history && w.revision_history.length > 0 && (
-                                          <details className="text-xs text-slate-500">
-                                            <summary className="cursor-pointer font-medium text-slate-600">
-                                              Previous attempts ({w.revision_history.length})
-                                            </summary>
-                                            <div className="mt-2 space-y-2 border-l-2 border-slate-200 pl-2">
-                                              {w.revision_history.map((h, i) => (
-                                                <div key={i}>
-                                                  <p className="font-semibold">
-                                                    Attempt {h.version} · {new Date(h.submitted_at).toLocaleDateString()}
-                                                  </p>
-                                                  <p className="whitespace-pre-wrap text-slate-700">{h.response}</p>
-                                                  {h.teacher_note && (
-                                                    <p className="italic text-amber-800">Your prior note: {h.teacher_note}</p>
-                                                  )}
-                                                </div>
-                                              ))}
-                                            </div>
-                                          </details>
-                                        )}
-
-                                        {!isPrompting ? (
-                                          <div className="pt-1">
-                                            <Button
-                                              variant="outline"
-                                              size="sm"
-                                              className="text-xs"
-                                              onClick={() =>
-                                                setRevisionPrompt({
-                                                  session_id: s.id,
-                                                  student_id: w.student_id,
-                                                  note: w.revision_note || '',
-                                                  busy: false,
-                                                })
-                                              }
-                                            >
-                                              <RotateCcw className="mr-1 h-3.5 w-3.5" />
-                                              {w.status === 'revision_requested'
-                                                ? 'Update revision request'
-                                                : 'Request Revision'}
-                                            </Button>
-                                          </div>
-                                        ) : (
-                                          <div className="space-y-2 rounded-lg border border-amber-200 bg-amber-50/50 p-3">
-                                            <label className="block text-xs font-semibold text-amber-950">
-                                              Feedback for student revision
-                                              <textarea
-                                                className="mt-1 block w-full rounded-md border border-[var(--line)] bg-white p-2 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[var(--emerald)]"
-                                                rows={3}
-                                                placeholder="Explain what the student should review, retry, or add to their work... (Cmd+Enter to submit)"
-                                                value={revisionPrompt.note}
-                                                onChange={(e) =>
-                                                  setRevisionPrompt({ ...revisionPrompt, note: e.target.value })
-                                                }
-                                                onKeyDown={(e) => {
-                                                  if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
-                                                    e.preventDefault()
-                                                    if (!revisionPrompt.busy && revisionPrompt.note.trim()) {
-                                                      handleRequestRevision(s.id, w.student_id, revisionPrompt.note)
-                                                    }
-                                                  }
-                                                }}
-                                              />
-                                            </label>
-                                            <div className="flex gap-2">
-                                              <Button
-                                                size="sm"
-                                                className="bg-amber-700 hover:bg-amber-800 text-white text-xs"
-                                                disabled={revisionPrompt.busy || !revisionPrompt.note.trim()}
-                                                onClick={() =>
-                                                  handleRequestRevision(s.id, w.student_id, revisionPrompt.note)
-                                                }
-                                              >
-                                                {revisionPrompt.busy ? 'Sending…' : 'Send Revision Request'}
-                                              </Button>
-                                              <Button
-                                                size="sm"
-                                                variant="outline"
-                                                className="text-xs"
-                                                disabled={revisionPrompt.busy}
-                                                onClick={() => setRevisionPrompt(null)}
-                                              >
-                                                Cancel
-                                              </Button>
-                                            </div>
-                                          </div>
-                                        )}
-                                      </div>
-                                    )
-                                  })}
-                              </div>
-                            )}
                           </div>
                         )}
 
@@ -4424,11 +4169,6 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
                   <p className="text-sm text-slate-500">Private: {r.private_note}</p>
                 )}
                 {r.family_update && <p className="text-sm">Family draft: {r.family_update}</p>}
-                {progressView === 'mastery' && (
-                  <ResourceLinks items={data.work.find((item) =>
-                    item.session_id === r.session_id && item.student_id === r.student_id,
-                  )?.resources || []} />
-                )}
                 {shared && (
                   <div className="rounded-lg bg-[var(--emerald-tint)] p-3 text-sm">
                     <p className="font-medium">Shared with family</p>
@@ -4490,16 +4230,6 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
           const groups = useQueue
             ? queues.filter((queue) => queue.title === progressQueue)
             : [{ title: 'Learning observations', items: shown }]
-          const masteryRecords = mode === 'progress' && progressView === 'mastery'
-            ? shown.filter((item) => item.understanding !== 'not_observed' || item.goal_refs.length > 0)
-            : []
-          const masteryStudentIds = [...new Set(masteryRecords.map((item) => item.student_id))]
-          const mastery = buildMasteryByStudent(masteryStudentIds, masteryRecords,
-            new Map(data.sessions.map((item) => [item.id, { startsAt: item.starts_at, title: item.activity_snapshot?.title || (item as any).title || (item as any).custom_topic || 'Class Session' }])),
-            new Map(data.work.map((item) => [`${item.student_id}:${item.session_id}`,
-              item.resources.filter((resource) => /\.(png|jpe?g|webp|gif|svg)$/i.test(resource.title) || /screenshot|photo|drawing/i.test(resource.title))
-                .map((resource) => resource.title)])),
-          )
           return (
             <section className="space-y-5">
               {mode === 'progress' && (
@@ -4526,7 +4256,6 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
                     <select className={select} value={progressView}
                       onChange={(event) => setProgressView(event.target.value as typeof progressView)}>
                       <option value="progress">Progress</option>
-                      <option value="mastery">Mastery</option>
                       <option value="family">Family updates</option>
                     </select>
                   </label>
@@ -4544,20 +4273,6 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
                 </div>
               )}
               {mode === 'progress' && progressView === 'progress' && classSummaries?.[progressClass]}
-              {mode === 'progress' && progressView === 'mastery' && (
-                <div className="space-y-3">
-                  {!masteryStudentIds.length && <p className="text-sm text-[var(--slate)]">No mastery observations yet.</p>}
-                  {masteryStudentIds.map((studentId) => {
-                    const studentName = name(data.students.find((person) => person.id === studentId))
-                    return (
-                      <details key={studentId} className={panel}>
-                        <summary className="cursor-pointer font-semibold">{studentName}</summary>
-                        <MasteryRubricView skills={mastery[studentId] || []} studentName={studentName} title="Mastery progress" />
-                      </details>
-                    )
-                  })}
-                </div>
-              )}
               {!data.records.length && (
                 <p className="text-sm text-slate-500">
                   Open a session to record attendance and learning evidence.{' '}
@@ -4574,9 +4289,6 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
                 <p className="text-sm text-[var(--slate)]">No observations in this status.</p>
               )}
               {groups
-                .map((group) => mode === 'progress' && progressView === 'mastery'
-                  ? { ...group, items: masteryRecords }
-                  : group)
                 .filter((g) => g.items.length)
                 .map((g) => (
                   <div key={g.title} className="space-y-3">
