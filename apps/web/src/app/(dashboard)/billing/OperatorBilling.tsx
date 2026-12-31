@@ -41,6 +41,7 @@ import {
   dayString,
   exportInvoicesCsv,
   exportVoucherClaimsCsv,
+  defaultSubsidyLabel,
   getInvoiceReceiptUrl,
   isOverdue,
   matchesFilter,
@@ -72,7 +73,7 @@ import { invoiceBalanceDue, PAYMENT_CURRENCIES } from '@/lib/payments'
 import { CHECK_PHOTO_MAX_BYTES, CHECK_PHOTO_TYPES, paymentMethodLabel, type OperatorOfflinePayment } from '@/lib/offline-payments'
 import {
   STARTER_TUITION_PLANS,
-  STATE_VOUCHER_PROGRAMS,
+  CHILDCARE_SUBSIDY_PROGRAMS,
   calculateTuitionBreakdown as calculatePlanTuitionBreakdown,
   calculateFamilyTuitionBatch,
   formatVoucherReconciliationCsv,
@@ -462,7 +463,7 @@ export default function OperatorBilling({
   // A hidden tab (capability turned off) always falls back to the first visible one.
   const billingTab = resolveBillingTab(requestedTab, capabilities.tabs)
   const { onlinePayments, tuitionPlans: showPlans, vouchers: showVouchers } = capabilities
-  const plansTabLabel = showPlans ? 'Tuition Settings' : 'Vouchers & Aid'
+  const plansTabLabel = showPlans ? 'Tuition Settings' : 'Subsidies & Aid'
   const [plans, setPlans] = useState<TuitionPlan[]>(initialPlans)
 
   // Auto-invoice generation state
@@ -839,7 +840,7 @@ export default function OperatorBilling({
         ),
       )
       setShowStudentDialog(false)
-      setNotice(`Updated tuition & voucher settings for ${editingStudent.student_name}.`)
+      setNotice(`Updated tuition & subsidy settings for ${editingStudent.student_name}.`)
     } catch (err) {
       setStudentError(err instanceof Error ? err.message : 'Failed to update student')
     } finally {
@@ -908,8 +909,8 @@ export default function OperatorBilling({
     siblingDiscountPercent: 10,
     siblingDiscountAmount: 0,
     enableStateScholarship: false,
-    scholarshipProgram: 'fl_step_up_pep',
-    scholarshipName: 'Florida Step Up / PEP Scholarship',
+    scholarshipProgram: 'ma_eec',
+    scholarshipName: 'Massachusetts EEC State Childcare Voucher',
     scholarshipReference: '',
     scholarshipAmount: 450,
     enableSupplyKitFee: false,
@@ -1440,7 +1441,7 @@ export default function OperatorBilling({
         })}
         {showVouchers && splitPay.totalVoucherClaims > 0 && (
           <div>
-            <dt className="text-[var(--slate)]">Voucher claims</dt>
+            <dt className="text-[var(--slate)]">Subsidy claims</dt>
             <dd className="mt-1 font-semibold tabular-nums text-[var(--navy)]">
               {splitPay.claims.length} · ${splitPay.totalVoucherClaims.toFixed(2)}
             </dd>
@@ -1583,7 +1584,7 @@ export default function OperatorBilling({
               </DropdownMenu.Item>
               {showVouchers && (
                 <DropdownMenu.Item className={billingMenuItem} disabled={!splitPay.claims.length} onSelect={downloadVouchersCsv}>
-                  <Download aria-hidden="true" className="h-4 w-4" /> Export voucher claims CSV
+                  <Download aria-hidden="true" className="h-4 w-4" /> Export subsidy claims CSV
                 </DropdownMenu.Item>
               )}
             </DropdownMenu.Content>
@@ -2166,11 +2167,11 @@ export default function OperatorBilling({
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <h2 className="text-lg font-bold text-[var(--navy)]">
-                  {showPlans && showVouchers ? 'Student Plan & Voucher Assignments' : showPlans ? 'Student Plan Assignments' : 'Student Voucher Assignments'}
+                  {showPlans && showVouchers ? 'Student Plan & Subsidy Assignments' : showPlans ? 'Student Plan Assignments' : 'Student Subsidy Assignments'}
                 </h2>
                 <p className="text-xs text-[var(--slate)]">
                   {showVouchers
-                    ? 'Track student pod enrollment, state vouchers (Step Up PEP, ESA, EEC), and sibling discounts.'
+                    ? 'Track tuition plans, childcare subsidies (MA EEC), scholarships and sibling discounts.'
                     : 'Track student pod enrollment and sibling discounts.'}
                 </p>
               </div>
@@ -2184,7 +2185,7 @@ export default function OperatorBilling({
                     disabled={studentProfiles.length === 0}
                   >
                     <Download className="mr-1.5 h-3.5 w-3.5" />
-                    Export Voucher Claims CSV
+                    Export Subsidy Claims CSV
                   </Button>
                 </div>
               )}
@@ -2226,9 +2227,9 @@ export default function OperatorBilling({
                   onChange={(e) => setLedgerVoucherFilter(e.target.value)}
                   className="h-9 rounded-lg border border-[var(--line)] bg-white px-3 text-xs text-[var(--navy)]"
                 >
-                  <option value="all">All Voucher Statuses</option>
-                  <option value="has_voucher">Any State Voucher</option>
-                  {STATE_VOUCHER_PROGRAMS.map((vp) => (
+                  <option value="all">All Subsidy Statuses</option>
+                  <option value="has_voucher">Any Subsidy or Scholarship</option>
+                  {CHILDCARE_SUBSIDY_PROGRAMS.map((vp) => (
                     <option key={vp.value} value={vp.value}>
                       {vp.label}
                     </option>
@@ -2254,7 +2255,7 @@ export default function OperatorBilling({
                       {showPlans && <th className="px-4 py-3">Assigned Plan</th>}
                       {showPlans && <th className="px-4 py-3">Assigned Rate</th>}
                       {showPlans && <th className="px-4 py-3">Billing Frequency</th>}
-                      {showVouchers && <th className="px-4 py-3">State Voucher / Aid</th>}
+                      {showVouchers && <th className="px-4 py-3">Subsidy / Aid</th>}
                       <th className="px-4 py-3">Sibling Disc.</th>
                       <th className="px-4 py-3 text-right">Est. Parent Co-Pay</th>
                       <th className="px-4 py-3 text-right">Actions</th>
@@ -2269,7 +2270,7 @@ export default function OperatorBilling({
                         siblingDiscountPct: st.sibling_discount_pct || 0,
                         stateVoucherAmount: st.state_voucher_amount || 0,
                       })
-                      const voucherProgram = STATE_VOUCHER_PROGRAMS.find((vp) => vp.value === st.state_voucher_program)
+                      const voucherProgram = CHILDCARE_SUBSIDY_PROGRAMS.find((vp) => vp.value === st.state_voucher_program)
                       const freq = plan?.billing_frequency
                         ? plan.billing_frequency.charAt(0).toUpperCase() + plan.billing_frequency.slice(1)
                         : 'Monthly'
@@ -2316,7 +2317,7 @@ export default function OperatorBilling({
                             {st.state_voucher_program && st.state_voucher_program !== 'none' ? (
                               <div>
                                 <span className="font-semibold text-emerald-800">
-                                  {voucherProgram ? voucherProgram.state : 'Voucher'}: -{money(st.state_voucher_amount || 0, defaultCurrency)}
+                                  {voucherProgram ? voucherProgram.state : 'Subsidy'}: -{money(st.state_voucher_amount || 0, defaultCurrency)}
                                 </span>
                                 {st.state_voucher_id && (
                                   <div className="text-[11px] text-[var(--slate)] font-mono">
@@ -2971,7 +2972,7 @@ export default function OperatorBilling({
           </DialogHeader>
           <div className="space-y-4 pt-1">
             <p className="text-xs text-[var(--slate)]">
-              Calculate base tuition, discounts (military, sibling, sliding-scale), state vouchers (EEC, Step Up / PEP), and proration, then auto-insert a transparent breakdown into the invoice description.
+              Calculate base tuition, discounts (military, sibling, sliding-scale), childcare subsidies (MA EEC), scholarships and proration, then auto-insert a transparent breakdown into the invoice description.
             </p>
 
             {autoAppliedProfile && (
@@ -3105,7 +3106,7 @@ export default function OperatorBilling({
                       checked={Boolean(calcParams.enableStateScholarship)}
                       onChange={(e) => setCalcParams({ ...calcParams, enableStateScholarship: e.target.checked })}
                     />
-                    <span className="text-xs font-bold text-[var(--navy)]">State Scholarship / Voucher (e.g. Florida Step Up / PEP)</span>
+                    <span className="text-xs font-bold text-[var(--navy)]">Childcare Subsidy / Scholarship (e.g. MA EEC)</span>
                   </div>
                   {calcParams.enableStateScholarship && (
                     <span className="text-xs font-mono font-bold text-teal-700 bg-teal-100/70 px-2 py-0.5 rounded-full">
@@ -3120,19 +3121,10 @@ export default function OperatorBilling({
                         <label className="block text-[11px] font-medium text-gray-600 mb-1">Program</label>
                         <select
                           className={`${fieldClass} text-xs h-8 bg-white`}
-                          value={calcParams.scholarshipProgram || 'fl_step_up_pep'}
+                          value={calcParams.scholarshipProgram || 'ma_eec'}
                           onChange={(e) => {
-                            const prog = e.target.value as any
-                            const defaultName =
-                              prog === 'fl_step_up_pep'
-                                ? 'Florida Step Up / PEP Scholarship'
-                                : prog === 'fl_fes_ua'
-                                ? 'Florida FES-UA Unique Abilities Scholarship'
-                                : prog === 'ma_eec'
-                                ? 'Massachusetts EEC State Childcare Voucher'
-                                : prog === 'private_scholarship'
-                                ? 'Private Foundation Scholarship'
-                                : 'State / Scholarship Voucher Credit'
+                            const prog = e.target.value
+                            const defaultName = defaultSubsidyLabel(prog)
                             setCalcParams({
                               ...calcParams,
                               scholarshipProgram: prog,
@@ -3140,15 +3132,13 @@ export default function OperatorBilling({
                             })
                           }}
                         >
-                          <option value="fl_step_up_pep">Florida Step Up / PEP Scholarship</option>
-                          <option value="fl_fes_ua">Florida FES-UA Unique Abilities</option>
-                          <option value="ma_eec">Massachusetts EEC Childcare Voucher</option>
+                          <option value="ma_eec">Massachusetts EEC Childcare Subsidy</option>
                           <option value="private_scholarship">Private Foundation Scholarship</option>
-                          <option value="custom">Other State / Private Voucher</option>
+                          <option value="custom">Other Childcare Subsidy / Third-Party Payer</option>
                         </select>
                       </div>
                       <div>
-                        <label className="block text-[11px] font-medium text-gray-600 mb-1">Voucher Credit Deducted ($)</label>
+                        <label className="block text-[11px] font-medium text-gray-600 mb-1">Subsidy Credit Deducted ($)</label>
                         <Input
                           type="number"
                           min="0"
@@ -3164,7 +3154,7 @@ export default function OperatorBilling({
                       <div>
                         <label className="block text-[11px] font-medium text-gray-600 mb-1">Reference / Certificate #</label>
                         <Input
-                          placeholder="e.g. PEP-2026-FL"
+                          placeholder="e.g. EEC-94821"
                           value={calcParams.scholarshipReference || ''}
                           onChange={(e) => setCalcParams({ ...calcParams, scholarshipReference: e.target.value })}
                           className="h-8 text-xs bg-white"
@@ -3584,7 +3574,7 @@ export default function OperatorBilling({
                 />
               </div>
               <div>
-                <label className={labelClass}>State Voucher / Scholarship</label>
+                <label className={labelClass}>Childcare Subsidy / Scholarship</label>
                 <select
                   className={fieldClass}
                   value={studentForm.state_voucher_program}
@@ -3593,11 +3583,9 @@ export default function OperatorBilling({
                   }
                 >
                   <option value="none">None</option>
-                  <option value="fl_step_up_pep">FL Step Up / PEP</option>
-                  <option value="fl_fes_ua">FL FES-UA Unique Abilities</option>
-                  <option value="ma_eec">MA EEC Childcare Voucher</option>
+                  <option value="ma_eec">MA EEC Childcare Subsidy</option>
                   <option value="private_scholarship">Private Scholarship</option>
-                  <option value="custom">Other Voucher / ESA</option>
+                  <option value="custom">Other Childcare Subsidy / Third-Party Payer</option>
                 </select>
               </div>
             </div>
@@ -3609,7 +3597,7 @@ export default function OperatorBilling({
                     Voucher ID / Certificate #
                   </label>
                   <Input
-                    placeholder="e.g. PEP-2026-FL"
+                    placeholder="e.g. EEC-94821"
                     value={studentForm.state_voucher_id}
                     onChange={(e) =>
                       setStudentForm({ ...studentForm, state_voucher_id: e.target.value })

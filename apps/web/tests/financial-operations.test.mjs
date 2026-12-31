@@ -142,7 +142,7 @@ test('calculateFinancialMetrics accurately computes gross, discounts, vouchers, 
       title: 'June Tuition - Leo',
       line_items: [
         { id: 'tuition', description: 'Base Tuition', amount: 1500, kind: 'tuition' },
-        { id: 'voucher', description: 'Step Up Scholarship', amount: -300, kind: 'scholarship' },
+        { id: 'voucher', description: 'Massachusetts EEC State Childcare Voucher', amount: -300, kind: 'scholarship' },
         { id: 'sibling', description: 'Sibling Discount', amount: -100, kind: 'discount' },
       ],
     },
@@ -275,7 +275,7 @@ test('serializeInvoiceWithLineItems and parseInvoiceLineItems roundtrip cleanly'
   const originalDescription = 'Standard monthly tuition for 2026-2027 term'
   const items = [
     { id: 'base_tuition', description: 'Full Program', amount: 1200, kind: 'tuition' },
-    { id: 'scholarship_voucher', description: 'PEP Voucher', amount: -300, kind: 'scholarship' },
+    { id: 'scholarship_voucher', description: 'MA EEC Subsidy', amount: -300, kind: 'scholarship' },
     { id: 'discount_sibling', description: '10% Sibling', amount: -90, kind: 'discount' },
   ]
 

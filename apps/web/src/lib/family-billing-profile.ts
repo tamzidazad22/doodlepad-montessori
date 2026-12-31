@@ -1,9 +1,9 @@
 /**
- * Persistent Family Sliding-Scale & State Voucher Profiles
- * 
- * Manages saved billing configurations per family so operators (Ed Stanford @ Sage Montessori,
- * Katelynn Stone @ Everroot) don't have to manually re-type sliding-scale discounts
- * or MA EEC / FL Step Up voucher remittance amounts every month.
+ * Persistent Family Sliding-Scale & Childcare Subsidy Profiles
+ *
+ * Manages saved billing configurations per family so operators don't have to re-type
+ * sliding-scale discounts or MA EEC childcare subsidy amounts every month.
+ * Field names (`voucher*`) are kept for compatibility with stored profiles.
  */
 
 import {
@@ -17,8 +17,6 @@ export type SlidingTier = 'tier_1_full' | 'tier_2' | 'tier_3' | 'tier_4' | 'cust
 export type VoucherProgramType =
   | 'none'
   | 'ma_eec'
-  | 'fl_step_up_pep'
-  | 'fl_fes_ua'
   | 'private_scholarship'
   | 'custom'
 
@@ -77,25 +75,13 @@ export const VOUCHER_PROGRAMS: Record<
     label: 'None / Private Pay Only',
     defaultName: '',
     defaultCode: 'NONE',
-    description: 'Family pays private parent copay with no state or scholarship subsidies.',
+    description: 'Family pays the full tuition with no childcare subsidy or scholarship.',
   },
   ma_eec: {
-    label: 'Massachusetts EEC State Childcare Voucher',
+    label: 'Massachusetts EEC Childcare Subsidy',
     defaultName: 'Massachusetts EEC State Childcare Voucher',
     defaultCode: 'MA-EEC',
     description: 'Massachusetts Department of Early Education and Care direct subsidy.',
-  },
-  fl_step_up_pep: {
-    label: 'Florida Step Up / PEP Scholarship',
-    defaultName: 'Florida Step Up / PEP Scholarship',
-    defaultCode: 'FL-PEP',
-    description: 'Florida Personalized Education Program (PEP) ESA scholarship remittance.',
-  },
-  fl_fes_ua: {
-    label: 'Florida FES-UA Unique Abilities Scholarship',
-    defaultName: 'Florida FES-UA Unique Abilities Scholarship',
-    defaultCode: 'FL-FES-UA',
-    description: 'Florida Family Empowerment Scholarship for Students with Unique Abilities.',
   },
   private_scholarship: {
     label: 'Private Foundation Scholarship',
@@ -104,15 +90,15 @@ export const VOUCHER_PROGRAMS: Record<
     description: 'Third-party foundation grant, endowment, or institutional aid.',
   },
   custom: {
-    label: 'Custom State Voucher / Subsidy',
-    defaultName: 'State Voucher Remittance',
-    defaultCode: 'VOUCHER',
-    description: 'Other municipal, state, or regional education subsidy program.',
+    label: 'Other Childcare Subsidy / Third-Party Payer',
+    defaultName: 'Childcare Subsidy Credit',
+    defaultCode: 'SUBSIDY',
+    description: 'Another childcare subsidy or third-party payer that covers part of tuition.',
   },
 }
 
 /**
- * Returns a clean default billing profile (Tier 1 Full tuition, no voucher).
+ * Returns a clean default billing profile (Tier 1 Full tuition, no subsidy).
  */
 export function getDefaultBillingProfile(familyId?: string): FamilyBillingProfile {
   return {
@@ -185,8 +171,14 @@ export function parseFamilyBillingProfile(
     const parsed = JSON.parse(jsonStr)
     if (parsed && typeof parsed === 'object') {
       const tier = (parsed.tier in SLIDING_SCALE_TIERS ? parsed.tier : 'tier_1_full') as SlidingTier
+      // Profiles saved before school-choice programs were removed may carry a retired
+      // program key. Keep their saved amount as a generic third-party payer credit.
       const voucherProgram = (
-        parsed.voucherProgram in VOUCHER_PROGRAMS ? parsed.voucherProgram : 'none'
+        typeof parsed.voucherProgram === 'string' && parsed.voucherProgram in VOUCHER_PROGRAMS
+          ? parsed.voucherProgram
+          : typeof parsed.voucherProgram === 'string' && parsed.voucherProgram && parsed.voucherProgram !== 'none'
+            ? 'custom'
+            : 'none'
       ) as VoucherProgramType
 
       const tierPreset = SLIDING_SCALE_TIERS[tier]
@@ -245,7 +237,7 @@ export interface FamilyNetTuitionResult {
 
 /**
  * Computes net monthly parent tuition using `calculateTuitionBreakdown` from `@/lib/billing`.
- * Combines sliding-scale discount percentage/amount with third-party state voucher deductions.
+ * Combines sliding-scale discount percentage/amount with childcare subsidy / third-party payer deductions.
  */
 export function calculateFamilyNetTuition(
   options: CalculateFamilyNetTuitionOptions

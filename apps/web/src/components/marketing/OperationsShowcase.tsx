@@ -308,7 +308,7 @@ function BillingScene({ feature }: { feature: ShowcaseFeature }) {
             <tr>
               <td><b>Jordan Family</b></td>
               <td>Full-Time Elementary <small>$1,100/mo</small></td>
-              <td>State ESA Voucher <small className={styles.positive}>-$800.00</small></td>
+              <td>MA EEC Childcare Subsidy <small className={styles.positive}>-$800.00</small></td>
               <td><b>$300.00</b></td>
               <td><span className={styles.openBadge}>Open</span></td>
             </tr>

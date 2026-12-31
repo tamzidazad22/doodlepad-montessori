@@ -39,7 +39,7 @@ const mockContext = {
   currency: 'USD',
   families: [
     { id: 'fam-1', name: 'Stanford Family', email: 'ed@sage.org' },
-    { id: 'fam-2', name: 'Stone Family', email: 'katelynn@everroot.com' },
+    { id: 'fam-2', name: 'Stone Family', email: 'jordan.stone@example.com' },
   ],
   activeClasses: [
     { id: 'class-1', name: 'Primary Casa (Ages 3–6)' },
@@ -122,8 +122,8 @@ test('buildDraftInvoicesCard auto-applies sliding-scale discount from saved Fami
 test('buildDraftInvoicesCard auto-applies state voucher coverage from saved FamilyBillingProfile', () => {
   const serializedProfile = familyBillingProfile.serializeFamilyBillingProfile({
     tier: 'tier_1_full',
-    voucherProgram: 'fl_step_up_pep',
-    voucherCaseNumber: 'PEP-2026-99',
+    voucherProgram: 'ma_eec',
+    voucherCaseNumber: 'EEC-2026-99',
     monthlyVoucherAmount: 500,
   })
 
@@ -152,10 +152,10 @@ test('buildDraftInvoicesCard auto-applies state voucher coverage from saved Fami
   // 1000 - 500 voucher credit = $500 parent due
   assert.equal(card.payload.amount, 500)
   assert.equal(card.payload.voucherAmount, 500)
-  assert.equal(card.payload.voucherProgram, 'fl_step_up_pep')
-  assert.equal(card.payload.voucherReference, 'PEP-2026-99')
-  const voucherEntry = card.breakdown.find((b) => b.label.includes('Florida Step Up') || b.label.includes('PEP'))
-  assert.ok(voucherEntry, 'Breakdown includes Florida Step Up voucher deduction')
+  assert.equal(card.payload.voucherProgram, 'ma_eec')
+  assert.equal(card.payload.voucherReference, 'EEC-2026-99')
+  const voucherEntry = card.breakdown.find((b) => b.label.includes('Massachusetts EEC'))
+  assert.ok(voucherEntry, 'Breakdown includes MA EEC subsidy deduction')
   assert.equal(voucherEntry.value, '-$500.00')
 })
 
@@ -236,7 +236,7 @@ test('buildDraftFormTemplateCard pre-fills a starter parent form template', () =
 
   assert.equal(card.type, 'draft_form_template')
   assert.equal(card.title, 'Draft Parent Form')
-  assert.match(card.summary, /State Childcare Voucher/)
+  assert.match(card.summary, /Childcare Subsidy Split-Pay Authorization/)
   assert.equal(card.confirmLabel, 'Create & Publish Form')
   assert.equal(card.payload.templateId, 'state-voucher-consent')
   assert.ok(Array.isArray(card.payload.fields) && card.payload.fields.length >= 5)

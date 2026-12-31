@@ -171,13 +171,9 @@ function buildTuitionRecipe(params) {
     const defaultVoucherName =
       prog === 'ma_eec'
         ? 'Massachusetts EEC State Childcare Voucher'
-        : prog === 'fl_step_up_pep'
-          ? 'Florida Step Up / PEP Scholarship'
-          : prog === 'fl_fes_ua'
-            ? 'Florida FES-UA Unique Abilities Scholarship'
-            : prog === 'private_scholarship'
-              ? 'Private Foundation Scholarship'
-              : 'State / Scholarship Voucher Credit'
+        : prog === 'private_scholarship'
+          ? 'Private Foundation Scholarship'
+          : 'Childcare Subsidy Credit'
 
     const vName = params.scholarshipName || params.voucherName || defaultVoucherName
     const ref = (params.scholarshipReference || params.voucherReference || '').trim()
@@ -287,7 +283,7 @@ console.log('\nTest 2: sumLineItems — discounts & scholarship credits reduce n
 const mixedItems = [
   { id: 'base', description: 'Base Tuition (Monthly)', amount: 1200, kind: 'tuition' },
   { id: 'disc', description: 'Active-Duty Military Discount (15%)', amount: -180, kind: 'discount' },
-  { id: 'voucher', description: 'Florida Step Up / PEP Scholarship', amount: -450, kind: 'scholarship' },
+  { id: 'voucher', description: 'Massachusetts EEC State Childcare Voucher', amount: -450, kind: 'scholarship' },
 ]
 assert(sumLineItems(mixedItems) === 570, 'sum of [1200, -180, -450] = 570.00')
 
@@ -301,9 +297,9 @@ const fullRecipe = buildTuitionRecipe({
   enableSiblingDiscount: true,
   siblingDiscountPercent: 10,
   enableStateScholarship: true,
-  scholarshipProgram: 'fl_step_up_pep',
+  scholarshipProgram: 'ma_eec',
   scholarshipAmount: 450,
-  scholarshipReference: 'PEP-2026-FL',
+  scholarshipReference: 'EEC-2026-MA',
   enableSupplyKitFee: true,
   supplyKitFeeAmount: 75,
   supplyKitFeeDescription: 'Quarterly Tactile Materials & Supply Kit Fee',
@@ -316,7 +312,7 @@ assert(fullRecipe.length === 6, 'full recipe generates 6 line items')
 assert(fullRecipe[0].id === 'base_tuition' && fullRecipe[0].amount === 1200 && fullRecipe[0].kind === 'tuition', 'Item 1: Base Tuition = $1,200.00')
 assert(fullRecipe[1].id === 'discount_military' && fullRecipe[1].amount === -180 && fullRecipe[1].kind === 'discount', 'Item 2: Military Discount (15%) = -$180.00')
 assert(fullRecipe[2].id === 'discount_sibling' && fullRecipe[2].amount === -120 && fullRecipe[2].kind === 'discount', 'Item 3: Sibling Discount (10%) = -$120.00')
-assert(fullRecipe[3].id === 'scholarship' && fullRecipe[3].amount === -450 && fullRecipe[3].kind === 'scholarship', 'Item 4: FL Step Up / PEP Scholarship = -$450.00')
+assert(fullRecipe[3].id === 'scholarship' && fullRecipe[3].amount === -450 && fullRecipe[3].kind === 'scholarship', 'Item 4: MA EEC Childcare Subsidy = -$450.00')
 assert(fullRecipe[4].id === 'supply_kit_fee' && fullRecipe[4].amount === 75 && fullRecipe[4].kind === 'fee', 'Item 5: Tactile Kit Fee = +$75.00')
 assert(fullRecipe[5].id === 'proration' && fullRecipe[5].amount === -50 && fullRecipe[5].kind === 'proration', 'Item 6: Proration adjustment = -$50.00')
 
@@ -357,7 +353,7 @@ const receiptItems = [
   { id: 'base_tuition', description: 'Base Tuition (Monthly)', amount: 1200, kind: 'tuition' },
   { id: 'discount_military', description: 'Active-Duty Military Discount (15%)', amount: -180, kind: 'discount' },
   { id: 'discount_sibling', description: 'Sibling Discount (10%)', amount: -120, kind: 'discount' },
-  { id: 'scholarship', description: 'Florida Step Up / PEP Scholarship (Ref: PEP-2026-FL)', amount: -450, kind: 'scholarship' },
+  { id: 'scholarship', description: 'Massachusetts EEC State Childcare Voucher (Ref: EEC-2026-MA)', amount: -450, kind: 'scholarship' },
   { id: 'supply_kit_fee', description: 'Quarterly Tactile Materials & Supply Kit Fee', amount: 75, kind: 'fee' },
   { id: 'proration', description: 'Proration / Schedule Adjustment (Mid-month start)', amount: -50, kind: 'proration' },
 ]

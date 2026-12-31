@@ -144,7 +144,7 @@ test('sortInvoices sorts by amount, due_date, family, and status', () => {
 })
 
 test('searchInvoices finds matches in family, student, title, description and reference', () => {
-  const familyMap = new Map([['test@example.com', 'Katelynn Stone Family']])
+  const familyMap = new Map([['test@example.com', 'Jordan Stone Family']])
   const list = [
     {
       id: 'inv1',
@@ -165,7 +165,7 @@ test('searchInvoices finds matches in family, student, title, description and re
   ]
 
   assert.equal(b.searchInvoices(list, 'military', familyMap).length, 1)
-  assert.equal(b.searchInvoices(list, 'Katelynn', familyMap).length, 1)
+  assert.equal(b.searchInvoices(list, 'Jordan', familyMap).length, 1)
   assert.equal(b.searchInvoices(list, 'PEP-9921', familyMap).length, 1)
   assert.equal(b.searchInvoices(list, 'Maya', familyMap).length, 1)
   assert.equal(b.searchInvoices(list, 'nonexistent', familyMap).length, 0)
@@ -177,8 +177,8 @@ test('calculateTuitionBreakdown computes discounts, vouchers, and prorations wit
     period: 'monthly',
     discountType: 'military',
     discountPercent: 10,
-    voucherProgram: 'fl_step_up_pep',
-    voucherReference: 'PEP-2026-FL',
+    voucherProgram: 'private_scholarship',
+    voucherReference: 'SCH-2026-01',
     voucherAmount: 500,
     prorationAmount: 45,
     prorationNote: '3 mid-month start days',
@@ -192,7 +192,7 @@ test('calculateTuitionBreakdown computes discounts, vouchers, and prorations wit
 
   assert.match(res.breakdownText, /Base Tuition \(Monthly\): \$800\.00/)
   assert.match(res.breakdownText, /Active-Duty Military Discount \(10%\): -\$80\.00/)
-  assert.match(res.breakdownText, /Florida Step Up \/ PEP Scholarship \(Ref: PEP-2026-FL\): -\$500\.00/)
+  assert.match(res.breakdownText, /Private Foundation Scholarship \(Ref: SCH-2026-01\): -\$500\.00/)
   assert.match(res.breakdownText, /Proration \/ Schedule Adjustment \(3 mid-month start days\): \+\$45\.00/)
   assert.match(res.breakdownText, /Total Family Due: \$265\.00/)
 })
@@ -255,11 +255,17 @@ test('extractVoucherClaimFromDescription extracts program, case ref, and amount 
   assert.equal(claim.reference, 'EEC-2026-88')
   assert.equal(claim.voucherAmount, 650)
 
-  const flDesc = `• Florida Step Up / PEP Scholarship: -$750.00`
-  const flClaim = b.extractVoucherClaimFromDescription(flDesc)
-  assert.ok(flClaim)
-  assert.equal(flClaim.program, 'fl_step_up_pep')
-  assert.equal(flClaim.voucherAmount, 750)
+  const scholarshipDesc = `• Private Foundation Scholarship: -$750.00`
+  const scholarshipClaim = b.extractVoucherClaimFromDescription(scholarshipDesc)
+  assert.ok(scholarshipClaim)
+  assert.equal(scholarshipClaim.program, 'private_scholarship')
+  assert.equal(scholarshipClaim.voucherAmount, 750)
+
+  // Invoices saved with a retired program label still count as a generic subsidy claim.
+  const legacyClaim = b.extractVoucherClaimFromDescription(`• Childcare Subsidy Credit (Ref: X-1): -$100.00`)
+  assert.ok(legacyClaim)
+  assert.equal(legacyClaim.program, 'state_voucher')
+  assert.equal(legacyClaim.voucherAmount, 100)
 
   assert.equal(b.extractVoucherClaimFromDescription('Standard invoice with no voucher'), null)
 })
@@ -278,9 +284,9 @@ test('calculateSplitPaySummary aggregates parent dues and parallel state claims'
     },
     {
       id: 'inv-2',
-      parent_email: 'katelynn@everroot.com',
+      parent_email: 'jordan@example.com',
       amount: 400,
-      description: '• Florida Step Up / PEP Scholarship (Ref: FL-991): -$800.00',
+      description: '• Private Foundation Scholarship (Ref: SCH-991): -$800.00',
       currency: 'usd',
       status: 'paid',
       students: { first_name: 'Maya', last_name: 'Stone' },
@@ -307,7 +313,7 @@ test('calculateSplitPaySummary aggregates parent dues and parallel state claims'
   assert.equal(summary.totalVoucherClaims, 1450) // 650 + 800
   assert.equal(summary.claims.length, 2)
   assert.equal(summary.claimsByProgram['ma_eec'].totalAmount, 650)
-  assert.equal(summary.claimsByProgram['fl_step_up_pep'].totalAmount, 800)
+  assert.equal(summary.claimsByProgram['private_scholarship'].totalAmount, 800)
 
   const csv = b.exportVoucherClaimsCsv(summary.claims)
   assert.match(csv, /"Claim ID","Invoice ID","Voucher Program","Case \/ Reference #"/)

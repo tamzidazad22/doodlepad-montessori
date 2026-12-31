@@ -1,9 +1,12 @@
 /**
- * Doodlepad Tuition Plans & State Voucher Reconciliation Engine
- * 
- * Manages multi-tier tuition pricing (5-day full pod, 3-day core, 2-day enrichment),
- * dynamic multi-child sibling discounts, and state education voucher reconciliations
- * (Florida Step Up for Students, Arizona ESA, Utah Fits All, Ohio EdChoice, Massachusetts EEC).
+ * Doodlepad Tuition Plans & Childcare Subsidy Reconciliation Engine
+ *
+ * Manages multi-tier tuition pricing, dynamic multi-child sibling discounts, and
+ * split-pay reconciliation for childcare subsidies paid by a third party
+ * (Massachusetts EEC childcare subsidy, private scholarships, other third-party payers).
+ * The parent pays the remaining copay.
+ *
+ * Stored field names (`state_voucher_*`) are kept for data compatibility.
  */
 
 export interface TuitionPlan {
@@ -72,42 +75,12 @@ export interface VoucherProgramOption {
   description: string
 }
 
-export const STATE_VOUCHER_PROGRAMS: VoucherProgramOption[] = [
+export const CHILDCARE_SUBSIDY_PROGRAMS: VoucherProgramOption[] = [
   {
     value: 'none',
-    label: 'No Voucher (Private Pay)',
+    label: 'No Subsidy (Private Pay)',
     state: 'None',
-    description: 'Direct family private-pay billing with no state voucher deduction.',
-  },
-  {
-    value: 'fl_step_up_pep',
-    label: 'Florida Step Up for Students (PEP)',
-    state: 'FL',
-    description: 'Personalized Education Program scholarship for Florida students.',
-  },
-  {
-    value: 'fl_fes_ua',
-    label: 'Florida FES-UA (Unique Abilities)',
-    state: 'FL',
-    description: 'Family Empowerment Scholarship for Students with Unique Abilities.',
-  },
-  {
-    value: 'az_esa',
-    label: 'Arizona ESA (Empowerment Scholarship Account)',
-    state: 'AZ',
-    description: 'Universal Arizona Empowerment Scholarship Account voucher.',
-  },
-  {
-    value: 'ut_fits_all',
-    label: 'Utah Fits All Scholarship',
-    state: 'UT',
-    description: 'Utah state education savings account voucher program.',
-  },
-  {
-    value: 'oh_edchoice',
-    label: 'Ohio EdChoice Scholarship',
-    state: 'OH',
-    description: 'Ohio Educational Choice scholarship voucher program.',
+    description: 'The family pays the full tuition with no subsidy deduction.',
   },
   {
     value: 'ma_eec',
@@ -116,10 +89,16 @@ export const STATE_VOUCHER_PROGRAMS: VoucherProgramOption[] = [
     description: 'Massachusetts Department of Early Education and Care state subsidy.',
   },
   {
-    value: 'custom',
-    label: 'Other State / Private Voucher',
+    value: 'private_scholarship',
+    label: 'Private Scholarship',
     state: 'Other',
-    description: 'Custom state voucher or third-party scholarship account.',
+    description: 'Scholarship or tuition aid paid by a foundation or other private payer.',
+  },
+  {
+    value: 'custom',
+    label: 'Other Childcare Subsidy / Third-Party Payer',
+    state: 'Other',
+    description: 'Another childcare subsidy or third-party payer that covers part of tuition.',
   },
 ]
 
@@ -156,24 +135,11 @@ export const STARTER_TUITION_PLANS: TuitionPlan[] = [
   },
 ]
 
-export const GIVING_GARDENS_TUITION_PLANS: TuitionPlan[] = [
-  {
-    id: 'plan-gg-wild-willow-prek',
-    name: 'Wild Willow Pre-K (M/W/F)',
-    description: 'Ages 3-6, Monday/Wednesday/Friday 9:00 AM – 12:00 PM, 9 hrs/wk, 37-week term',
-    amount: 127.00,
-    currency: 'USD',
-    billing_frequency: 'weekly',
-    schedule_days: 3,
-    is_active: true,
-  },
-]
-
 const roundCents = (val: number): number => Math.round(Number(val || 0) * 100) / 100
 
 /**
  * Calculates tuition breakdown for an individual child:
- * Gross Amount -> Sibling Discount Deduction -> State Voucher Deduction -> Parent Co-Pay Balance.
+ * Gross Amount -> Sibling Discount Deduction -> Childcare Subsidy Deduction -> Parent Co-Pay Balance.
  */
 export function calculateTuitionBreakdown(params: {
   grossAmount: number
@@ -194,7 +160,7 @@ export function calculateTuitionBreakdown(params: {
       ? `Sibling Discount (${discountPct}%): -$${discountAmount.toFixed(2)} (Subtotal: $${subtotal.toFixed(2)})`
       : null,
     voucherAmount > 0
-      ? `State Voucher Deduction: -$${voucherAmount.toFixed(2)} (Covered: $${voucherCovered.toFixed(2)})`
+      ? `Childcare Subsidy Deduction: -$${voucherAmount.toFixed(2)} (Covered: $${voucherCovered.toFixed(2)})`
       : null,
     `Parent Out-of-Pocket Co-Pay: $${parentCopay.toFixed(2)}`,
   ].filter(Boolean)
@@ -341,7 +307,7 @@ export function buildVoucherReconciliationRow(
   })
 
   const program = profile.state_voucher_program || 'none'
-  const progOption = STATE_VOUCHER_PROGRAMS.find((p) => p.value === program)
+  const progOption = CHILDCARE_SUBSIDY_PROGRAMS.find((p) => p.value === program)
   const voucherProgramLabel = progOption ? progOption.label : program
   const status = determineVoucherClaimStatus(
     program,

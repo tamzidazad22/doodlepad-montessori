@@ -70,7 +70,7 @@ test('calculateTuitionBreakdown correctly applies sibling discount percentages',
 })
 
 test('calculateTuitionBreakdown deducts state voucher allocation and computes parent co-pay', () => {
-  // Florida Step Up PEP voucher of $750 against $1250 full pod
+  // MA EEC childcare subsidy of $750 against $1250 tuition
   const result = tp.calculateTuitionBreakdown({
     grossAmount: 1250,
     siblingDiscountPct: 0,
@@ -81,7 +81,7 @@ test('calculateTuitionBreakdown deducts state voucher allocation and computes pa
   assert.equal(result.state_voucher_amount, 750)
   assert.equal(result.voucher_covered_amount, 750)
   assert.equal(result.parent_copay, 500)
-  assert.match(result.breakdown_text, /State Voucher Deduction: -\$750\.00/)
+  assert.match(result.breakdown_text, /Childcare Subsidy Deduction: -\$750\.00/)
   assert.match(result.breakdown_text, /Parent Out-of-Pocket Co-Pay: \$500\.00/)
 })
 
@@ -122,7 +122,7 @@ test('calculateFamilyTuitionBatch applies dynamic sibling discounts by birth ord
       student_name: 'Leo Lin',
       date_of_birth: '2021-01-15',
       plan: { id: 'p2', name: 'Core Pod', amount: 800, schedule_days: 3, currency: 'USD', billing_frequency: 'monthly', is_active: true },
-      state_voucher_amount: 500, // Arizona ESA voucher
+      state_voucher_amount: 500, // MA EEC childcare subsidy
     },
   ]
 
@@ -166,17 +166,17 @@ test('calculateFamilyTuitionBatch applies dynamic sibling discounts by birth ord
 test('determineVoucherClaimStatus classifies claimed, pending, and none correctly', () => {
   // Claimed: Program, ID, and amount all present
   assert.equal(
-    tp.determineVoucherClaimStatus('fl_step_up_pep', 'SU-2026-991', 750),
+    tp.determineVoucherClaimStatus('ma_eec', 'EEC-2026-991', 750),
     'claimed',
   )
 
   // Pending: Program present but missing ID or amount
   assert.equal(
-    tp.determineVoucherClaimStatus('az_esa', '', 650),
+    tp.determineVoucherClaimStatus('ma_eec', '', 650),
     'pending',
   )
   assert.equal(
-    tp.determineVoucherClaimStatus('ut_fits_all', 'UT-4412', 0),
+    tp.determineVoucherClaimStatus('private_scholarship', 'SCH-4412', 0),
     'pending',
   )
 
@@ -198,8 +198,8 @@ test('formatVoucherReconciliationCsv exports state-compliant RFC-4180 CSV with q
       gross_tuition: 1250.0,
       sibling_discount: 0,
       net_tuition: 1250.0,
-      voucher_program: 'Florida Step Up for Students (PEP)',
-      voucher_id: 'FL-PEP-9021',
+      voucher_program: 'Massachusetts EEC Childcare Subsidy',
+      voucher_id: 'EEC-9021',
       voucher_amount: 750.0,
       parent_copay: 500.0,
       status: 'claimed',
@@ -214,8 +214,8 @@ test('formatVoucherReconciliationCsv exports state-compliant RFC-4180 CSV with q
       gross_tuition: 850.0,
       sibling_discount: 85.0,
       net_tuition: 765.0,
-      voucher_program: 'Florida Step Up for Students (PEP)',
-      voucher_id: 'FL-PEP-9022',
+      voucher_program: 'Massachusetts EEC Childcare Subsidy',
+      voucher_id: 'EEC-9022',
       voucher_amount: 750.0,
       parent_copay: 15.0,
       status: 'claimed',
@@ -258,16 +258,16 @@ test('in-memory fallback stores allow creating and updating plans and student tu
   // Update student profile
   const studentProfile = tp.updateInMemoryStudentTuition('stu-101', {
     tuition_plan_id: created.id,
-    state_voucher_program: 'az_esa',
-    state_voucher_id: 'AZ-ESA-2026',
+    state_voucher_program: 'ma_eec',
+    state_voucher_id: 'EEC-2026',
     state_voucher_amount: 350,
     sibling_discount_pct: 0,
   })
 
   assert.equal(studentProfile.student_id, 'stu-101')
   assert.equal(studentProfile.tuition_plan_id, created.id)
-  assert.equal(studentProfile.state_voucher_program, 'az_esa')
-  assert.equal(studentProfile.state_voucher_id, 'AZ-ESA-2026')
+  assert.equal(studentProfile.state_voucher_program, 'ma_eec')
+  assert.equal(studentProfile.state_voucher_id, 'EEC-2026')
   assert.equal(studentProfile.state_voucher_amount, 350)
 })
 
