@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { ExternalLink, FileText } from 'lucide-react'
+import { ExternalLink } from 'lucide-react'
 import { PortalPage, EmptyNote, childColor } from '@/components/portal/PortalPage'
 import { ChildFilter } from '@/components/portal/ChildFilter'
 import { ResourceLinks } from '@/components/LearningResources'
@@ -28,8 +28,6 @@ export default async function ParentSchedulePage({
     const key = dayKey(session.starts_at, session.timezone)
     days.set(key, [...(days.get(key) ?? []), session])
   }
-  const boardOn =
-    base.moduleVisibility.curriculum !== false && base.moduleVisibility['curriculum.whiteboard_studio'] !== false
   const todayKey = new Intl.DateTimeFormat('en-CA').format(now)
 
   return (
@@ -86,24 +84,6 @@ export default async function ParentSchedulePage({
                                 {timeRange(session.starts_at, session.ends_at, session.timezone)}
                                 {session.class_name ? ` · ${session.class_name}` : ''}
                               </p>
-                              {boardOn && !cancelled && session.class_id && (
-                                <Link
-                                  href={`/parents/whiteboard?class=${session.class_id}&session=${session.id}`}
-                                  className="mt-2 inline-flex h-11 items-center sm:h-8 rounded-lg border border-[var(--line)] bg-white px-3 text-xs font-bold text-[var(--navy)] hover:bg-[var(--bg-soft)]"
-                                >
-                                  Join whiteboard
-                                </Link>
-                              )}
-                              {session.assignments?.map((a) => (
-                                <Link
-                                  key={a.id}
-                                  href={`/parents/assignments?child=${child.id}#assignment-${a.id}`}
-                                  className="mt-1.5 inline-flex items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50/80 px-2.5 py-0.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 transition-colors"
-                                >
-                                  <FileText className="h-3 w-3" />
-                                  Assignment: {a.title}
-                                </Link>
-                              ))}
                               {session.meet_url && !cancelled && (
                                 <a
                                   href={session.meet_url}

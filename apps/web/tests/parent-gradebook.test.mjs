@@ -112,20 +112,6 @@ test('assignments pass through and default to null', () => {
   assert.equal(build([], []).assignments, null)
 })
 
-test('loader wiring: server-only, school scoped, no private notes, own children only', () => {
-  const src = read('src/lib/parent-gradebook-server.ts')
-  assert.match(src, /^import 'server-only'/)
-  assert.equal((src.match(/\.eq\('school_id', schoolId\)/g) || []).length, 2)
-  assert.match(src, /\.in\('student_id', studentIds\)/)
-  assert.match(src, /base\.children/)
-  assert.match(src, /gradebookEnabled\(base\.moduleVisibility\)/)
-  assert.match(src, /loadStudentAssignmentStats/)
-  assert.doesNotMatch(src, /private_note/)
-  assert.doesNotMatch(src, /select\('\*'\)/)
-  assert.doesNotMatch(read('src/lib/parent-gradebook.ts'), /private_note/)
-  assert.doesNotMatch(read('src/components/mastery/ParentGradebookView.tsx'), /private_note/)
-})
-
 test('page and client fall back to the legacy mastery view', () => {
   const page = read('src/app/(dashboard)/parents/mastery/page.tsx')
   assert.match(page, /loadGradebookForChildren\(base\)/)

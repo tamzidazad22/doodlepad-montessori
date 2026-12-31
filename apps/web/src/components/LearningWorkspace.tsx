@@ -19,8 +19,6 @@ import { Video, Info, Calendar, Clock, BookOpen, Presentation, LayoutGrid, Exter
 import { useConfirm } from '@/components/ui/ConfirmProvider'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog'
 import { STARTER_ACTIVITY_PRESETS, extractActivityTags } from '@/lib/starter-activities'
-import { detectMeetingProvider, detectInteractiveResource } from '@/lib/virtual-classroom'
-import { whiteboardHref } from '@/lib/whiteboard'
 import {
   ATTENDANCE,
   COMPLETION,
@@ -72,7 +70,6 @@ type Data = {
     recorded_at: string
     state: LearningSession
   }[]
-  assignments?: { id: string; title: string; session_id: string; session_ids?: string[]; class_id?: string | null; status?: string }[]
 }
 type ActivityForm = {
   id?: string
@@ -2558,7 +2555,6 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
                         (r) => r.title === 'Online Meeting' || (r.url && /(meet\.google\.com|zoom\.us|teams\.microsoft\.com)/i.test(r.url)),
                       )
                       const currentMeetUrl = meetingResource?.url || findMeetingUrl(session.private_notes, session.resources) || ''
-                      const provider = currentMeetUrl ? detectMeetingProvider(currentMeetUrl) : null
                       return (
                         <div className="space-y-2 rounded-xl border border-[var(--line)] bg-white p-3.5 shadow-2xs">
                           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -2617,18 +2613,6 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
                             <p className="text-[11px] text-slate-500 font-medium mt-1.5 flex items-center gap-1">
                               <Info className="h-3 w-3" /> Connect Google above to generate Meet links
                             </p>
-                          )}
-                          {provider && (
-                            <span
-                              className="text-xs font-semibold flex items-center gap-1"
-                              style={{ color: provider.color }}
-                            >
-                              <span
-                                className="h-2 w-2 rounded-full inline-block"
-                                style={{ backgroundColor: provider.color }}
-                              />
-                              {provider.label} detected
-                            </span>
                           )}
                           {seriesMode && !session.id ? (
                             <p className="text-[11px] text-slate-500">
@@ -3361,28 +3345,8 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
                         {s.activity_snapshot?.title || (s as any).title || (s as any).custom_topic || 'Class Session'}
                       </h3>
                       <p className="mt-1 text-sm text-slate-500">{compact ? when(s) : stamp(s)}</p>
-                      {data.assignments?.filter((a) => a.session_id === s.id || (Array.isArray((a as any).session_ids) && (a as any).session_ids.includes(s.id))).map((a) => (
-                        <Link
-                          key={a.id}
-                          href={`/assignments#assignment-${a.id}`}
-                          onClick={(e) => e.stopPropagation()}
-                          className="mt-1.5 inline-flex items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50/80 px-2.5 py-0.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 transition-colors shadow-2xs"
-                        >
-                          <FileText className="h-3 w-3" />
-                          Assignment: {a.title}
-                        </Link>
-                      ))}
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
-                      <Link
-                        href={whiteboardHref(s.id, s.class_id)}
-                        onClick={(e) => e.stopPropagation()}
-                        title="Launch Live Whiteboard"
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--line)] bg-white px-3 py-1.5 text-xs font-semibold text-[var(--navy)] shadow-2xs hover:bg-slate-50 transition-colors"
-                      >
-                        <Presentation className="h-3.5 w-3.5 text-indigo-600" />
-                        Whiteboard
-                      </Link>
                       {meetUrl ? (
                         <Button
                           variant="outline"
@@ -3826,13 +3790,6 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
                                   <Upload className="h-3.5 w-3.5 mr-1" />
                                   Upload Student Work
                                 </Button>
-                                <Link
-                                  href={whiteboardHref(s.id, s.class_id)}
-                                  className="inline-flex items-center gap-1.5 rounded-lg border-2 border-[var(--navy)] bg-[var(--navy)] px-3 py-1.5 text-xs font-bold text-white shadow-2xs hover:bg-[var(--navy-hover)] transition-colors"
-                                >
-                                  <Presentation className="h-3.5 w-3.5" />
-                                  Open Whiteboard
-                                </Link>
                               </div>
                             </div>
 
@@ -3991,12 +3948,6 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
                                       + Attach an activity
                                     </button>
                                   )}
-                                  <Link
-                                    href={whiteboardHref(s.id, s.class_id)}
-                                    className="font-semibold text-indigo-600 hover:text-indigo-800 underline underline-offset-2"
-                                  >
-                                    Open live whiteboard to capture work →
-                                  </Link>
                                 </div>
                               </div>
                             )}

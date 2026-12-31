@@ -1,7 +1,6 @@
 import 'server-only'
 import type { ParentBase } from '@/lib/parent-portal-server'
 import { gradebookEnabled } from '@/lib/gradebook'
-import { loadStudentAssignmentStats } from '@/lib/assignment-tracking-server'
 import {
   buildParentGradebook,
   shouldUseRealGradebook,
@@ -53,20 +52,7 @@ export async function loadGradebookForChildren(base: ParentBase): Promise<Record
       // Only scores on non-archived skills count: a child with only archived-skill scores falls back.
       const mine = visibleParentScores(skills, scores.filter((s) => s.student_id === studentId))
       if (!shouldUseRealGradebook(base.moduleVisibility, mine.length)) continue
-      let assignments: ParentAssignmentSummary | null = null
-      try {
-        const stats = await loadStudentAssignmentStats(schoolId, studentId)
-        if (stats)
-          assignments = {
-            assigned: stats.assigned,
-            submitted: stats.submitted,
-            onTime: stats.onTime,
-            late: stats.late,
-            missing: stats.missing,
-          }
-      } catch {
-        assignments = null // the summary is optional; scores still show
-      }
+      const assignments: ParentAssignmentSummary | null = null
       out[studentId] = buildParentGradebook({ studentId, skills, scores: mine, assignments, now })
     }
   }

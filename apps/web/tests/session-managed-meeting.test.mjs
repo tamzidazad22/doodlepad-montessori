@@ -9,7 +9,6 @@ const root = path.resolve(__dirname, '..')
 const readSource = (relPath) => fs.readFileSync(path.join(root, relPath), 'utf8')
 
 const API_ROUTE = 'src/app/api/sessions/[id]/meeting/route.ts'
-const WHITEBOARD_CLIENT = 'src/app/(dashboard)/whiteboard/WhiteboardClient.tsx'
 
 test('API route exists', () => {
   assert.ok(fs.existsSync(path.join(root, API_ROUTE)), `${API_ROUTE} must exist`)
@@ -78,72 +77,5 @@ test('URL generation falls back to auto-generated meet URL', () => {
   assert.ok(
     src.includes('meet.google.com') || src.includes('meet_url'),
     'Route must generate a fallback meeting URL'
-  )
-})
-
-test('labels use "Online Session" branding — no third-party vendor names in primary UI', () => {
-  const whiteboardSrc = readSource(WHITEBOARD_CLIENT)
-  // Must use Online Session branding
-  assert.ok(
-    whiteboardSrc.includes('Online Session'),
-    'WhiteboardClient must use "Online Session" label'
-  )
-  // "Google Meet" must NOT appear as a user-facing label (may be in a URL only)
-  const googleMeetUiMatches = whiteboardSrc.match(/Google Meet/g)
-  assert.ok(
-    !googleMeetUiMatches || googleMeetUiMatches.length === 0,
-    'WhiteboardClient must not display "Google Meet" as a UI label'
-  )
-})
-
-test('student whiteboard shows join button when session is active', () => {
-  const src = readSource(WHITEBOARD_CLIENT)
-  assert.ok(
-    src.includes('Join Online Session'),
-    'Student whiteboard must show "Join Online Session" button'
-  )
-})
-
-test('student whiteboard shows waiting pill when session is inactive', () => {
-  const src = readSource(WHITEBOARD_CLIENT)
-  assert.ok(
-    src.includes('Waiting for teacher'),
-    'Student whiteboard must show waiting state for inactive session'
-  )
-})
-
-test('teacher whiteboard shows Start Online Session button', () => {
-  const src = readSource(WHITEBOARD_CLIENT)
-  assert.ok(
-    src.includes('Start Online Session'),
-    'Teacher whiteboard must show "Start Online Session" button'
-  )
-})
-
-test('teacher whiteboard shows End Online Session button when live', () => {
-  const src = readSource(WHITEBOARD_CLIENT)
-  assert.ok(
-    src.includes('End Online Session'),
-    'Teacher whiteboard must show "End Online Session" button'
-  )
-})
-
-test('student whiteboard polls meeting status', () => {
-  const src = readSource(WHITEBOARD_CLIENT)
-  assert.ok(
-    src.includes('10_000') || src.includes('10000'),
-    'Student whiteboard must poll meeting status every 10 seconds'
-  )
-})
-
-test('teacher whiteboard provides online session launcher on class boards without explicit session', () => {
-  const src = readSource(WHITEBOARD_CLIENT)
-  assert.ok(
-    src.includes('targetSession') && src.includes('effectiveSessionId'),
-    'WhiteboardClient must resolve targetSession and effectiveSessionId on class boards'
-  )
-  assert.ok(
-    src.includes('classSessions={classSessions}') && src.includes('onSelectSession='),
-    'WhiteboardClient must pass classSessions and session selector to Studio'
   )
 })
