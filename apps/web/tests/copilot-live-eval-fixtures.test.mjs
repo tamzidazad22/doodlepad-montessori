@@ -99,10 +99,14 @@ test('case ids are unique and every case has a group, role, prompt and expectati
   for (const group of GROUPS) assert.ok(GOLDEN.some((g) => g.group === group), `group ${group} has cases`)
 })
 
-test('the demo cases cover create class, schedule, add child, add students, report, schedule summary and staff hours', () => {
+test('the demo cases cover create class, add child, add students, report and staff hours', () => {
   const text = JSON.stringify(GOLDEN.map((g) => [g.expect.card, g.expect.tools]))
-  for (const needle of ['create_class', 'schedule_session', 'add_child_to_family', 'add_students_to_class', 'child_report', 'summarize_schedule', 'summarize_payroll_hours']) {
+  for (const needle of ['create_class', 'add_child_to_family', 'add_students_to_class', 'child_report', 'summarize_payroll_hours']) {
     assert.ok(text.includes(needle), needle)
+  }
+  // Session scheduling and curriculum setup were removed with the microschool features.
+  for (const removed of ['schedule_session', 'summarize_schedule', 'setup_curriculum', 'list_activities', 'list_curriculum_plans']) {
+    assert.ok(!text.includes(removed), removed)
   }
   assert.ok(GOLDEN.filter((g) => g.demo).length >= 20)
   assert.ok(GOLDEN.some((g) => g.history), 'a follow-up case uses history')
@@ -127,6 +131,6 @@ test('the eval script skips with exit 0 and no network call when GEMINI_API_KEY 
   assert.match(run.stdout, /no network call was made/)
   const list = spawnSync(process.execPath, [script, '--list', '--demo'], { env, encoding: 'utf8', timeout: 20000 })
   assert.equal(list.status, 0, list.stderr)
-  assert.match(list.stdout, /cfg-schedule-session/)
+  assert.match(list.stdout, /cfg-create-class/)
   assert.ok(!/op-invoice-rahman/.test(list.stdout))
 })

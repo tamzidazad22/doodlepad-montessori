@@ -727,9 +727,9 @@ ${context.activeClasses.length > 0 && context.families.length > 0 ? 'Your operat
 
   // 16. Catch-all fallback
   if (role === 'teacher_guide') {
-    return `I'm here to support your teaching studio at ${context.schoolName}. We can brainstorm hands-on project ideas, draft family updates, or organize upcoming sessions. What's on your mind?`
+    return `I'm here to support your teaching studio at ${context.schoolName}. We can brainstorm hands-on activity ideas, draft family updates, or review a child's progress. What's on your mind?`
   }
-  return `I'm here to partner with you on running ${context.schoolName}. We can check tuition and vouchers, review licensing readiness, or plan upcoming sessions. What would you like to tackle?`
+  return `I'm here to partner with you on running ${context.schoolName}. We can check tuition and subsidies, review licensing readiness, or follow up on missing forms. What would you like to tackle?`
 }
 
 /**

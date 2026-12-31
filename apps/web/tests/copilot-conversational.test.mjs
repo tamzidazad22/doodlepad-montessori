@@ -304,12 +304,12 @@ test('buildConversationalResponse catch-all fallback is collaborative and role-a
   const query = 'I am reflecting on our philosophy and community vibes'
   
   const opReply = buildConversationalResponse(query, mockSchoolContext, undefined, undefined, 'operator')
-  assert.equal(opReply, "I'm here to partner with you on running Doodlepad Innovation Microschool. We can check tuition and vouchers, review licensing readiness, or plan upcoming sessions. What would you like to tackle?")
+  assert.equal(opReply, "I'm here to partner with you on running Doodlepad Innovation Microschool. We can check tuition and subsidies, review licensing readiness, or follow up on missing forms. What would you like to tackle?")
   assert.doesNotMatch(opReply, /Here is a quick overview/i)
   assert.doesNotMatch(opReply, /unpaid invoice/i)
 
   const teacherReply = buildConversationalResponse(query, mockSchoolContext, undefined, undefined, 'teacher_guide')
-  assert.equal(teacherReply, "I'm here to support your teaching studio at Doodlepad Innovation Microschool. We can brainstorm hands-on project ideas, draft family updates, or organize upcoming sessions. What's on your mind?")
+  assert.equal(teacherReply, "I'm here to support your teaching studio at Doodlepad Innovation Microschool. We can brainstorm hands-on activity ideas, draft family updates, or review a child's progress. What's on your mind?")
   assert.doesNotMatch(teacherReply, /Here is a quick overview/i)
   assert.doesNotMatch(teacherReply, /unpaid invoice/i)
 })
