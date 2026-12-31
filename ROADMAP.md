@@ -1,57 +1,49 @@
-# Doodlepad Microschool OS — Product & Engineering Roadmap
-*Last Updated: 2026-12-14 (Post-Katelynn Stone Sessions 1 & 2)*
+# Doodlepad Montessori — Roadmap
 
----
+*Montessori school operations for ages 0-6 (Nido, Toddler, Primary 3-6). Design partner: Sage
+Montessori. The focus is running the school, not curriculum.*
 
-## 1. Executive Summary & Timeline Constraints
-- **Pilot Partner**: Everroot Academy (Katelynn Stone, Director & Lead Educator).
-- **Target Cohort**: Combined 6th–8th grade studio (12 students, including neurodivergent learners).
-- **Key Deadlines**:
-  - **Tuesday, Dec 15 @ 3:00 PM – 3:15 PM**: Hard-stop 15-min check with Katelynn to verify student logins, session launch, and Google Meet connectivity.
-  - **Wednesday, Dec 16 & Thursday, Dec 17**: **Live classroom pilot with all 12 students**.
+## Phase 0 — Remove microschool and campus features
 
----
+Plan and tickets: [`docs/montessori/phase-0-plan.md`](docs/montessori/phase-0-plan.md).
 
-## 2. Immediate P0 Priorities (Must-Ship Tonight for Tuesday 3:00 PM Check)
+- Remove campus programs, the student portal and student role screens, assignments, whiteboard,
+  gradebook and mastery, microschool curriculum, sessions and scheduling.
+- Remove ESA school-choice vouchers. Keep the MA EEC childcare subsidy and split-pay.
+- Remove hardcoded customer data, scripts and docs from other products.
+- Clean up modules, navigation and copilot tools; redirect removed URLs.
+- Rewrite docs; tests, `tsc` and build green against the baseline; version 2.0.0.
+- No migrations or table drops: removed features keep their tables, unused.
 
-### P0.1: Student Session Modal & "Start Session" Flow Fix
-- **Problem**: When a student clicks "Start Session" in Today's sessions view, it scrolls down or redirects in an infinite loop (`/student-work` $\leftrightarrow$ `/student-home`).
-- **Target Experience**: Clicking a session card or "Start Session" opens a dedicated **Student Session Modal / Workspace**:
-  1. **Direct Google Meet Link / "Join Online Session" Button**: Prominently surfaced so students can immediately enter class.
-  2. **Linked Assignments**: Cards for any assignments linked to that session with one-click opening.
-  3. **Whiteboard / Slate Launch**: Instant button to open the session slate/whiteboard.
-  4. **Session Resources**: View and open attached teacher resources (YouTube embeds, PDFs, Google Docs).
+## Phase 1 — Montessori archetype
 
-### P0.2: Whiteboard / Slate Text Box Word-Wrapping & Resizing
-- **Problem**: When students add text on an annotated worksheet, the text expands into a rigid single line without wrapping, preventing them from fitting their answers into designated worksheet boxes.
-- **Target Experience**: Text boxes support width resizing handles and automatic word-wrapping.
+- Environments: Nido, Toddler and Primary replace generic classes; age ranges replace grades.
+- Montessori vocabulary across the product (guide, environment, work cycle, plane of development).
+- Navigation and dashboards built for a Montessori operator, guide and family.
+- Redesigned admin school-creation flow for Montessori-only schools. The current flow at
+  `/admin/schools` throws an error.
 
-### P0.3: SpeedGrader Audio Playback Fix
-- **Problem**: Students can record and preview voice memos, but teachers cannot hear or play the audio when reviewing submissions in SpeedGrader.
-- **Target Experience**: Audio player in SpeedGrader properly streams and plays recorded student voice memos across all browser contexts.
+## Phase 2 — Core school operations
 
----
+- Daily rhythm: work cycle, lunch, nap and outdoor time per environment.
+- Programs: half day, full day and extended day, with before- and after-care.
+- Enrollment cycle: applications, offers, contracts, and yearly re-enrollment.
+- Room capacity and waitlists per environment and program.
+- Staff-to-child ratios by age group, live from attendance.
+- Staff credentials: certifications, trainings and expiry tracking.
+- Guardian kiosk PINs for drop-off and pickup, replacing per-child PIN accounts.
 
-## 3. P1 Priorities (Sprint 2 — Wednesday Live Class & Thursday Review)
+## Phase 3 — Finance
 
-### P1.1: Assignment Builder — Skill Tagging from Curriculum
-- Allow teachers to tag 1–3 target skills from the weekly theme / scope & sequence when building assignments.
-- Submissions automatically link evidence to those target skills in the Gradebook.
+- Payment schedules: annual, semester, monthly and custom installment plans.
+- Tuition aid and scholarships, alongside the MA EEC subsidy and other third-party payers.
+- Refunds and withdrawal handling.
+- Proration for mid-year starts, schedule changes and withdrawals.
+- Year-end tax statements for families (dependent care).
+- Accounting export (for example QuickBooks or Xero).
 
-### P1.2: SpeedGrader Speech-to-Text Dictation
-- Microphone button inside the SpeedGrader feedback box allowing guides to dictate qualitative assessment notes verbally (essential for students who participate verbally but cannot read/write).
+## Phase 4 — Families and compliance
 
-### P1.3: Recurring / Ongoing Multi-Day Daily Journal
-- Support for "Current Events" and daily inquiry routines: an ongoing student assignment/slate that persists across days rather than requiring a new assignment created every morning.
-
----
-
-## 4. P2 Priorities (Winter Break / January Spring Launch)
-
-### P2.1: Report Card & Gradebook by Subject & Growth
-- Subject-level mastery rollups (ELA average, Math average).
-- Multi-attempt skill progression (Attempt 1 $\to$ Attempt 2 $\to$ Attempt 3 over multiple weeks).
-- Ability to carry forward/loop skills across multiple weeks.
-
-### P2.2: Mobile Parent Messaging
-- Dedicated parent communication channel with image attachments and optional email/SMS notifications.
+- Family permission tiers and custody arrangements: who may pick up, see records or pay.
+- Compliance depth: licensing records, inspections, incident reports, immunizations and
+  required documents with expiry tracking.

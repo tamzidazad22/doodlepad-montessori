@@ -1,68 +1,116 @@
-# Doodlepad — Operating System for Microschools
+# Doodlepad Montessori
 
-Platform for microschool operators: lesson planning, student management, parent communication, and scheduling in one place.
+The operating system for Montessori schools serving children from birth to age 6:
+Nido, Toddler and Primary (3-6) environments. Doodlepad runs the school: families and
+enrollment, attendance and the door kiosk, daily care, health and safety, licensing paperwork,
+tuition and billing, staff time and payroll, and family communication. It is a B2B product for
+school operators. Production: `montessori.doodlepad.ai`. Design partner: Sage Montessori
+(Hyannis, MA).
 
-## Tech Stack
+Schools are created by platform administrators in the admin panel (`/admin/schools`).
+There is no public self-serve signup.
 
-- **Next.js 16** (App Router, TypeScript)
-- **Tailwind CSS**
-- **Supabase** — Postgres DB, Auth, Row Level Security
-- **Anthropic Claude API** — AI lesson plan generation
+> This repo was cloned from the Doodlepad microschool product. Phase 0 removes the microschool
+> and campus features. See [`docs/montessori/phase-0-plan.md`](docs/montessori/phase-0-plan.md)
+> and [`ROADMAP.md`](ROADMAP.md).
 
----
+## Stack
 
-## Setup
+| Layer | What is used |
+| --- | --- |
+| Web app | Next.js 16 (App Router, Turbopack), React 19, TypeScript, Tailwind CSS 4. Request guard in `apps/web/src/proxy.ts` (Next 16 proxy, not `middleware.ts`) |
+| Database | PostgreSQL on Google Cloud SQL, through `pg` (`apps/web/src/lib/db.ts`). `apps/web/src/lib/db-query-builder.ts` gives a Supabase-style query builder (`.from().select().eq()`), so code under `lib/supabase/*` keeps the Supabase client shape but talks to Cloud SQL |
+| Auth | Email and password checked against `auth.users` in Postgres (`pgcrypto`), signed session cookie (`apps/web/src/lib/auth/session.ts`). User administration (`auth.admin`) is delegated to Supabase Auth with the service-role key (`apps/web/src/lib/supabase/admin.ts`) |
+| File storage | `storage.buckets` / `storage.objects` tables in Postgres (`apps/web/src/lib/supabase/storage.ts`). It builds signed `/api/storage/...` URLs, but no route serves them yet (see `HANDOVER.md`, known issues) |
+| Payments | Stripe and Stripe Connect (each school connects its own account), plus offline payments and family credit |
+| Email | Resend HTTP API (`apps/web/src/lib/email.ts`) |
+| Background jobs | Upstash QStash (scheduled newsletter sends), Vercel cron for daily invoices (`apps/web/vercel.json`) |
+| AI copilot | Google Gemini through `@ai-sdk/google` (`apps/web/src/lib/copilot/agent/model.ts`). Without `GEMINI_API_KEY` the copilot uses its offline fallback |
+| Telemetry | Optional Sentry and OpenTelemetry. IDs only, never names or child data |
+| Monorepo | pnpm workspace and Turborepo. The app is `apps/web` (`@doodlepad/web`) |
 
-### 1. Supabase Project
+## Local setup
 
-1. Go to [supabase.com](https://supabase.com) and create a new project
-2. In the SQL Editor, run the full schema from `apps/web/src/lib/supabase/schema.sql`
-3. Copy your project URL and anon key from **Settings → API**
+Requirements: Node 22 or later, pnpm 11 (`packageManager` in `package.json`), and a PostgreSQL
+database (local or a Cloud SQL instance you can reach).
 
-### 2. Environment Variables
+1. Install dependencies:
 
-Edit `apps/web/.env.local`:
+   ```bash
+   pnpm install
+   ```
 
-```env
-NEXT_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
-NEXT_PUBLIC_SUPABASE_ANON_KEY=your_anon_key
-SUPABASE_SERVICE_ROLE_KEY=your_service_role_key
-ANTHROPIC_API_KEY=sk-ant-...
-```
+2. Create the env file:
 
-Get your Anthropic API key at [console.anthropic.com](https://console.anthropic.com).
+   ```bash
+   cp apps/web/.env.local.example apps/web/.env.local
+   ```
 
-### 3. Run Locally
+   Then set at least:
+
+   | Variable | Why |
+   | --- | --- |
+   | `DATABASE_URL` | Postgres connection string. Required: the app throws without it. SSL is on by default for non-local hosts; set `DATABASE_SSL=false` to turn it off |
+   | `SESSION_SECRET` | Signs session cookies and storage URLs. Required in production (falls back to `ADMIN_SECRET_TOKEN`) |
+   | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` | Supabase Auth, used for user administration and the data sync script |
+   | `ADMIN_SECRET_TOKEN` | Guards the admin user endpoint (`/api/admin/users`). Any random string locally |
+   | `SUPER_ADMIN_EMAILS` / `ADMIN_EMAILS` | Comma-separated platform admin emails that may open `/admin` |
+
+   Optional, per feature: `GEMINI_API_KEY` and `GEMINI_MODEL` (copilot and AI drafting),
+   `RESEND_API_KEY`, `EMAIL_FROM`, `EMAIL_REPLY_TO`, `NEXT_PUBLIC_SITE_URL`, `INVITE_TOKEN_SECRET`
+   (email and invitations), `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_CONNECT_CLIENT_ID`
+   (payments), `QSTASH_TOKEN`, `QSTASH_CURRENT_SIGNING_KEY`, `QSTASH_NEXT_SIGNING_KEY` (scheduled
+   sends), `CRON_SECRET` (cron routes), `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` (Google
+   integration), `ADP_*` (payroll export), Sentry and OTLP variables (telemetry). See
+   `apps/web/.env.local.example` and `apps/web/.env.production.example`.
+
+3. Apply the schema and migrations:
+
+   ```bash
+   node scripts/run-cloudsql-migrations.mjs --dry-run   # show the plan
+   node scripts/run-cloudsql-migrations.mjs             # apply
+   ```
+
+   The runner reads `DATABASE_URL` (from the environment, or from `apps/web/.env.local`), applies
+   `apps/web/src/lib/supabase/schema.sql` and then `supabase/migrations/*.sql` in dependency order,
+   and records each file with a checksum in `public.cloudsql_schema_migrations`. Never edit an
+   applied migration: add a new one.
+
+4. Run the app:
+
+   ```bash
+   pnpm dev
+   ```
+
+   Open http://localhost:3000.
+
+## Checks
 
 ```bash
-pnpm install
-pnpm dev
+pnpm --filter @doodlepad/web exec tsc --noEmit   # typecheck
+cd apps/web && pnpm test                         # node --test suite
+cd apps/web && pnpm build                        # next build
+node scripts/check-table-ownership.mjs           # every table has an owning module
+node scripts/check-module-boundaries.mjs         # cross-module import report
+node scripts/check-tenant-blast-radius.mjs       # blast-radius report for shared surfaces
 ```
 
-Open [http://localhost:3000](http://localhost:3000).
+`next build` does not fail on type errors (`typescript.ignoreBuildErrors` is on), so run `tsc`
+yourself. The current baseline of known failures is in
+[`docs/montessori/phase-0-baseline.md`](docs/montessori/phase-0-baseline.md).
 
----
+## Working in this repo
 
-## Features
+- Read [`AGENTS.md`](AGENTS.md) before changing anything. It covers the tenant blast-radius
+  review, the human approval gate for shared surfaces, versioning and deployment rules.
+- Read [`BRAND_GUIDELINES.md`](BRAND_GUIDELINES.md) before changing UI.
+- Every change that merges to `main` bumps the version in `package.json`,
+  `apps/web/package.json` and `apps/web/src/lib/version.ts`.
+- Do not deploy or run production migrations unless explicitly asked.
 
-| Module | Description |
-|--------|-------------|
-| **AI Lesson Planning** | Describe a class → get a complete lesson plan with multi-age differentiation, objectives, materials, activities. Auto-saved. |
-| **Student Management** | Add/edit students, parent contacts, grade levels. |
-| **Attendance Tracking** | Mark Present / Absent / Late / Excused per student per day. |
-| **Scheduling** | Weekly calendar. Add color-coded class blocks by day and time. |
-| **Parent Portal** | Send pinnable announcements. Parent directory with email links. |
+## More docs
 
----
-
-## Database
-
-See [`apps/web/src/lib/supabase/schema.sql`](apps/web/src/lib/supabase/schema.sql) — tables for schools, students, attendance, lesson_plans, schedules, announcements, and grades with Row Level Security.
-
-## Deploy to Vercel
-
-```bash
-pnpm dlx vercel
-```
-
-Add all four env vars in Vercel **Settings → Environment Variables**.
+- [`HANDOVER.md`](HANDOVER.md): architecture and where things live
+- [`ROADMAP.md`](ROADMAP.md): phases from cleanup to Montessori operations
+- [`docs/payments-setup.md`](docs/payments-setup.md): Stripe setup
+- `architecture/*.json`: module ownership and boundary baselines
