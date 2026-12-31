@@ -1000,14 +1000,6 @@ export default function AttendanceTimeclockClient({
                   <Download aria-hidden="true" className="h-4 w-4" />
                   {activeTab === 'students' ? 'Download Attendance Report' : 'Export CSV'}
                 </DropdownMenu.Item>
-                {activeTab === 'students' && archetype === 'elementary' && (
-                  <DropdownMenu.Item
-                    asChild
-                    className="flex cursor-pointer items-center gap-2 rounded-md px-3 py-2 text-sm text-[var(--navy)] outline-none data-[highlighted]:bg-[var(--bg-soft)]"
-                  >
-                    <Link href="/sessions?view=attendance">Period attendance</Link>
-                  </DropdownMenu.Item>
-                )}
               </DropdownMenu.Content>
             </DropdownMenu.Portal>
           </DropdownMenu.Root>

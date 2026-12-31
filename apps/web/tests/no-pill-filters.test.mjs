@@ -52,8 +52,3 @@ test('parent portal ChildFilter replaced chip links with dropdown select', () =>
   assert.ok(content.includes('<select'), 'ChildFilter must use a select dropdown')
 })
 
-test('learner artifacts gallery replaced pill buttons with type dropdown', () => {
-  const content = readSource('src/components/LearnerArtifactsGallery.tsx')
-  assert.ok(content.includes('value={filter}'), 'Must have select bound to filter')
-  assert.ok(content.includes('onChange={(e) => setFilter(e.target.value as'), 'Must update filter on change')
-})

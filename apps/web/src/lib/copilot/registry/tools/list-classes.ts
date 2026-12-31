@@ -26,7 +26,7 @@ export const listClassesTool = defineTool({
   name: 'list_classes',
   description:
     'List the active classes you can work with, with their ids, guides and student counts. Set includeRoster to also see each class roster (up to 30 students). ' +
-    'Use this to get a class id before scheduling or changing anything. Teachers only see the classes they teach.',
+    'Use this to get a class id before changing anything. Teachers only see the classes they teach.',
   input: z.object({
     includeRoster: z.boolean().optional().describe('Also list each class roster (names and ids, up to 30 per class).'),
   }),

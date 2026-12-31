@@ -6,7 +6,7 @@ import { parseScheduleRequest, validateSchedule } from '@/lib/newsletter-schedul
 import { scheduleNewsletter } from '@/lib/newsletter-schedule-server'
 import { emailConfigured } from '@/lib/email'
 import { scheduleNewsletterTrigger } from '@/lib/qstash-client'
-import { getSchoolTimeZone } from '@/lib/school-week'
+import { getSchoolTimeZone } from '@/lib/school-time-zone'
 import { siteOrigin } from '@/lib/site-origin'
 
 // POST /api/newsletters/schedule { id, version, date, time } -> { newsletter }

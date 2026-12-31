@@ -1,4 +1,4 @@
-// Offline tests for the Copilot lookup tools: find_student_or_family, list_classes, list_activities.
+// Offline tests for the Copilot lookup tools: find_student_or_family and list_classes.
 // A recording fake admin client checks school scoping; the full agent loop is scripted with a mock model.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
@@ -21,7 +21,6 @@ const deps = {
 const dir = 'src/lib/copilot/registry/tools/'
 const { findStudentOrFamilyTool: find } = loadTypescript(file(dir + 'find-student-or-family.ts'), deps)
 const { listClassesTool: listClasses } = loadTypescript(file(dir + 'list-classes.ts'), deps)
-const { listActivitiesTool: listActivities } = loadTypescript(file(dir + 'list-activities.ts'), deps)
 const { createRegistry } = loadTypescript(file('src/lib/copilot/registry/registry.ts'))
 
 const uid = (n) => `${String(n).padStart(8, '0')}-0000-4000-8000-${String(n).padStart(12, '0')}`
@@ -106,7 +105,7 @@ function makeAdmin(tables) {
   }
 }
 
-const school = { schoolId: 'ours', schoolName: 'Acorn', currency: 'USD', timeZone: 'UTC', families: [], activeClasses: [], curriculumPlans: [], invoicesCount: 0, unpaidInvoicesCount: 0, unpaidTotal: 0 }
+const school = { schoolId: 'ours', schoolName: 'Acorn', currency: 'USD', timeZone: 'UTC', families: [], activeClasses: [], invoicesCount: 0, unpaidInvoicesCount: 0, unpaidTotal: 0 }
 const mk = (tables, role = 'operator') => {
   const admin = makeAdmin(tables)
   return { admin, ctx: { user: { id: 'u1' }, role, userId: 'u1', schoolId: 'ours', admin, school } }
@@ -269,72 +268,6 @@ test('list_classes: teacher only gets classes they manage and no roster queries 
 })
 
 // ---------------------------------------------------------------------------
-// list_activities
-// ---------------------------------------------------------------------------
-
-test('list_activities: only activities from assigned plan units are schedulable (mirrors save_learning_session)', async () => {
-  const { ctx, admin } = mk(makeTables())
-  const r = await listActivities.run({ classId: CLASS_A }, ctx)
-  assert.deepEqual(r.activities.map((a) => a.id).sort(), [uid(11), uid(12)].sort())
-  assert.deepEqual(r.activities.find((a) => a.id === uid(11)), {
-    id: uid(11), title: 'Seed Science', unitTitle: 'Plants', planTitle: 'Science Plan', classId: CLASS_A, className: 'Maker Studio',
-  })
-  // archived, renamed-unit (snapshot mismatch), unassigned-plan and other-school activities are excluded
-  for (const bad of [uid(13), uid(14), uid(15), uid(16)]) assert.ok(!r.activities.some((a) => a.id === bad), bad)
-  assert.equal(r.hint, undefined)
-  assert.match(r.message, /Found 2 schedulable activities for Maker Studio/)
-  assertScoped(admin.log, ['school_classes', 'learning_activities'])
-})
-
-test('list_activities: class without assignments gets the hint; text filter works', async () => {
-  const { ctx } = mk(makeTables())
-  const empty = await listActivities.run({ classId: CLASS_B }, ctx)
-  assert.equal(empty.count, 0)
-  assert.equal(empty.hint, 'This class has no schedulable activities yet; a curriculum plan must be assigned to it first.')
-  assert.deepEqual(empty.classesWithoutActivities, [{ id: CLASS_B, name: 'Reading Nook' }])
-  const all = await listActivities.run({}, ctx)
-  assert.equal(all.count, 2)
-  assert.equal(all.classesWithoutActivities.length, 2)
-  assert.ok(all.hint)
-  const filtered = await listActivities.run({ query: 'WATER' }, ctx)
-  assert.deepEqual(filtered.activities.map((a) => a.id), [uid(12)])
-  const noMatch = await listActivities.run({ classId: CLASS_A, query: 'zzz' }, ctx)
-  assert.equal(noMatch.count, 0)
-  assert.match(noMatch.message, /match "zzz"/)
-})
-
-test('list_activities: a class from another school or unknown class returns nothing', async () => {
-  const { ctx } = mk(makeTables())
-  const foreign = await listActivities.run({ classId: CLASS_FOREIGN }, ctx)
-  assert.equal(foreign.count, 0)
-  assert.deepEqual(foreign.activities, [])
-  assert.match(foreign.message, /No class with that id/)
-  assert.ok(!JSON.stringify(foreign).includes('Foreign'))
-  assert.equal(listActivities.input.safeParse({ classId: 'not-a-uuid' }).success, false)
-})
-
-test('list_activities: caps at 40 and flags truncation', async () => {
-  const tables = makeTables()
-  tables.learning_activities = Array.from({ length: 50 }, (_, i) => ({ id: uid(20) + i, school_id: 'ours', plan_id: PLAN_1, unit_index: 0, unit_title: 'Plants', title: `Act ${String(i).padStart(2, '0')}`, archived: false }))
-  const r = await listActivities.run({ classId: CLASS_A }, mk(tables).ctx)
-  assert.equal(r.count, 50)
-  assert.equal(r.activities.length, 40)
-  assert.equal(r.truncated, true)
-})
-
-test('list_activities: teacher is scoped to their classes', async () => {
-  state.workspace = await teacherWs([CLASS_B])()
-  const t = mk(makeTables(), 'teacher_guide')
-  const own = await listActivities.run({ classId: CLASS_A }, t.ctx)
-  assert.equal(own.count, 0)
-  assert.match(own.message, /No class with that id/)
-  state.workspace = await teacherWs([CLASS_A])()
-  const ok = await listActivities.run({}, mk(makeTables(), 'teacher_guide').ctx)
-  assert.equal(ok.count, 2)
-  state.workspace = null
-})
-
-// ---------------------------------------------------------------------------
 // sanitization of hostile record text
 // ---------------------------------------------------------------------------
 
@@ -350,7 +283,6 @@ test('hostile names, titles and class names are sanitized before the model sees 
   const results = [
     await find.run({ query: 'eve' }, ctx),
     await listClasses.run({ includeRoster: true }, ctx),
-    await listActivities.run({ classId: CLASS_A }, ctx),
   ]
   for (const r of results) {
     const out = JSON.stringify(find.modelOutput(r))
@@ -359,7 +291,6 @@ test('hostile names, titles and class names are sanitized before the model sees 
     assert.ok(!out.includes('‮'))
   }
   assert.ok(results[0].students[0].name.length <= 80)
-  assert.ok(results[2].activities.every((a) => a.title.length <= 120 && a.className.length <= 80))
   assert.match(results[0].students[0].name, /^Eve/)
 })
 
@@ -367,10 +298,10 @@ test('hostile names, titles and class names are sanitized before the model sees 
 // registry gating and the scripted agent flow
 // ---------------------------------------------------------------------------
 
-test('role gating: operator and teacher are offered the three lookup tools; teacher gets no operator write tools', () => {
+test('role gating: operator and teacher are offered the lookup tools; teacher gets no operator write tools', () => {
   const { createDefaultRegistry } = loadCopilotRegistry()
   const registry = createDefaultRegistry()
-  const lookups = ['find_student_or_family', 'list_activities', 'list_classes']
+  const lookups = ['find_student_or_family', 'list_classes']
   const op = registry.forRole('operator').map((t) => t.name)
   const teacher = registry.forRole('teacher_guide').map((t) => t.name)
   for (const n of lookups) {
@@ -379,8 +310,12 @@ test('role gating: operator and teacher are offered the three lookup tools; teac
     assert.equal(registry.get(n).kind, 'read')
     assert.equal(registry.get(n).risk, 'read')
   }
-  for (const n of ['find_student_or_family', 'generate_image', 'get_child_report', 'list_activities', 'list_classes', 'query_state', 'schedule_session', 'summarize_schedule']) assert.ok(teacher.includes(n), `teacher ${n}`)
-  for (const n of ['draft_invoices', 'quick_enroll', 'setup_school_suite', 'missing_forms', 'summarize_payroll_hours', 'draft_form_template', 'setup_curriculum']) {
+  for (const n of ['find_student_or_family', 'generate_image', 'get_child_report', 'list_classes', 'query_state']) assert.ok(teacher.includes(n), `teacher ${n}`)
+  for (const n of ['list_activities', 'schedule_session', 'summarize_schedule', 'setup_curriculum', 'list_curriculum_plans']) {
+    assert.ok(!teacher.includes(n), n)
+    assert.ok(!op.includes(n), n)
+  }
+  for (const n of ['draft_invoices', 'quick_enroll', 'setup_school_suite', 'missing_forms', 'summarize_payroll_hours', 'draft_form_template']) {
     assert.ok(!teacher.includes(n), n)
   }
   // Identity never comes from tool input.
@@ -391,11 +326,10 @@ test('role gating: operator and teacher are offered the three lookup tools; teac
   void createRegistry
 })
 
-test('scripted flow: list_classes, then list_activities, then schedule_session card with those ids; nothing is written', async () => {
+test('scripted flow: list_classes then a text reply; no card and nothing is written', async () => {
   const tables = {
     ...makeTables(),
     schools: [{ id: 'ours', name: 'Acorn', currency: 'USD', time_zone: 'UTC' }],
-    curriculum_plans: [],
     invoices: [],
   }
   const db = makeAdmin(tables)
@@ -408,24 +342,18 @@ test('scripted flow: list_classes, then list_activities, then schedule_session c
     },
     rpc: async (name) => (writes.push({ rpc: name }), { data: null, error: null }),
   }
-  const startsAt = '2026-12-01T10:00:00-05:00'
   const model = mockModel([
     modelCall('list_classes', {}, 'c1'),
-    modelCall('list_activities', { classId: CLASS_A, query: 'science' }, 'c2'),
-    modelCall('schedule_session', { classId: CLASS_A, activityId: uid(11), startsAt, durationMinutes: 60 }, 'c3'),
+    modelText('You have Maker Studio and Reading Nook.'),
   ])
   const route = loadCopilotRoute({ admin, schoolId: 'ours', user: { id: 'op-1' }, role: 'operator', model })
-  const res = await route.POST(new Request('https://test.invalid/api/ai/copilot', { method: 'POST', body: JSON.stringify({ message: 'schedule a science session for Maker Studio on Tuesday at 10' }) }))
+  const res = await route.POST(new Request('https://test.invalid/api/ai/copilot', { method: 'POST', body: JSON.stringify({ message: 'which classes do we have?' }) }))
   assert.equal(res.status, 200)
-  assert.equal(res.body.actionCard.type, 'schedule_session')
-  assert.equal(res.body.actionCard.payload.classId, CLASS_A)
-  assert.equal(res.body.actionCard.payload.activityId, uid(11))
-  assert.deepEqual(writes, [], 'no writes while proposing')
-  // The model saw the sanitized lookup results on its next steps.
+  assert.equal(res.body.actionCard?.type === 'schedule_session', false)
+  assert.match(res.body.reply, /Maker Studio/)
+  assert.deepEqual(writes, [], 'no writes while answering')
+  // The model saw the sanitized lookup results on its next step.
   const step2 = JSON.stringify(model.recorded[1].prompt)
   assert.match(step2, /Maker Studio/)
   assert.ok(step2.includes(CLASS_A))
-  const step3 = JSON.stringify(model.recorded[2].prompt)
-  assert.ok(step3.includes(uid(11)))
-  void modelText
 })

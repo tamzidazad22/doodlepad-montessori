@@ -10,8 +10,7 @@ import { normalizeModuleVisibility, type ModuleVisibility } from '@/lib/modules'
 import { literalEmail, parentInvoice } from '@/lib/payments'
 import { classFilter, isExpired } from '@/lib/announcements'
 import { getSchoolProfile, type SchoolProfile } from '@/lib/school-profile'
-import { safeFamilyUpdate, type FamilyUpdate } from '@/lib/learning-workflow'
-import type { PortalAttendance, PortalInvoice, PortalSession } from '@/lib/parent-view'
+import type { PortalAttendance, PortalInvoice } from '@/lib/parent-view'
 
 export type PortalChild = {
   id: string
@@ -177,86 +176,27 @@ export async function getParentBase(): Promise<ParentBase> {
   }
 }
 
-/** Sessions that touch these children, trimmed to what a family may see (no private notes). */
-export async function loadSessions(
-  base: ParentBase,
-  window: { from: Date; to: Date },
-): Promise<PortalSession[]> {
+const ATTENDANCE_MARKS = new Set(['present', 'absent', 'late', 'excused'])
+
+/** Daily attendance the school has recorded for these children, newest days first. */
+export async function loadAttendance(base: ParentBase, limit = 500): Promise<PortalAttendance[]> {
   const ids = base.children.map((c) => c.id)
   if (!ids.length) return []
   const { data, error } = await base.admin
-    .from('learning_sessions')
-    .select('id,class_id,student_ids,starts_at,ends_at,timezone,status,activity_snapshot')
-    .overlaps('student_ids', ids)
-    .gte('ends_at', window.from.toISOString())
-    .lte('starts_at', window.to.toISOString())
-    .order('starts_at')
-    .limit(300)
-  if (error) return []
-  const classIds = [...new Set((data || []).map((s) => s.class_id as string))]
-  const { data: classes } = classIds.length
-    ? await base.admin.from('school_classes').select('id,name,meet_url').in('id', classIds)
-    : { data: [] as { id: unknown; name: unknown; meet_url?: unknown }[] }
-  const className = new Map((classes || []).map((c) => [c.id as string, c.name as string]))
-  return (data || []).map((s) => {
-    const snap = s.activity_snapshot as Record<string, unknown> | null
-    const cls = (classes || []).find((c) => (c.id as string) === (s.class_id as string)) as Record<string, unknown> | undefined
-    return {
-      id: s.id as string,
-      class_id: s.class_id as string,
-      student_ids: (s.student_ids as string[]).filter((id) => ids.includes(id)),
-      starts_at: s.starts_at as string,
-      ends_at: s.ends_at as string,
-      timezone: s.timezone as string,
-      status: s.status as PortalSession['status'],
-      title: (snap?.title as string) || 'Session',
-      class_name: className.get(s.class_id as string) ?? '',
-      resources: (snap?.resources as any[] | undefined) ?? undefined,
-      materials: (snap?.materials as string | undefined) ?? undefined,
-      meet_url: (snap?.meet_url as string | undefined) ?? (cls?.meet_url as string | undefined) ?? undefined,
-    }
-  })
-}
-
-/** Attendance the teacher has recorded for these children, newest sessions first. */
-export async function loadAttendance(base: ParentBase): Promise<PortalAttendance[]> {
-  const ids = base.children.map((c) => c.id)
-  if (!ids.length) return []
-  const { data: records, error } = await base.admin
-    .from('learning_records')
-    .select('student_id,session_id,attendance')
+    .from('attendance')
+    .select('student_id,date,status')
     .in('student_id', ids)
-    .neq('attendance', 'unknown')
-    .limit(500)
-  if (error || !records?.length) return []
-  const sessionIds = [...new Set(records.map((r) => r.session_id as string))]
-  const { data: sessions } = await base.admin
-    .from('learning_sessions')
-    .select('id,starts_at')
-    .in('id', sessionIds)
-  const startsAt = new Map((sessions || []).map((s) => [s.id as string, s.starts_at as string]))
-  return records
-    .filter((r) => startsAt.has(r.session_id as string))
+    .order('date', { ascending: false })
+    .limit(limit)
+  if (error || !data?.length) return []
+  return data
+    .filter((r) => ATTENDANCE_MARKS.has(String(r.status)))
     .map((r) => ({
       student_id: r.student_id as string,
-      session_id: r.session_id as string,
-      attendance: r.attendance as PortalAttendance['attendance'],
-      starts_at: startsAt.get(r.session_id as string) as string,
+      date: r.date as string,
+      attendance: r.status as PortalAttendance['attendance'],
+      starts_at: `${r.date as string}T00:00:00Z`,
     }))
-}
-
-/** Updates the teachers chose to share with families. */
-export async function loadUpdates(base: ParentBase, limit = 30) {
-  const ids = base.children.map((c) => c.id)
-  if (!ids.length) return []
-  const { data, error } = await base.admin
-    .from('family_learning_updates')
-    .select('*')
-    .in('student_id', ids)
-    .order('published_at', { ascending: false })
-    .limit(limit)
-  if (error) return []
-  return ((data || []) as FamilyUpdate[]).map(safeFamilyUpdate)
 }
 
 /** Published forms this family has not answered yet. */

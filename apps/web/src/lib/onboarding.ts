@@ -25,13 +25,6 @@ export const SETUP_STEPS = [
     action: 'Create class',
   },
   {
-    id: 'curriculum',
-    title: 'Choose what each class will learn',
-    description: 'Choose a class, then add its subjects and topics. You can flesh out lesson plans and schedules later.',
-    requires: ['class'],
-    action: 'Choose curriculum',
-  },
-  {
     id: 'families',
     title: 'Add students/families',
     description:
@@ -89,7 +82,7 @@ export const STEP_GUIDES: Record<SetupStepId, StepGuide> = {
     id: 'families',
     tagline: 'Bring your existing student and family roster into school',
     whyItMatters:
-      'Import students and their parent contacts together. Siblings sharing a parent email are grouped into one family. You can prepare classes and curriculum before importing the roster.',
+      'Import students and their parent contacts together. Siblings sharing a parent email are grouped into one family. You can prepare classes before importing the roster.',
     howItWorks: [
       'Download the blank CSV template and fill in one row per student.',
       'Upload a CSV exported from your spreadsheet, or paste CSV text including its header row.',
@@ -172,37 +165,6 @@ export const STEP_GUIDES: Record<SetupStepId, StepGuide> = {
       },
     ],
   },
-  curriculum: {
-    id: 'curriculum',
-    tagline: 'Define what each class will learn, discover, and build',
-    whyItMatters:
-      'Curriculum plans provide structure to your school day. When you link a curriculum plan with units and topics to a class, teachers can schedule daily learning sessions, set milestone checklists, and students can submit portfolio projects.',
-    howItWorks: [
-      'Select a class that needs learning plans.',
-      'Add subjects (e.g. Math, Literacy, Nature Study, STEM, Practical Life).',
-      'Add units or learning topics to each subject (either one-by-one or in bulk, one per line).',
-      'Assign the plan to your class studio.',
-    ],
-    proTips: [
-      'You can flesh out lesson plans and schedules later.',
-      'You can use the "Add topics in bulk, one per line" tool to paste 10–20 unit titles from your existing curriculum in one click.',
-      'You can start with a simple 2-unit outline for Week 1 and expand topics as the term progresses.',
-    ],
-    dependencyNote:
-      'Why is Class setup required first? Curriculum is assigned to specific studios or pods. Once you create at least one class, you can assign learning plans to it here.',
-    faqs: [
-      {
-        question: 'Can I customize learning plans for individual students?',
-        answer:
-          'Yes. Once assigned to a class, teachers can adjust milestone goals and learning speed for individual learners on their progress pages.',
-      },
-      {
-        question: 'Do I need a full year of curriculum right now?',
-        answer:
-          'No! You only need one active subject with at least one topic unit to open your doors. You can flesh out future quarters anytime.',
-      },
-    ],
-  },
 }
 type Student = {
   id: string
@@ -216,27 +178,11 @@ type Teacher = {
   user_id: string | null
   role: string
 }
-type Plan = { id: string; units: { title: string }[] }
 type Class = {
   id: string
   name?: string
   archived: boolean
   grouping: 'unspecified' | 'same_age' | 'mixed_age'
-  student_ids: string[]
-  guide_ids: string[]
-  assignments: { plan_id: string; snapshot?: { units: { title: string }[] } }[]
-}
-type Activity = {
-  id: string
-  archived: boolean
-  plan_id: string
-  unit_index: number
-  unit_title: string
-}
-type Session = {
-  class_id: string
-  activity_id: string
-  status: string
   student_ids: string[]
   guide_ids: string[]
 }
@@ -245,10 +191,7 @@ export type SetupData = {
   families?: Family[]
   students: Student[]
   teachers: Teacher[]
-  plans: Plan[]
   classes: Class[]
-  activities?: Activity[]
-  sessions?: Session[]
 }
 export function setupProgress(data: SetupData, options: { guided?: boolean } = {}) {
   const visibility = normalizeModuleVisibility(data.school?.module_visibility)
@@ -263,30 +206,19 @@ export function setupProgress(data: SetupData, options: { guided?: boolean } = {
       ? g.status === 'active' || g.status === 'invited'
       : g.status === 'active' && Boolean(g.user_id)),
   )
-  const plans = data.plans.filter((p) => p.units?.some((u) => u.title?.trim()))
   const composedClasses = data.classes.filter(
     (c) =>
       !c.archived &&
       ['same_age', 'mixed_age'].includes(c.grouping) &&
       teachers.some((g) => c.guide_ids.includes(g.id)),
   )
-  const teachingClasses = composedClasses.filter((c) =>
-    c.assignments?.some(
-      (a) =>
-        plans.some((p) => p.id === a.plan_id) && a.snapshot?.units?.some((u) => u.title?.trim()),
-    ),
-  )
-  const classesNeedingCurriculum = composedClasses
-    .filter((c) => !teachingClasses.some((ready) => ready.id === c.id))
-    .map((c, index) => ({ id: c.id, name: c.name || `Class ${index + 1}` }))
   const done: Record<SetupStepId, boolean> = {
     school: Boolean(data.school?.name.trim() && (!options.guided || (visibility.school_model && isValidTimeZone(data.school.time_zone)))),
     families: students.length > 0,
     teachers: teachers.length > 0,
     class: composedClasses.length >= Math.max(1, data.school?.setup_class_count || 1),
-    curriculum: teachingClasses.length >= Math.max(1, data.school?.setup_class_count || 1),
   }
-  const steps = SETUP_STEPS.filter((step) => step.id !== 'curriculum' || visibility.curriculum).map((step) => {
+  const steps = SETUP_STEPS.map((step) => {
     const childcareLabels = schoolModel === 'childcare' && step.id === 'class'
       ? { title: 'Set up your rooms', description: 'Create your rooms and assign caregivers. Add children when your roster is ready.', action: 'Create room' }
       : schoolModel === 'childcare' && step.id === 'teachers'
@@ -303,7 +235,7 @@ export function setupProgress(data: SetupData, options: { guided?: boolean } = {
               'Import student details for your existing families, or collect them through your enrollment link.',
           }
         : {}),
-      required: !options.guided || (step.id !== 'families' && step.id !== 'curriculum'),
+      required: !options.guided || step.id !== 'families',
       done: done[step.id],
       missing: step.requires.filter((id) => !done[id]),
       guide: STEP_GUIDES[step.id],
@@ -320,6 +252,5 @@ export function setupProgress(data: SetupData, options: { guided?: boolean } = {
       .length,
     activeFamilies: activeFamilies.length,
     activeStudents: students.length,
-    classesNeedingCurriculum,
   }
 }

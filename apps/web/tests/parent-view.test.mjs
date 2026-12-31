@@ -6,34 +6,10 @@ const v = loadTypescript(fileURLToPath(new URL('../src/lib/parent-view.ts', impo
 const nav = loadTypescript(fileURLToPath(new URL('../src/lib/navigation.ts', import.meta.url)), {})
 
 const now = new Date('2026-11-03T14:00:00Z') // 09:00 in Toronto
-const session = (o) => ({
-  id: 's',
-  student_ids: ['maya'],
-  starts_at: '2026-11-03T15:00:00Z',
-  ends_at: '2026-11-03T16:30:00Z',
-  timezone: 'America/Toronto',
-  status: 'planned',
-  title: 'Nature journaling',
-  class_name: 'Sunflowers',
-  ...o,
-})
-
 test('greeting follows the time of day', () => {
   assert.equal(v.greeting(8), 'Good morning')
   assert.equal(v.greeting(13), 'Good afternoon')
   assert.equal(v.greeting(20), 'Good evening')
-})
-
-test('the next session skips cancelled, finished and other children', () => {
-  const list = [
-    session({ id: 'done', starts_at: '2026-11-03T10:00:00Z', ends_at: '2026-11-03T11:00:00Z' }),
-    session({ id: 'cancelled', starts_at: '2026-11-03T15:00:00Z', status: 'cancelled' }),
-    session({ id: 'leo', student_ids: ['leo'] }),
-    session({ id: 'later', starts_at: '2026-11-05T15:00:00Z', ends_at: '2026-11-05T16:00:00Z' }),
-    session({ id: 'soon', starts_at: '2026-11-04T15:00:00Z', ends_at: '2026-11-04T16:00:00Z' }),
-  ]
-  assert.equal(v.nextSession(list, 'maya', now).id, 'soon')
-  assert.equal(v.nextSession(list, 'nobody', now), null)
 })
 
 test('times are written in the session time zone', () => {
@@ -43,8 +19,8 @@ test('times are written in the session time zone', () => {
   assert.equal(v.timeRange('2026-11-03T15:00:00Z', '2026-11-03T16:30:00Z', 'America/Toronto'), '10:00–11:30')
 })
 
-test('attendance counts only marked sessions and treats late as attended', () => {
-  const rec = (n, attendance, day) => ({ student_id: n, session_id: day, attendance, starts_at: `2026-10-${day}T10:00:00Z` })
+test('attendance counts only marked days and treats late as attended', () => {
+  const rec = (n, attendance, day) => ({ student_id: n, date: `2026-10-${day}`, attendance, starts_at: `2026-10-${day}T10:00:00Z` })
   const records = [
     rec('maya', 'present', '10'),
     rec('maya', 'late', '11'),

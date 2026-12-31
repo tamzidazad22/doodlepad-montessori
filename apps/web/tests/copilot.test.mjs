@@ -22,8 +22,6 @@ const tools = loadTypescript(file('src/lib/copilot/tools.ts'), {
 
 const {
   buildDraftInvoicesCard,
-  buildSetupCurriculumCard,
-  buildScheduleSessionCard,
   buildEnrollStudentCard,
   buildDraftFormTemplateCard,
   buildMissingFormsResponse,
@@ -44,9 +42,6 @@ const mockContext = {
   activeClasses: [
     { id: 'class-1', name: 'Primary Casa (Ages 3–6)' },
     { id: 'class-2', name: 'Foundational Literacy Tutoring (Grades 1–2 Skills)' },
-  ],
-  curriculumPlans: [
-    { id: 'curr-1', name: 'Interdisciplinary Inquiry' },
   ],
   studentsCount: 9,
   invoicesCount: 12,
@@ -157,43 +152,6 @@ test('buildDraftInvoicesCard auto-applies state voucher coverage from saved Fami
   const voucherEntry = card.breakdown.find((b) => b.label.includes('Massachusetts EEC'))
   assert.ok(voucherEntry, 'Breakdown includes MA EEC subsidy deduction')
   assert.equal(voucherEntry.value, '-$500.00')
-})
-
-test('buildSetupCurriculumCard provisions inquiry starter structure for Everroot / Sage', () => {
-  const card = buildSetupCurriculumCard(
-    {
-      subjectName: 'Interdisciplinary Inquiry',
-      planTitle: 'Theme: How Energy Shapes Power',
-      unitTitles: ['Inquiry Launch', 'Community Exploration', 'Synthesis Project'],
-    },
-    mockContext,
-  )
-
-  assert.equal(card.type, 'setup_curriculum')
-  assert.equal(card.title, 'Set Up Starter Curriculum Plan')
-  assert.match(card.summary, /Interdisciplinary Inquiry/)
-  assert.equal(card.confirmLabel, 'Create Starter Curriculum')
-  assert.equal(card.payload.subjectName, 'Interdisciplinary Inquiry')
-  assert.equal(card.successHref, '/sessions')
-})
-
-test('buildScheduleSessionCard provisions cross-grade tutoring or homeroom sessions', () => {
-  const card = buildScheduleSessionCard(
-    {
-      classId: 'class-2',
-      activityId: '33333333-3333-4333-8333-333333333333',
-      title: 'Phonemic Awareness & Orton-Gillingham Decode',
-      startsAt: '2026-11-18T14:00:00Z',
-      durationMinutes: 60,
-    },
-    mockContext,
-  )
-
-  assert.equal(card.type, 'schedule_session')
-  assert.equal(card.title, 'Schedule Learning Session')
-  assert.match(card.summary, /Foundational Literacy Tutoring/)
-  assert.equal(card.payload.classId, 'class-2')
-  assert.equal(card.successHref, '/sessions')
 })
 
 test('buildEnrollStudentCard previews student and family details', () => {
@@ -341,6 +299,6 @@ test('buildConversationalResponse answers unpaid invoices query in natural conve
 
 test('buildConversationalResponse answers parameter change inquiries politely', () => {
   const reply = buildConversationalResponse('change the time please', mockContext)
-  assert.match(reply, /To change the time or details/)
+  assert.match(reply, /Tell me exactly what to change/)
 })
 

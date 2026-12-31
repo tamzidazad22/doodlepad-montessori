@@ -1,7 +1,4 @@
 import Link from 'next/link'
-import WeeklyThemeBanner from '@/components/WeeklyThemeBanner'
-import { loadCurrentTheme } from '@/lib/weekly-theme-server'
-import { weeklyThemesEnabled, type WeeklyTheme } from '@/lib/weekly-theme'
 import { PortalPage, ChildAvatar, EmptyNote } from '@/components/portal/PortalPage'
 import {
   countUnansweredForms,
@@ -10,36 +7,16 @@ import {
   loadAnnouncements,
   loadAttendance,
   loadInvoices,
-  loadSessions,
-  loadUpdates,
 } from '@/lib/parent-portal-server'
 import ParentConsentGate from './ParentConsentGate'
 import {
   attendanceSummary,
   attentionItems,
   greeting,
-  nextSession,
-  timeRange,
-  whenLabel,
 } from '@/lib/parent-view'
 import { dayString } from '@/lib/billing'
 import { formatMoney } from '@/lib/grades'
-import { label } from '@/lib/learning-workflow'
 import { RichContentRenderer } from '@/components/ui/RichContentRenderer'
-
-const WEEK = 7 * 86_400_000
-
-function Pill({ understanding }: { understanding: string }) {
-  if (understanding === 'not_observed') return null
-  const good = understanding === 'secure'
-  return (
-    <span
-      className={`ml-2 rounded-full px-2.5 py-0.5 align-[1px] text-xs font-bold ${good ? 'bg-[var(--emerald-tint)] text-[var(--emerald-dark)]' : 'bg-amber-100 text-amber-900'}`}
-    >
-      {label(understanding)}
-    </span>
-  )
-}
 
 function Fact({ name, children }: { name: string; children: React.ReactNode }) {
   return (
@@ -58,26 +35,12 @@ export default async function ParentHome() {
   const requiresConsent = isPolicyConsentRequired(base.schoolIds[0] ?? '', base.moduleVisibility)
   const needsConsent = requiresConsent && !base.policiesConsentedAt
   const now = new Date()
-  // This week's theme for the school and the classes of this family's admitted children only.
-  // Any failure (including the table not existing yet) just means no banner.
-  const themePromise = (async (): Promise<WeeklyTheme | null> => {
-    try {
-      const schoolId = base.children[0]?.school_id
-      if (!schoolId || !weeklyThemesEnabled(base.moduleVisibility)) return null
-      return await loadCurrentTheme(schoolId, { classIds: base.classes.map((c) => c.id), now })
-    } catch {
-      return null
-    }
-  })()
   const showBilling =
     base.moduleVisibility.billing !== false &&
     base.moduleVisibility['billing.tuition_invoicing'] !== false
-  const [weeklyTheme, sessions, attendance, updates, unansweredForms, invoices, announcements] =
+  const [attendance, unansweredForms, invoices, announcements] =
     await Promise.all([
-      themePromise,
-      loadSessions(base, { from: now, to: new Date(now.getTime() + 21 * 86_400_000) }),
       loadAttendance(base),
-      loadUpdates(base, 40),
       countUnansweredForms(base),
       showBilling || base.awaiting.length > 0 ? loadInvoices(base) : Promise.resolve([]),
       loadAnnouncements(base, 5),
@@ -91,10 +54,6 @@ export default async function ParentHome() {
   const showCommunication =
     base.moduleVisibility.communication !== false &&
     base.moduleVisibility['communication.broadcast_alerts'] !== false
-  const showSessions =
-    base.moduleVisibility.scheduling !== false &&
-    base.moduleVisibility['scheduling.daily_sessions'] !== false &&
-    base.moduleVisibility['scheduling.timetables_routines'] !== false
   const showAttendance =
     base.moduleVisibility.attendance !== false &&
     base.moduleVisibility['attendance.student_roster'] !== false &&
@@ -106,17 +65,12 @@ export default async function ParentHome() {
       title={greeting(now.getHours())}
       subtitle={now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}
     >
-      {weeklyTheme && (
-        <div className="mb-9">
-          <WeeklyThemeBanner theme={weeklyTheme} compact />
-        </div>
-      )}
       {base.awaiting.length > 0 && (
         <section aria-label="Complete admission" className="mb-9">
           <h2 className="mb-1 text-lg font-extrabold text-[var(--navy)]">Complete admission</h2>
           <p className="mb-4 max-w-2xl text-sm leading-6 text-[var(--slate)]">
             {base.awaiting.length === 1 ? `${base.awaiting[0].first_name} joins` : 'Your children join'} {base.school.name || 'the school'} once
-            the one-time admission fee is paid. Their schedule, updates and login open right after.
+            the one-time admission fee is paid. Their updates and login open right after.
           </p>
           <div className="grid gap-3">
             {base.awaiting.map((child) => (
@@ -184,7 +138,7 @@ export default async function ParentHome() {
       {base.children.length === 0 && base.awaiting.length > 0 ? null : base.children.length === 0 ? (
         <EmptyNote>
           <b className="mb-1 block text-[var(--navy)]">No children added yet</b>
-          Add your children to see their sessions and updates here.
+          Add your children to see their attendance and updates here.
           <div className="mt-4">
             <Link
               href="/parents/family"
@@ -197,10 +151,7 @@ export default async function ParentHome() {
       ) : (
         <section aria-label="Your children" className="grid gap-4">
           {base.children.map((child, index) => {
-            const next = nextSession(sessions, child.id, now)
-            const update = updates.find((u) => u.student_id === child.id)
             const att = attendanceSummary(attendance, child.id)
-            const fresh = update && now.getTime() - new Date(update.published_at).getTime() < WEEK
             return (
               <article
                 key={child.id}
@@ -220,39 +171,6 @@ export default async function ParentHome() {
                   </div>
                 </div>
                 <dl className="mt-5 grid gap-4 text-sm">
-                  {showSessions && (
-                    <Fact name="Next session">
-                      {next ? (
-                        <>
-                          <b>{whenLabel(next.starts_at, next.timezone, now)}</b>
-                          <span className="block text-[13px] text-[var(--slate)]">
-                            {next.title} · {timeRange(next.starts_at, next.ends_at, next.timezone)}
-                          </span>
-                        </>
-                      ) : (
-                        <span className="text-[var(--slate)]">Nothing scheduled yet</span>
-                      )}
-                    </Fact>
-                  )}
-                  <Fact name="Latest update">
-                    {update ? (
-                      <>
-                        {fresh && (
-                          <span
-                            aria-label="New"
-                            className="mr-1.5 inline-block h-2 w-2 rounded-full bg-amber-500"
-                          />
-                        )}
-                        <b>{update.title}</b>
-                        <Pill understanding={update.understanding} />
-                        <span className="mt-0.5 line-clamp-2 block text-[13px] text-[var(--slate)]">
-                          {update.body}
-                        </span>
-                      </>
-                    ) : (
-                      <span className="text-[var(--slate)]">Your teacher will share updates here.</span>
-                    )}
-                  </Fact>
                   {showAttendance && (
                     <Fact name="Attendance">
                       {att.total ? (
@@ -260,7 +178,7 @@ export default async function ParentHome() {
                           <b>
                             {att.attended} of {att.total}
                           </b>{' '}
-                          recent sessions
+                          recent days
                         </>
                       ) : (
                         <span className="text-[var(--slate)]">Not recorded yet</span>

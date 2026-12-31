@@ -88,9 +88,3 @@ test('no ERRCODE 40001 remains in the new migration', () => {
   assert.doesNotMatch(sql, /ERRCODE\s*=\s*'40001'/)
 })
 
-test('routes accept both PT409 and 40001 for version conflicts', () => {
-  for (const p of ['src/app/api/learning-workspace/route.ts']) {
-    const s = read(p)
-    assert.match(s, /\['PT409', '40001', '23P01', '23505'\]\.includes\(e\.code \|\| ''\) \? 409 : 400/, p)
-  }
-})

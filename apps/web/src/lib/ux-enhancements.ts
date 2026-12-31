@@ -263,14 +263,6 @@ export const STANDARD_COMMAND_ITEMS: CommandItem[] = [
     keywords: ['classes', 'cohorts', 'studios', 'pods', 'groups', 'grades'],
   },
   {
-    id: 'nav-schedule',
-    title: 'Timetable & Schedule',
-    description: 'Weekly studio timetable, sessions & calendar',
-    category: '🧭 Navigation',
-    href: '/schedule',
-    keywords: ['schedule', 'timetable', 'calendar', 'sessions', 'week'],
-  },
-  {
     id: 'nav-teacher-workspace',
     title: 'Teacher Workspace',
     description: 'Curriculum planning, learner profiles & feedback',

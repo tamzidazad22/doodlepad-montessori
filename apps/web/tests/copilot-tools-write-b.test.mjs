@@ -45,7 +45,6 @@ const deps = {
 // loadTypescript resolves 'zod' via dependencies; supply the real module.
 deps.zod = await import('zod')
 const dir = 'src/lib/copilot/registry/tools/'
-const { setupCurriculumTool } = loadTypescript(file(dir + 'setup-curriculum.ts'), deps)
 const { draftFormTemplateTool } = loadTypescript(file(dir + 'draft-form-template.ts'), deps)
 const { setupSchoolSuiteTool } = loadTypescript(file(dir + 'setup-school-suite.ts'), deps)
 
@@ -116,7 +115,7 @@ function fakeAdmin(seed = {}, { rejectWrites = [] } = {}) {
   }
 }
 
-const school = { schoolId: 'school-1', schoolName: 'Acorn', currency: 'USD', timeZone: 'UTC', families: [], activeClasses: [], curriculumPlans: [] }
+const school = { schoolId: 'school-1', schoolName: 'Acorn', currency: 'USD', timeZone: 'UTC', families: [], activeClasses: [] }
 function makeCtx(admin, role = 'operator') {
   return {
     user: { id: 'u1', email: 'founder@x.com', user_metadata: { full_name: 'Fran Founder' } },
@@ -128,7 +127,7 @@ function makeCtx(admin, role = 'operator') {
   }
 }
 
-const registry = createRegistry([setupCurriculumTool, draftFormTemplateTool, setupSchoolSuiteTool])
+const registry = createRegistry([draftFormTemplateTool, setupSchoolSuiteTool])
 
 function assertScoped(admin, ignoreTables = []) {
   for (const e of admin.log) {
@@ -140,95 +139,22 @@ function assertScoped(admin, ignoreTables = []) {
 
 test('tool metadata, role gate', () => {
   assert.deepEqual(
-    [setupCurriculumTool, draftFormTemplateTool, setupSchoolSuiteTool].map((t) => [t.name, t.risk, t.kind, t.roles]),
+    [draftFormTemplateTool, setupSchoolSuiteTool].map((t) => [t.name, t.risk, t.kind, t.roles]),
     [
-      ['setup_curriculum', 'low', 'write', ['operator']],
       ['draft_form_template', 'high', 'write', ['operator']],
       ['setup_school_suite', 'high', 'write', ['operator']],
     ],
   )
   assert.deepEqual(registry.forRole('teacher_guide'), [])
-  assert.equal(registry.forRole('operator').length, 3)
+  assert.equal(registry.forRole('operator').length, 2)
 })
 
 test('run refuses non-operator contexts', async () => {
-  for (const t of [setupCurriculumTool, draftFormTemplateTool, setupSchoolSuiteTool]) {
+  for (const t of [draftFormTemplateTool, setupSchoolSuiteTool]) {
     const admin = fakeAdmin()
     const res = await t.run({ templateId: 'medical-emergency' }, makeCtx(admin, 'teacher_guide'))
     assert.equal(res.ok, false)
     assert.equal(res.status, 403)
-    assert.equal(admin.log.length, 0)
-  }
-})
-
-test('setup_curriculum schema and preview', () => {
-  assert.equal(setupCurriculumTool.input.safeParse({}).success, true)
-  assert.equal(setupCurriculumTool.input.safeParse({ unitTitles: Array(13).fill('u') }).success, false)
-  assert.equal(setupCurriculumTool.input.safeParse({ unitTitles: [5] }).success, false)
-  assert.equal(setupCurriculumTool.input.safeParse({ subjectName: 'x'.repeat(500) }).success, false)
-  const input = { subjectName: 'Math', unitTitles: ['A', 'B'] }
-  assert.deepEqual(setupCurriculumTool.preview(input, makeCtx(null)), tools.buildSetupCurriculumCard(input, school))
-  assert.equal(setupCurriculumTool.preview({}, makeCtx(null)).type, 'setup_curriculum')
-})
-
-test('setup_curriculum run creates subject, plan, activity; re-run is idempotent', async () => {
-  const admin = fakeAdmin()
-  const ctx = makeCtx(admin)
-  const res = await setupCurriculumTool.run({ subjectName: ' Math ', planTitle: 'Plan A', unitTitles: [' U1 ', '', 'U2'] }, ctx)
-  assert.equal(res.ok, true)
-  assert.equal(res.href, '/sessions')
-  assert.equal(admin.tables.curriculum_subjects.length, 1)
-  assert.equal(admin.tables.curriculum_subjects[0].name, 'Math')
-  assert.deepEqual(admin.tables.curriculum_plans[0].units.map((u) => u.title), ['U1', 'U2'])
-  assert.equal(admin.tables.learning_activities.length, 1)
-  assert.equal(admin.tables.learning_activities[0].created_by, 'u1')
-  assert.equal(res.planId, admin.tables.curriculum_plans[0].id)
-  assertScoped(admin)
-
-  const again = await setupCurriculumTool.run({ subjectName: 'Math', planTitle: 'Plan A' }, ctx)
-  assert.equal(again.ok, true)
-  assert.equal(admin.tables.curriculum_subjects.length, 1)
-  assert.equal(admin.tables.curriculum_plans.length, 1)
-  assert.equal(admin.tables.learning_activities.length, 1)
-  assertScoped(admin)
-})
-
-test('setup_curriculum inserts the starter activity with real columns', async () => {
-  const admin = fakeAdmin()
-  const res = await setupCurriculumTool.run({ planTitle: 'Plan B', unitTitles: ['U1'] }, makeCtx(admin))
-  assert.equal(res.ok, true)
-  assert.doesNotMatch(res.message, /could not be added/)
-  const [act] = admin.tables.learning_activities
-  assert.ok(act, 'starter activity inserted')
-  assert.equal(act.plan_id, res.planId)
-  assert.equal(act.unit_index, 0)
-  assert.equal(act.unit_title, 'U1')
-  assert.deepEqual(act.goals, ['Develop foundational inquiry methods'])
-  assert.equal(act.created_by, 'u1')
-  assert.equal('goal_refs' in act, false)
-})
-
-test('setup_curriculum reports a failed starter activity instead of claiming success', async () => {
-  const admin = fakeAdmin({}, { rejectWrites: ['learning_activities'] })
-  const res = await setupCurriculumTool.run({ planTitle: 'Plan C', unitTitles: ['U1'] }, makeCtx(admin))
-  assert.equal(res.ok, true)
-  assert.equal(admin.tables.curriculum_plans.length, 1)
-  assert.match(res.message, /could not be added/)
-  assert.match(res.message, /Only the school owner/)
-})
-
-test('setup_curriculum run rejects hostile payloads without writing', async () => {
-  for (const bad of [
-    { unitTitles: Array(50).fill('u') },
-    { unitTitles: [{ x: 1 }] },
-    { unitTitles: 'nope' },
-    { subjectName: 42 },
-    { planTitle: 'x'.repeat(1000) },
-  ]) {
-    const admin = fakeAdmin()
-    const res = await setupCurriculumTool.run(bad, makeCtx(admin))
-    assert.equal(res.ok, false, JSON.stringify(bad).slice(0, 40))
-    assert.equal(res.status, 400)
     assert.equal(admin.log.length, 0)
   }
 })
@@ -312,8 +238,8 @@ test('setup_school_suite run configures school; re-run does not duplicate', asyn
   assert.equal(staff.length, 1)
   assert.equal(staff[0].email, 'lee@x.com')
   assert.equal(staff[0].status, 'invited')
-  assert.equal(admin.tables.curriculum_subjects[0].name, 'Montessori')
-  assert.equal(admin.tables.curriculum_plans[0].title, 'Montessori Core Framework')
+  // The starter curriculum was removed: no curriculum or activity rows are written.
+  for (const t of ['curriculum_subjects', 'curriculum_plans', 'learning_activities']) assert.equal((admin.tables[t] ?? []).length, 0, t)
   assert.ok(!admin.log.some((e) => e.table === 'school_classes' && e.op !== 'select'), 'no school_classes write through admin')
   const classes = userDb.tables.school_classes
   assert.deepEqual(classes.map((c) => c.name), ['Reds', 'Blues'])
@@ -321,14 +247,12 @@ test('setup_school_suite run configures school; re-run does not duplicate', asyn
   assert.deepEqual(classes[0].student_ids, [])
   assert.equal(classes[0].archived, false)
   assert.deepEqual(classes[0].guide_ids, [staff[0].id])
-  assert.equal(classes[0].assignments[0].plan_id, admin.tables.curriculum_plans[0].id)
+  assert.equal('assignments' in classes[0], false)
   assertScoped(admin)
 
   const again = await setupSchoolSuiteTool.run(input, ctx)
   assert.equal(again.ok, true)
   assert.equal(admin.tables.staff_members.length, 1)
-  assert.equal(admin.tables.curriculum_subjects.length, 1)
-  assert.equal(admin.tables.curriculum_plans.length, 1)
   assert.equal(userDb.tables.school_classes.length, 2)
   assertScoped(admin)
   assertScoped(userDb)

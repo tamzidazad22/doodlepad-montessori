@@ -211,7 +211,6 @@ test('all shared route modules import logServerError and call it in serverError'
   const routeFiles = [
     'src/lib/montessori-route.ts',
     'src/lib/newsletter-route.ts',
-    'src/lib/weekly-theme-route.ts',
   ]
 
   for (const filePath of routeFiles) {

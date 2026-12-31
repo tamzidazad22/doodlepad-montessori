@@ -211,11 +211,8 @@ function setupAttendancePost({ role = 'teacher_guide', existing = [] } = {}) {
       getTeacherWorkspace: async () => ({ schoolId, studentIds: ['student-1'] }),
     },
     '@/lib/attendance-timeclock': timeclock,
-    '@/lib/learning-workflow': loadTypescript(sourceFile('lib/learning-workflow.ts'), {
-      './curriculum': loadLibrary('curriculum'),
-    }),
     '@/lib/advance-absences': loadLibrary('advance-absences'),
-    '@/lib/week-calendar': loadLibrary('week-calendar'),
+    '@/lib/time-zone': loadLibrary('time-zone'),
   })
 
   const post = (body) => POST(new Request('https://doodlepad.test/api/attendance', {
@@ -351,7 +348,8 @@ test('the default Elementary attendance page opens daily roll call', async () =>
   const html = renderToStaticMarkup(await page({}))
 
   assert.match(html, /Mark All Present/)
-  assert.match(html, /href="\/sessions\?view=attendance"[^>]*>Period attendance<\/a>/)
+  // Period (per-session) attendance was removed with session scheduling.
+  assert.doesNotMatch(html, /href="\/sessions/)
   assert.match(html, /Maya Lin/)
   assert.match(html, /Leo Vance/)
 })

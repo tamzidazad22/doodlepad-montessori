@@ -1,15 +1,12 @@
 /**
  * Sage compliance: print packets & schedules.
  *
- * Consolidated coverage for three shipped compliance features:
+ * Consolidated coverage for shipped compliance features (the wall schedule was removed with
+ * session scheduling):
  *   (1) Emergency packet data structure + print media styles
  *       - buildEmergencySheet / buildEmergencyBinder shape, age + consent
  *         helpers, medical-alert detection, and the EmergencySheet print
  *         component (print media styles, binder page breaks, allergy alert).
- *   (2) Wall schedule rendering
- *       - buildWallSchedule classroom/staff views, block templating, clock
- *         and staff formatting, and the WallSchedule print component
- *         (landscape @page, print isolation).
  *   (3) Audience tag filtering + export
  *       - AUDIENCE_TAGS labels/values, audienceLabel resolution,
  *         filterByAudience, and exportContactsCsv quoting/filtering.
@@ -206,170 +203,6 @@ test('emergency sheet: code contains no forbidden sparkle/wand strings', () => {
     false,
     'lib is sparkle-free',
   )
-})
-
-// ============================================================================
-// (2) Wall schedule: schedule building + print component
-// ============================================================================
-
-const w = loadTypescript(file('src/lib/wall-schedule.ts'))
-
-const session = (id, over = {}) => ({
-  id,
-  classroom: 'Explorers',
-  title: 'Reading circle',
-  staff: [],
-  date: '2026-11-16',
-  startMin: 9 * 60,
-  endMin: 10 * 60,
-  ...over,
-})
-
-test('wall schedule: the default block template is contiguous and spans the school day', () => {
-  const blocks = w.DEFAULT_WALL_BLOCKS
-  assert.deepEqual(
-    blocks.map((b) => b.name),
-    ['Arrival', 'Morning Work Cycle', 'Snack / Outdoor', 'Afternoon Work Cycle', 'Dismissal'],
-  )
-  assert.equal(blocks[0].startMin, 8 * 60)
-  assert.equal(blocks[blocks.length - 1].endMin, 15 * 60 + 30)
-  for (let i = 1; i < blocks.length; i++) {
-    assert.equal(blocks[i].startMin, blocks[i - 1].endMin, 'blocks must be contiguous')
-  }
-})
-
-test('wall schedule: blockIndexFor maps a start minute to the owning block and clamps late times', () => {
-  assert.equal(w.blockIndexFor(7 * 60, w.DEFAULT_WALL_BLOCKS), 0) // Arrival
-  assert.equal(w.blockIndexFor(9 * 60, w.DEFAULT_WALL_BLOCKS), 1) // Morning Work Cycle
-  assert.equal(w.blockIndexFor(11 * 60 + 30, w.DEFAULT_WALL_BLOCKS), 2) // Snack / Outdoor
-  assert.equal(w.blockIndexFor(13 * 60, w.DEFAULT_WALL_BLOCKS), 3) // Afternoon Work Cycle
-  assert.equal(w.blockIndexFor(16 * 60, w.DEFAULT_WALL_BLOCKS), 4) // Dismissal
-  assert.equal(w.blockIndexFor(23 * 60 + 59, w.DEFAULT_WALL_BLOCKS), 4) // clamps to last
-})
-
-test('wall schedule: formatClock and block time ranges read in 12-hour clock with am/pm', () => {
-  assert.equal(w.formatClock(0), '12:00 am')
-  assert.equal(w.formatClock(8 * 60 + 5), '8:05 am')
-  assert.equal(w.formatClock(12 * 60), '12:00 pm')
-  assert.equal(w.formatClock(14 * 60 + 30), '2:30 pm')
-  // Shared meridiem drops the first one; crossing noon shows both.
-  assert.equal(w.formatBlockTimeRange(8 * 60 + 30, 11 * 60), '8:30 – 11:00 am')
-  assert.equal(w.formatBlockTimeRange(11 * 60, 12 * 60 + 30), '11:00 am – 12:30 pm')
-})
-
-test('wall schedule: formatStaffNames joins names and falls back to Unassigned', () => {
-  assert.equal(w.formatStaffNames([]), 'Unassigned')
-  assert.equal(w.formatStaffNames(['Ms. Lopez']), 'Ms. Lopez')
-  assert.equal(w.formatStaffNames(['Ms. Lopez', 'Mr. Chen']), 'Ms. Lopez & Mr. Chen')
-  assert.equal(w.formatStaffNames(['A', 'B', 'C']), 'A, B & C')
-})
-
-test('wall schedule: classroom view groups sessions into named blocks with staff and real time ranges', () => {
-  const schedule = w.buildWallSchedule(
-    [
-      session('a', { startMin: 8 * 60, endMin: 8 * 60 + 20, title: 'Welcome' }), // Arrival
-      session('b', { startMin: 9 * 60, endMin: 10 * 60 + 30, staff: ['Ms. Lopez'] }), // Morning
-      session('c', { startMin: 9 * 60 + 15, endMin: 10 * 60, staff: ['Mr. Chen'] }), // Morning
-      session('d', { startMin: 13 * 60, endMin: 14 * 60, title: 'Geography', staff: ['Ms. Lopez'] }), // Afternoon
-    ],
-    { date: '2026-11-16' },
-  )
-  assert.equal(schedule.view, 'classroom')
-  assert.equal(schedule.columns.length, 1)
-  const column = schedule.columns[0]
-  assert.equal(column.label, 'Explorers')
-  assert.deepEqual(
-    column.blocks.map((b) => b.name),
-    ['Arrival', 'Morning Work Cycle', 'Snack / Outdoor', 'Afternoon Work Cycle', 'Dismissal'],
-  )
-
-  const arrival = column.blocks[0]
-  assert.equal(arrival.empty, false)
-  assert.deepEqual(arrival.sessions.map((s) => s.id), ['a'])
-
-  const morning = column.blocks[1]
-  assert.deepEqual(morning.sessions.map((s) => s.id), ['b', 'c'])
-  // Real span: earliest start 9:00 to latest end 10:30.
-  assert.equal(morning.timeRange, '9:00 – 10:30 am')
-  // Distinct staff in first-seen order.
-  assert.deepEqual(morning.staff, ['Ms. Lopez', 'Mr. Chen'])
-  assert.equal(morning.staffLabel, 'Ms. Lopez & Mr. Chen')
-
-  // Snack block has nothing: it still appears, marked empty with its template range.
-  const snack = column.blocks[2]
-  assert.equal(snack.empty, true)
-  assert.equal(snack.sessions.length, 0)
-  assert.equal(snack.staffLabel, 'Unassigned')
-  assert.equal(snack.timeRange, '11:00 am – 12:00 pm')
-
-  assert.equal(column.blocks[3].empty, false)
-})
-
-test('wall schedule: staff view makes one column per staff member and shares a session across guides', () => {
-  const schedule = w.buildWallSchedule(
-    [
-      session('b', { startMin: 9 * 60, endMin: 10 * 60, staff: ['Ms. Lopez', 'Mr. Chen'] }),
-      session('e', { startMin: 13 * 60, endMin: 14 * 60, staff: ['Mr. Chen'], classroom: 'Builders' }),
-      session('f', { startMin: 8 * 60, endMin: 8 * 60 + 15, staff: [] }), // no guide
-    ],
-    { view: 'staff', date: '2026-11-16' },
-  )
-  assert.equal(schedule.view, 'staff')
-  const keys = schedule.columns.map((c) => c.key)
-  assert.deepEqual(keys, ['Mr. Chen', 'Ms. Lopez', 'Unassigned'])
-
-  const chen = schedule.columns.find((c) => c.key === 'Mr. Chen')
-  // Chen appears in the shared morning session and his own afternoon one.
-  assert.deepEqual(chen.blocks[1].sessions.map((s) => s.id), ['b'])
-  assert.deepEqual(chen.blocks[3].sessions.map((s) => s.id), ['e'])
-
-  const lopez = schedule.columns.find((c) => c.key === 'Ms. Lopez')
-  assert.deepEqual(lopez.blocks[1].sessions.map((s) => s.id), ['b'])
-
-  const unassigned = schedule.columns.find((c) => c.key === 'Unassigned')
-  assert.deepEqual(unassigned.blocks[0].sessions.map((s) => s.id), ['f'])
-})
-
-test('wall schedule: a date filter keeps only the chosen day', () => {
-  const schedule = w.buildWallSchedule(
-    [
-      session('a', { date: '2026-11-16' }),
-      session('b', { date: '2026-11-17' }),
-    ],
-    { date: '2026-11-17' },
-  )
-  assert.equal(schedule.date, '2026-11-17')
-  assert.equal(schedule.columns.length, 1)
-  assert.deepEqual(
-    schedule.columns[0].blocks.flatMap((b) => b.sessions.map((s) => s.id)),
-    ['b'],
-  )
-})
-
-test('wall schedule: empty input yields no columns but still carries the block names', () => {
-  const schedule = w.buildWallSchedule([])
-  assert.deepEqual(schedule.columns, [])
-  assert.deepEqual(schedule.blockNames, [
-    'Arrival',
-    'Morning Work Cycle',
-    'Snack / Outdoor',
-    'Afternoon Work Cycle',
-    'Dismissal',
-  ])
-  const blank = w.emptyWallSchedule({ view: 'staff' })
-  assert.equal(blank.view, 'staff')
-  assert.deepEqual(blank.columns, [])
-  assert.equal(blank.blockNames.length, 5)
-})
-
-test('wall schedule: the component is print-ready, landscape, and sparkle-free', () => {
-  const source = fs.readFileSync(file('src/components/schedule/WallSchedule.tsx'), 'utf8')
-  assert.match(source, /@media print/, 'needs a print stylesheet')
-  assert.match(source, /@page\s*\{[^}]*size:\s*letter\s+landscape/, 'needs a landscape @page rule')
-  assert.match(source, /print:hidden/, 'chrome must be hidden on print')
-  assert.match(source, /visibility:\s*hidden/, 'visibility-based print isolation')
-  assert.match(source, /window\.print\(\)/, 'has a print trigger')
-  assert.doesNotMatch(source, /Sparkles|Sparkle|Wand2|Wand|✨/, 'no forbidden sparkle/wand icons')
 })
 
 // ============================================================================

@@ -6,7 +6,7 @@
  * the model's say-so: a helper returns only the rows that belong to this school.
  */
 import { cleanName, cleanTitle, personName } from '@/lib/copilot/lookup'
-import { isUuid } from '@/lib/curriculum'
+import { isUuid } from '@/lib/uuid'
 
 /** Injectable clock for time-sensitive previews. Tests replace `clock.now`. */
 export const clock: { now: () => Date } = { now: () => new Date() }
@@ -208,29 +208,6 @@ export async function loadStaffByIds(ctx: DbCtx, ids: string[]): Promise<SchoolS
   }))
 }
 
-export interface SchoolPlan {
-  id: string
-  title: string
-  subjectId: string
-  unitCount: number
-}
-
-export async function loadPlansByIds(ctx: DbCtx, ids: string[]): Promise<SchoolPlan[] | null> {
-  if (ids.length === 0) return []
-  const { data, error } = await ctx.admin
-    .from('curriculum_plans')
-    .select('id,title,subject_id,units')
-    .eq('school_id', ctx.schoolId)
-    .in('id', ids)
-  if (error) return null
-  return ((data || []) as Array<Record<string, unknown>>).map((p) => ({
-    id: String(p.id),
-    title: cleanTitle(p.title),
-    subjectId: String(p.subject_id ?? ''),
-    unitCount: Array.isArray(p.units) ? p.units.length : 0,
-  }))
-}
-
 /** "A, B and C". */
 export function joinNames(names: string[]): string {
   if (names.length <= 1) return names.join('')
@@ -276,18 +253,6 @@ export async function checkClassGuides(ctx: DbCtx, ids: string[]): Promise<Check
   return { ok: true, value: [...found].sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0)) }
 }
 
-/** Every id must be a plan of this school, and the plans must cover different subjects (one curriculum per subject). */
-export async function checkClassPlans(ctx: DbCtx, ids: string[]): Promise<Checked<SchoolPlan[]>> {
-  const found = await loadPlansByIds(ctx, ids)
-  if (found === null) return refuse(LOOKUP_FAILED, 503)
-  if (found.length !== ids.length)
-    return refuse('I could not match one or more of those curriculum plans to your school. Ask me to list the plans and pick from those.', 404)
-  if (new Set(found.map((p) => p.subjectId)).size !== found.length)
-    return refuse('A class can have only one curriculum plan per subject. Pick plans from different subjects.')
-  const order = new Map(ids.map((id, i) => [id, i]))
-  return { ok: true, value: [...found].sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0)) }
-}
-
 /** Maps a school_classes write error to the same message and status the classes API uses. */
 export function classSaveError(error: { code?: string } | null | undefined): { status: number; error: string } {
   const code = error?.code ?? ''
@@ -296,7 +261,7 @@ export function classSaveError(error: { code?: string } | null | undefined): { s
     return {
       status: 400,
       error:
-        'Check students, teachers and subject assignments. Choose people and curricula from your school, with one curriculum per subject. An active class also needs at least one guide.',
+        'Check students and teachers. Choose people from your school. An active class also needs at least one guide.',
     }
   if (['42P01', 'PGRST205'].includes(code)) return { status: 503, error: 'Classes are not available yet. Please contact your school administrator.' }
   if (code === '42501') return { status: 403, error: 'Only the school owner can change classes.' }

@@ -61,17 +61,10 @@ test('server module: only drafts are deleted, RPC used for saves, errors mapped'
   assert.match(server, /Newsletters aren't switched on for this school yet\. Ask your Doodlepad administrator\./)
 })
 
-test('server module: auto-fill reads class-level facts only and degrades safely', () => {
-  assert.match(server, /listThemes\(/)
-  assert.match(server, /\.neq\('status', 'cancelled'\)/)
-  assert.match(server, /activity_snapshot/)
-  assert.match(server, /\.select\('goal_refs'\)/)
-  assert.match(server, /\.select\('skill_id'\)/)
-  assert.match(server, /rowsOrEmpty/)
-  assert.match(server, /try \{\s*themes = await listThemes/)
+test('server module: no auto-fill from removed features and no child data is selected', () => {
+  assert.doesNotMatch(server, /listThemes\(|learning_sessions|learning_records|gradebook_/)
   // No student identifiers or private text are ever selected.
   assert.doesNotMatch(server, /select\('[^']*(student_id|student_ids|private_note|private_notes|attendance|family_update|student_feedback)/)
-  assert.doesNotMatch(server, /select\('\*'\)\s*\n\s*\.eq\('school_id', schoolId\)\s*\n\s*\.in\('session_id'/)
 })
 
 test('routes: operator-only plumbing, session school, no school_id from the body', () => {

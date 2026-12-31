@@ -2,7 +2,7 @@ import Link from 'next/link'
 import { PortalPage } from '@/components/portal/PortalPage'
 import { getParentBase } from '@/lib/parent-portal-server'
 import { loadParentNewsletters } from '@/lib/parent-newsletters-server'
-import { formatRange } from '@/lib/week-calendar'
+import { formatRange } from '@/lib/time-zone'
 
 export default async function ParentNewslettersPage() {
   const base = await getParentBase()

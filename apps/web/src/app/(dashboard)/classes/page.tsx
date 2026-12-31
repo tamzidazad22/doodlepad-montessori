@@ -1,7 +1,6 @@
 import { redirect } from 'next/navigation'
 import { getClassesContext } from '@/lib/classes-server'
 import type { SchoolClass } from '@/lib/classes'
-import type { CurriculumPlan, Subject } from '@/lib/curriculum'
 import ClassesClient from './ClassesClient'
 import { isAdmitted, isMissingColumn } from '@/lib/admission-access'
 import { detectArchetype, normalizeModuleVisibility } from '@/lib/modules'
@@ -17,8 +16,6 @@ export async function ClassesContent({ compact = false }: { compact?: boolean })
         initialClasses={[]}
         students={[]}
         teachers={[]}
-        plans={[]}
-        subjects={[]}
         isOperator={false}
         currentStaffId={null}
         loadError={context.error}
@@ -26,26 +23,12 @@ export async function ClassesContent({ compact = false }: { compact?: boolean })
     )
   }
   const { admin, schoolId, setupClassCount, isOperator, currentStaffId } = context
-  const [classes, students, teachers, plans, subjects, upcoming, activitiesRes, gradesRes, school] = await Promise.all([
-    (async () => {
-      let res: any = await admin
-        .from('school_classes')
-        .select(
-          'id, name, grouping, grade_notes, archived, student_ids, guide_ids, assignments, custom_subjects, materials, version, updated_at',
-        )
-        .eq('school_id', schoolId)
-        .order('name')
-      if (isMissingColumn(res.error)) {
-        res = await admin
-          .from('school_classes')
-          .select(
-            'id, name, grouping, grade_notes, archived, student_ids, guide_ids, assignments, version, updated_at',
-          )
-          .eq('school_id', schoolId)
-          .order('name')
-      }
-      return res
-    })(),
+  const [classes, students, teachers, gradesRes, school] = await Promise.all([
+    admin
+      .from('school_classes')
+      .select('id, name, grouping, grade_notes, archived, student_ids, guide_ids, version, updated_at')
+      .eq('school_id', schoolId)
+      .order('name'),
     // Children still waiting on their admission fee cannot be placed in a class yet.
     (async () => {
       const query = (columns: string) =>
@@ -70,44 +53,10 @@ export async function ClassesContent({ compact = false }: { compact?: boolean })
       .eq('school_id', schoolId)
       .eq('role', 'teacher_guide')
       .order('name'),
-    admin
-      .from('curriculum_plans')
-      .select(
-        'id, subject_id, title, source_type, source_name, source_url, overview, goals, units, version, updated_at',
-      )
-      .eq('school_id', schoolId)
-      .order('title'),
-    admin.from('curriculum_subjects').select('id, name').eq('school_id', schoolId).order('name'),
-    admin
-      .from('learning_sessions')
-      .select('class_id,activity_snapshot,starts_at,timezone')
-      .eq('school_id', schoolId)
-      .eq('status', 'planned')
-      .gte('ends_at', new Date().toISOString())
-      .order('starts_at')
-      .limit(200),
-    admin
-      .from('learning_activities')
-      .select('id, plan_id, unit_index, unit_title, title')
-      .eq('school_id', schoolId)
-      .eq('archived', false)
-      .order('title'),
     loadGrades(admin, schoolId).catch(() => ({ grades: [] })),
     admin.from('schools').select('module_visibility').eq('id', schoolId).maybeSingle(),
   ])
-  const failed = [classes, students, teachers, plans, subjects].some((r) => r.error)
-  // The earliest upcoming planned session for each class. This is a convenience, so a failed
-  // lookup just leaves the line out.
-  const nextSessions: Record<string, { startsAt: string; timezone: string; title: string }> = {}
-  for (const s of upcoming.data ?? []) {
-    const id = s.class_id as string
-    if (!nextSessions[id])
-      nextSessions[id] = {
-        startsAt: s.starts_at as string,
-        timezone: s.timezone as string,
-        title: (s.activity_snapshot?.title as string) || 'Session',
-      }
-  }
+  const failed = [classes, students, teachers].some((r) => r.error)
   const schoolGrades = ('grades' in gradesRes ? gradesRes.grades : []).map((g) => g.name)
   const visibility = normalizeModuleVisibility(school.data?.module_visibility)
 
@@ -128,21 +77,11 @@ export async function ClassesContent({ compact = false }: { compact?: boolean })
         email: g.email,
         status: g.status,
       }))}
-      plans={(plans.data || []) as CurriculumPlan[]}
-      subjects={(subjects.data || []) as Subject[]}
       schoolGrades={schoolGrades}
       schoolModel={detectArchetype(visibility)}
       dailyCareEnabled={visibility.daily_care}
-      activities={(activitiesRes?.data || []) as {
-        id: string
-        plan_id: string
-        unit_index: number
-        unit_title: string
-        title: string
-      }[]}
       isOperator={isOperator}
       currentStaffId={currentStaffId}
-      nextSessions={nextSessions}
       loadError={
         failed
           ? 'We could not load classes and their choices. Reload the page to try again.'

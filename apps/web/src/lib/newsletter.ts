@@ -1,13 +1,8 @@
 import type { ModuleVisibility } from '@/lib/modules'
-import type { WeeklyTheme } from '@/lib/weekly-theme'
-import { htmlToPlainText } from '@/lib/rich-text'
-import { addDays, formatRange, isDateString, mondayOf } from '@/lib/week-calendar'
-import { DEFAULT_WEEKLY_THEME_LABEL, type NewsletterSettings } from '@/lib/newsletter-settings'
+import { addDays, formatRange, isDateString, mondayOf } from '@/lib/time-zone'
 
-// Pure newsletter composer logic (NL-1). No server-only, no Supabase. Drafts are auto-filled from
-// class-level facts only (theme, activity titles, skill names with counts). PRIVACY RULE: nothing
-// about an individual child ever enters a draft, so the builders below read a small whitelist of
-// fields from their inputs and ignore everything else (student names, private notes, attendance).
+// Pure newsletter composer logic (NL-1). No server-only, no Supabase. PRIVACY RULE: nothing about
+// an individual child ever enters a draft (no student names, private notes or attendance).
 
 export const MAX_TITLE_LENGTH = 160
 export const MAX_HEADING_LENGTH = 120
@@ -19,11 +14,11 @@ export const MAX_IMAGE_CAPTION_LENGTH = 200
 export const MAX_BUTTON_TEXT_LENGTH = 80
 export const MAX_BUTTON_URL_LENGTH = 500
 export const MAX_RANGE_DAYS = 93
-export const MAX_SESSION_LINES = 20
-export const MAX_SKILL_LINES = 12
 const MIN_YEAR = 2000
 const MAX_YEAR = 2100
 
+// 'theme', 'sessions' and 'skills' are no longer generated (weekly themes, session scheduling and the
+// gradebook were removed) but stay valid so newsletters saved earlier still load, edit and send.
 export type NewsletterSectionKind = 'theme' | 'sessions' | 'skills' | 'text' | 'cta'
 export const SECTION_KINDS: readonly NewsletterSectionKind[] = ['theme', 'sessions', 'skills', 'text', 'cta']
 export type NewsletterSection = {
@@ -224,15 +219,6 @@ export function presetRange(preset: 'this_week' | 'last_week' | 'this_month', to
 // ---------------------------------------------------------------------------------------------
 // Draft building
 
-/** The only session facts a draft may use. Extra fields on the input are ignored on purpose. */
-export type DraftSession = { date: string; className?: string; title: string }
-/** The only skill facts a draft may use: a skill or goal name and how often it was practised. */
-export type DraftSkill = { name: string; count: number }
-type ThemeFacts = Pick<WeeklyTheme, 'week_start' | 'question' | 'summary' | 'subject_focus'> & {
-  class_id?: string | null
-  description_html?: string
-}
-
 export type NewsletterDraft = {
   title: string
   sections: NewsletterSection[]
@@ -240,123 +226,15 @@ export type NewsletterDraft = {
   notes: string[]
 }
 
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
-const shortDate = (date: string) => `${MONTHS[Number(date.slice(5, 7)) - 1]} ${Number(date.slice(8, 10))}`
-const byText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0)
-
 /**
- * Themes that belong in a newsletter for the range and audience: one per school week (Monday), in date
- * order. A class theme wins over the school-wide theme of the same week; with no audience class only
- * school-wide themes apply, since a class theme is not for every family.
- */
-export function pickThemes<T extends ThemeFacts>(themes: readonly T[] | null | undefined, range: DateRange, classId?: string | null): T[] {
-  if (rangeError(range)) return []
-  const byWeek = new Map<string, T>()
-  for (const t of themes ?? []) {
-    if (!t || typeof t.week_start !== 'string' || !isDateString(t.week_start) || typeof t.question !== 'string') continue
-    if (addDays(t.week_start, 6) < range.from || t.week_start > range.to) continue
-    const own = t.class_id ?? null
-    if (own !== null && own !== (classId ?? null)) continue
-    const current = byWeek.get(t.week_start)
-    if (!current || ((current.class_id ?? null) === null && own !== null)) byWeek.set(t.week_start, t)
-  }
-  return [...byWeek.values()].sort((a, b) => byText(a.week_start, b.week_start))
-}
-
-function themeSection(theme: ThemeFacts, index: number, multiple: boolean, label: string): NewsletterSection {
-  const lines: string[] = [oneLine(theme.question)]
-  const summary = htmlToPlainText(theme.description_html) || (typeof theme.summary === 'string' ? theme.summary.trim() : '')
-  if (summary) lines.push('', summary)
-  const focus = (Array.isArray(theme.subject_focus) ? theme.subject_focus : []).filter(
-    (f) => f && typeof f.subject === 'string' && oneLine(f.subject),
-  )
-  if (focus.length) {
-    lines.push('', 'Subject focus')
-    for (const f of focus) {
-      const text = typeof f.focus === 'string' ? oneLine(f.focus) : ''
-      lines.push(text ? `- ${oneLine(f.subject)}: ${text}` : `- ${oneLine(f.subject)}`)
-    }
-  }
-  return {
-    id: `theme-${index + 1}`,
-    kind: 'theme',
-    heading: multiple ? `${label === DEFAULT_WEEKLY_THEME_LABEL ? 'Weekly theme' : label}: week of ${shortDate(theme.week_start)}` : label,
-    body: clamp(lines.join('\n'), MAX_BODY_LENGTH),
-  }
-}
-
-function sessionsSection(sessions: readonly DraftSession[] | null | undefined): NewsletterSection | null {
-  const seen = new Set<string>()
-  const items: { className: string; date: string; title: string }[] = []
-  for (const s of sessions ?? []) {
-    if (!s || typeof s.title !== 'string' || typeof s.date !== 'string' || !isDateString(s.date)) continue
-    const title = clamp(oneLine(s.title), 160)
-    if (!title) continue
-    const className = typeof s.className === 'string' ? oneLine(s.className) : ''
-    const key = `${className.toLowerCase()}|${s.date}|${title.toLowerCase()}`
-    if (seen.has(key)) continue
-    seen.add(key)
-    items.push({ className, date: s.date, title })
-  }
-  if (!items.length) return null
-  items.sort(
-    (a, b) =>
-      byText(a.className.toLowerCase(), b.className.toLowerCase()) ||
-      byText(a.date, b.date) ||
-      byText(a.title.toLowerCase(), b.title.toLowerCase()),
-  )
-  const shown = items.slice(0, MAX_SESSION_LINES)
-  const grouped = new Set(shown.map((i) => i.className)).size > 1
-  const lines: string[] = []
-  let current: string | null = null
-  for (const i of shown) {
-    if (grouped && i.className !== current) {
-      if (current !== null) lines.push('')
-      lines.push(i.className || 'Whole school')
-      current = i.className
-    }
-    lines.push(`- ${shortDate(i.date)}: ${i.title}`)
-  }
-  const more = items.length - shown.length
-  if (more > 0) lines.push('', `And ${more} more ${more === 1 ? 'activity' : 'activities'}.`)
-  return { id: 'sessions', kind: 'sessions', heading: 'What we worked on', body: clamp(lines.join('\n'), MAX_BODY_LENGTH) }
-}
-
-function skillsSection(skills: readonly DraftSkill[] | null | undefined): NewsletterSection | null {
-  const counts = new Map<string, { name: string; count: number }>()
-  for (const s of skills ?? []) {
-    if (!s || typeof s.name !== 'string' || typeof s.count !== 'number' || !Number.isFinite(s.count) || s.count < 1) continue
-    const name = clamp(oneLine(s.name), 160)
-    if (!name) continue
-    const key = name.toLowerCase()
-    const prior = counts.get(key)
-    if (prior) prior.count += Math.floor(s.count)
-    else counts.set(key, { name, count: Math.floor(s.count) })
-  }
-  if (!counts.size) return null
-  const sorted = [...counts.values()].sort((a, b) => b.count - a.count || byText(a.name.toLowerCase(), b.name.toLowerCase()))
-  const lines = sorted.slice(0, MAX_SKILL_LINES).map((s) => `- ${s.name} (${s.count} ${s.count === 1 ? 'time' : 'times'})`)
-  return { id: 'skills', kind: 'skills', heading: 'Skills we practised', body: clamp(lines.join('\n'), MAX_BODY_LENGTH) }
-}
-
-/**
- * Composes an editable newsletter draft from class-level facts. Sections with nothing to say are
- * left out (and explained in `notes`); the "From the teacher" section is always present and empty.
- * Order and content are deterministic for the same inputs. Never throws on bad input.
+ * Composes an editable newsletter draft for the date range: a title and an empty "From the teacher"
+ * section. Deterministic for the same inputs. Never throws on bad input.
  */
 export function buildNewsletterDraft(input: {
   range: DateRange
-  theme?: ThemeFacts | readonly ThemeFacts[] | null
-  sessions?: readonly DraftSession[] | null
-  skills?: readonly DraftSkill[] | null
   schoolName?: string | null
   classId?: string | null
-  /** Per-school section settings (newsletter-settings.ts). Omitted means everything on with the default title. */
-  settings?: Partial<NewsletterSettings> | null
 }): NewsletterDraft {
-  const weeklyThemeOn = input.settings?.weeklyThemeEnabled !== false
-  const skillsOn = input.settings?.skillsEnabled !== false
-  const themeLabel = oneLine(input.settings?.weeklyThemeLabel ?? '') || DEFAULT_WEEKLY_THEME_LABEL
   const valid = rangeError(input.range) === null
   const name = typeof input.schoolName === 'string' ? oneLine(input.schoolName) : ''
   const label = valid ? formatRange(input.range.from, input.range.to) : ''
@@ -366,21 +244,6 @@ export function buildNewsletterDraft(input: {
   const sections: NewsletterSection[] = []
   if (!valid) {
     notes.push('The dates were not valid, so nothing could be filled in. Choose a date range and build again.')
-  } else {
-    if (weeklyThemeOn) {
-      const list = input.theme == null ? [] : Array.isArray(input.theme) ? (input.theme as readonly ThemeFacts[]) : [input.theme as ThemeFacts]
-      const themes = pickThemes(list, input.range, input.classId).slice(0, 6)
-      themes.forEach((t, i) => sections.push(themeSection(t, i, themes.length > 1, themeLabel)))
-      if (!themes.length) notes.push('No weekly theme was set for these dates.')
-    }
-    const sessions = sessionsSection(input.sessions)
-    if (sessions) sections.push(sessions)
-    else notes.push('No sessions were recorded for these dates.')
-    if (skillsOn) {
-      const skills = skillsSection(input.skills)
-      if (skills) sections.push(skills)
-      else notes.push('No skills were recorded for these dates.')
-    }
   }
   sections.push({ id: 'teacher', kind: 'text', heading: 'From the teacher', body: '' })
   return { title, sections, notes }

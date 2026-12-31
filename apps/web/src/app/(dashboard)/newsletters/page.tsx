@@ -1,10 +1,9 @@
 import { redirect } from 'next/navigation'
 import { getRequestUser } from '@/lib/auth/request-user'
 import { getRoleHomePath, getUserRole, isOperatorRole } from '@/lib/auth/roles'
-import { parseNewsletterSettings } from '@/lib/newsletter-settings'
 import { newsletterContext } from '@/lib/newsletter-route'
-import { getSchoolTimeZone } from '@/lib/school-week'
-import { todayIn } from '@/lib/week-calendar'
+import { getSchoolTimeZone } from '@/lib/school-time-zone'
+import { todayIn } from '@/lib/time-zone'
 import { schedulingAvailable } from '@/lib/newsletter-schedule-server'
 import { DEFAULT_TIME_ZONE } from '@/lib/school-settings'
 import NewslettersClient from './NewslettersClient'
@@ -55,6 +54,5 @@ export default async function NewslettersPage() {
       scheduleAvailable={await schedulingAvailable()}
       schoolId={result.ctx.schoolId}
       schoolName={result.ctx.schoolName}
-      initialSettings={parseNewsletterSettings(result.ctx.moduleVisibility?.newsletter_settings)}
     />
 }

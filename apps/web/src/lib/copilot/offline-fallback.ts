@@ -10,15 +10,12 @@
 import type { ToolContext } from '@/lib/copilot/context'
 import {
   buildDraftInvoicesCard,
-  buildScheduleSessionCard,
-  buildSetupCurriculumCard,
   buildSetupSchoolSuiteCard,
   buildDraftFormTemplateCard,
   buildPayrollSummaryCard,
   cleanConversationalText,
   buildConversationalResponse,
   isExplicitActionRequest,
-  extractScheduleParameters,
   extractInvoiceParameters,
   prepareCopilotEnrollment,
   extractSetupSchoolSuiteParameters,
@@ -80,18 +77,8 @@ export async function runOfflineCopilot(args: OfflineCopilotArgs): Promise<Offli
     const actionCheck = isExplicitActionRequest(userMessage)
 
     if (actionCheck.isAction) {
-      if (isTeacher && actionCheck.actionType !== 'schedule_session') {
+      if (isTeacher) {
         replyText = 'That action is available to school operators.'
-      } else if (actionCheck.actionType === 'schedule_session') {
-        if (isTeacher && context.activeClasses.length === 0) {
-          replyText = 'An operator needs to assign you to a class before Copilot can prepare a session.'
-        } else {
-          const params = extractScheduleParameters(userMessage, context)
-          actionCard = buildScheduleSessionCard(params, context)
-          replyText = actionCard
-            ? 'Review the class, activity and time before confirming.'
-            : 'Open the Calendar to choose the class and an assigned activity for this session.'
-        }
       } else if (actionCheck.actionType === 'draft_invoices') {
         const params = extractInvoiceParameters(userMessage, context)
         actionCard = buildDraftInvoicesCard(params, context)
@@ -106,9 +93,6 @@ export async function runOfflineCopilot(args: OfflineCopilotArgs): Promise<Offli
         } else {
           replyText = 'Only school operators can enroll students.'
         }
-      } else if (actionCheck.actionType === 'setup_curriculum') {
-        actionCard = buildSetupCurriculumCard({}, context)
-        replyText = `I have prepared a starter curriculum plan with core thematic inquiry units so you can immediately begin scheduling sessions and adding student activities.`
       } else if (actionCheck.actionType === 'draft_form_template') {
         let templateId = 'medical-emergency'
         if (lower.includes('field trip') || lower.includes('waiver')) templateId = 'field-trip-waiver'
@@ -123,7 +107,7 @@ export async function runOfflineCopilot(args: OfflineCopilotArgs): Promise<Offli
       } else if (actionCheck.actionType === 'setup_school_suite') {
         const params = extractSetupSchoolSuiteParameters(userMessage, context)
         actionCard = buildSetupSchoolSuiteCard(params, context)
-        replyText = `I prepared your school setup suite for ${params.schoolName || context.schoolName}. Review the studio cohorts, curriculum framework, and tuition rate below, and click Confirm & Launch School when you are ready.`
+        replyText = `I prepared your school setup suite for ${params.schoolName || context.schoolName}. Review the studio cohorts and tuition rate below, and click Confirm & Launch School when you are ready.`
       }
     } else if (
       lower.includes('form') &&

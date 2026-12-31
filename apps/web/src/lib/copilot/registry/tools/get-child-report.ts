@@ -3,7 +3,7 @@ import { defineTool } from '../define-tool'
 import type { ToolContext } from '@/lib/copilot/context'
 import type { ActionCard } from '@/lib/copilot/tools'
 import { getTeacherWorkspace } from '@/lib/portal-server'
-import { getSchoolTimeZone } from '@/lib/school-week'
+import { getSchoolTimeZone } from '@/lib/school-time-zone'
 import { loadVisibleClasses } from '@/lib/copilot/lookup'
 import {
   NOT_FOUND_STUDENT_MESSAGE,
@@ -21,11 +21,9 @@ export interface ChildReportResult extends Partial<Omit<ChildReportData, 'studen
 
 const NOT_FOUND: ChildReportResult = { found: false, message: NOT_FOUND_STUDENT_MESSAGE, student: null }
 
-const LEVEL_WORD = ['not yet observed', 'emerging', 'developing', 'secure', 'secure and completed']
-
 /** Builds the read-only summary card (no confirm button) for a gathered report. */
 export function buildChildReportCard(data: ChildReportData, role: ToolContext['role']): ActionCard {
-  const { attendance: a, mastery, work, updates, upcoming, period } = data
+  const { attendance: a, work, updates, upcoming, period } = data
   const rows: Array<{ label: string; value: string }> = []
   rows.push({ label: 'Period', value: `${period.from} to ${period.to} (${period.days} days)` })
   rows.push({
@@ -38,17 +36,11 @@ export function buildChildReportCard(data: ChildReportData, role: ToolContext['r
   if (a.marked > 0 && (a.absent || a.late || a.excused)) {
     rows.push({ label: 'Absent / late / excused', value: `${a.absent} / ${a.late} / ${a.excused}` })
   }
-  rows.push({ label: 'Goals with observations', value: String(mastery.total) })
-  for (const s of mastery.skills.slice(0, 3)) {
-    const trend = s.change === null || s.change === 0 ? '' : s.change > 0 ? `, up ${s.change}` : `, down ${-s.change}`
-    rows.push({ label: s.goal, value: `${LEVEL_WORD[s.level] ?? s.stage} (${s.level}/4)${trend}` })
-  }
   rows.push({ label: 'Work submitted', value: String(work.total) })
   rows.push({ label: 'Shared with family', value: String(updates.total) })
   rows.push({ label: 'Sessions next week', value: String(upcoming.length) })
   const bits = [
     a.ratePercent === null ? 'no attendance marked' : `${a.ratePercent}% attendance`,
-    `${mastery.total} goal${mastery.total === 1 ? '' : 's'} observed`,
     `${work.total} piece${work.total === 1 ? '' : 's'} of work`,
   ]
   return {
@@ -58,15 +50,15 @@ export function buildChildReportCard(data: ChildReportData, role: ToolContext['r
     summary: `Last ${period.days} days: ${bits.join(', ')}.${data.dataGaps.length ? ` ${data.dataGaps.length} gap${data.dataGaps.length === 1 ? '' : 's'} in the data.` : ''}`,
     breakdown: rows.slice(0, 10),
     payload: { studentId: data.student.id, from: period.from, to: period.to },
-    successHref: role === 'teacher_guide' ? `/teacher-learners/${data.student.id}` : '/learning-progress',
-    successLabel: role === 'teacher_guide' ? 'Open learner profile' : 'Open learning progress',
+    successHref: role === 'teacher_guide' ? `/teacher-learners/${data.student.id}` : `/learners/${data.student.id}`,
+    successLabel: 'Open learner profile',
   }
 }
 
 export const getChildReportTool = defineTool({
   name: 'get_child_report',
   description:
-    'Gather the facts for a progress report on one student over the last N days: attendance, learning observations by goal, recent work, ' +
+    'Gather the facts for a progress report on one student over the last N days: attendance, recent work, ' +
     'updates already shared with the family, and sessions coming up. Get studentId from find_student_or_family first; never guess one. ' +
     'Use it when asked for a report, summary or update about a child, or to help write a note to a parent. ' +
     'Base the report ONLY on these facts, say plainly what is missing (see dataGaps), and never invent grades, attendance or progress. ' +
@@ -105,7 +97,6 @@ export const getChildReportTool = defineTool({
       student: data.student,
       period: data.period,
       attendance: data.attendance,
-      mastery: data.mastery,
       work: data.work,
       updates: data.updates,
       upcoming: data.upcoming,

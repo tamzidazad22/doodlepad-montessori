@@ -30,11 +30,9 @@ import {
   type ClassDraft,
   type SchoolClass,
   type ClassPerson,
-  type ClassUnitActivity,
 } from '@/lib/classes'
 import { getArchetypeVocabulary } from '@/lib/archetype-taxonomy'
 import type { SchoolArchetype } from '@/lib/modules'
-import type { CurriculumPlan, Subject } from '@/lib/curriculum'
 import ClassWorkspace from './ClassWorkspace'
 import CreateGradeDialog from './CreateGradeDialog'
 import AddSectionDialog from './AddSectionDialog'
@@ -47,9 +45,6 @@ const blank = (): ClassDraft => ({
   archived: false,
   student_ids: [],
   guide_ids: [],
-  assignments: [],
-  custom_subjects: [],
-  materials: [],
 })
 
 const panel = 'rounded-[13px] border border-[var(--line)] bg-white p-5 space-y-4'
@@ -60,10 +55,6 @@ export default function ClassesClient({
   compact = false,
   students,
   teachers,
-  plans,
-  subjects,
-  activities = [],
-  nextSessions = {},
   schoolGrades = [],
   schoolModel = 'microschool',
   dailyCareEnabled = false,
@@ -76,10 +67,6 @@ export default function ClassesClient({
   compact?: boolean
   students: ClassPerson[]
   teachers: ClassPerson[]
-  plans: CurriculumPlan[]
-  subjects: Subject[]
-  activities?: ClassUnitActivity[]
-  nextSessions?: Record<string, { startsAt: string; timezone: string; title: string }>
   schoolGrades?: string[]
   schoolModel?: SchoolArchetype
   dailyCareEnabled?: boolean
@@ -323,24 +310,15 @@ export default function ClassesClient({
       const matchesTeacher = c.guide_ids.some((gId) =>
         teachers.find((t) => t.id === gId)?.name.toLowerCase().includes(term)
       )
-      const matchesSubject = c.assignments.some((a) => {
-        const plan = plans.find((p) => p.id === a.plan_id)
-        const sub = subjects.find((s) => s.id === plan?.subject_id)
-        return (
-          plan?.title.toLowerCase().includes(term) ||
-          sub?.name.toLowerCase().includes(term)
-        )
-      })
       return (
         matchesName ||
         matchesClassName ||
         matchesGrade ||
         matchesCohort ||
-        matchesTeacher ||
-        matchesSubject
+        matchesTeacher
       )
     })
-  }, [classes, status, search, teachers, plans, subjects, teacherFilter])
+  }, [classes, status, search, teachers, teacherFilter])
 
   // Grade grouped list
   const gradeGroups = useMemo(() => {
@@ -366,9 +344,6 @@ export default function ClassesClient({
         notice={notice}
         students={students}
         teachers={teachers}
-        plans={plans}
-        subjects={subjects}
-        activities={activities}
         availableGrades={availableGrades}
         allClasses={classes}
         onSwitchClass={(classId) => {
@@ -395,19 +370,6 @@ export default function ClassesClient({
     const enrolledTeacherList = currentPersonIds(c.guide_ids, teachers, true)
       .map((id) => teachers.find((t) => t.id === id)?.name)
       .filter(Boolean)
-
-    const assignedSubjects = c.assignments
-      .map((a) => {
-        const plan = plans.find((p) => p.id === a.plan_id)
-        return (
-          subjects.find((s) => s.id === plan?.subject_id)?.name ||
-          plan?.title ||
-          'Subject'
-        )
-      })
-      .slice(0, 4)
-
-    const nextSession = nextSessions[c.id]
 
     return (
       <article
@@ -471,14 +433,6 @@ export default function ClassesClient({
                       >
                         Edit class
                       </DropdownMenu.Item>
-                      <DropdownMenu.Item asChild>
-                        <Link
-                          href={`/sessions?class=${c.id}`}
-                          className="flex items-center gap-2 cursor-pointer rounded-md px-2.5 py-1.5 font-medium text-slate-700 outline-none data-[highlighted]:bg-[var(--bg-soft)] data-[highlighted]:text-[var(--navy)]"
-                        >
-                          View schedule
-                        </Link>
-                      </DropdownMenu.Item>
                       <DropdownMenu.Separator className="my-1 h-px bg-[var(--line)]" />
                       <DropdownMenu.Item
                         onSelect={() => handleArchiveToggle(c)}
@@ -522,57 +476,15 @@ export default function ClassesClient({
               </span>
             </div>
 
-            {assignedSubjects.length > 0 && (
-              <div className="flex items-start gap-2 pt-1">
-                <BookOpen className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
-                <div className="flex flex-wrap gap-1">
-                  {assignedSubjects.map((sub, sIdx) => (
-                    <span
-                      key={sIdx}
-                      className="rounded bg-[var(--bg-soft)] px-2 py-0.5 text-[10px] font-medium text-slate-600"
-                    >
-                      {sub}
-                    </span>
-                  ))}
-                  {c.assignments.length > 4 && (
-                    <span className="text-[10px] text-slate-400">
-                      +{c.assignments.length - 4} more
-                    </span>
-                  )}
-                </div>
-              </div>
-            )}
-
-            {nextSession && !c.archived && (
-              <div className="flex items-center gap-2 pt-1 text-[var(--navy)] font-medium">
-                <Calendar className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
-                <span className="truncate">
-                  Next: {nextSession.title} (
-                  {new Intl.DateTimeFormat('en-CA', {
-                    timeZone: nextSession.timezone,
-                    weekday: 'short',
-                    hour: 'numeric',
-                    minute: '2-digit',
-                  }).format(new Date(nextSession.startsAt))}
-                  )
-                </span>
-              </div>
-            )}
           </div>
         </div>
 
         {/* Card Actions: whole card opens the roster; secondary links stay quiet */}
-        {!compact && (schoolModel === 'childcare' ? dailyCareEnabled && !c.archived : true) && (
+        {!compact && dailyCareEnabled && !c.archived && (
           <div className="relative z-10 mt-5 flex items-center justify-end gap-4 border-t border-[var(--line)] pt-3 text-xs font-semibold">
-            {schoolModel === 'childcare' ? (
-              <Link href={`/classes/${c.id}/daily-feed`} className="text-slate-600 hover:text-[var(--navy)] hover:underline">
-                Room log
-              </Link>
-            ) : (
-              <Link href={`/sessions?class=${c.id}`} className="text-slate-600 hover:text-[var(--navy)] hover:underline">
-                Schedule
-              </Link>
-            )}
+            <Link href={`/classes/${c.id}/daily-feed`} className="text-slate-600 hover:text-[var(--navy)] hover:underline">
+              Room log
+            </Link>
           </div>
         )}
       </article>
