@@ -1,8 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { requirePlatformAdmin } from '@/lib/admin-access'
-import { isMissingColumn } from '@/lib/admission-access'
-import { isMultiProgramEnabled } from '@/lib/programs-server'
 import { emailConfigured, sendEmail } from '@/lib/email'
 import { operatorWelcomeEmail } from '@/lib/email-templates'
 import { siteOrigin } from '@/lib/site-origin'
@@ -38,10 +36,8 @@ function generateTemporaryPassword(): string {
   return `Doodlepad-${random}!`
 }
 
-function selectAdminSchools(admin: ReturnType<typeof createAdminClient>, includeMultiProgram = true) {
-  return includeMultiProgram
-    ? admin.from('schools').select('id, name, philosophy, operator_id, created_at, module_visibility, time_zone, multi_program')
-    : admin.from('schools').select('id, name, philosophy, operator_id, created_at, module_visibility, time_zone')
+function selectAdminSchools(admin: ReturnType<typeof createAdminClient>) {
+  return admin.from('schools').select('id, name, philosophy, operator_id, created_at, module_visibility, time_zone')
 }
 
 // GET — list schools (clients) with their operator and counts. Platform admins only.
@@ -64,10 +60,7 @@ export async function GET() {
     attendanceRes,
   ] = await Promise.all([
     adminClient.auth.admin.listUsers(),
-    (async () => {
-      const result = await selectAdminSchools(adminClient)
-      return isMissingColumn(result.error) ? selectAdminSchools(adminClient, false) : result
-    })(),
+    selectAdminSchools(adminClient),
     adminClient.from('students').select('school_id, status'),
     adminClient.from('staff_members').select('school_id'),
     Promise.resolve(adminClient.from('families').select('school_id,policies_consented_at')).catch(() => ({ data: null })),
@@ -119,7 +112,6 @@ export async function GET() {
         overdueInvoices,
         lastActivityAt,
         module_visibility: (s as { module_visibility?: unknown }).module_visibility ?? null,
-        multi_program: isMultiProgramEnabled(s),
       }
     })
     .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
@@ -343,7 +335,6 @@ export async function PATCH(req: NextRequest) {
     operatorId?: unknown
     operatorEmail?: unknown
     operatorName?: unknown
-    multi_program?: unknown
     module_visibility?: unknown
     moduleVisibility?: unknown
     time_zone?: unknown
@@ -362,12 +353,8 @@ export async function PATCH(req: NextRequest) {
 
   const adminClient = createAdminClient()
 
-  // Older installations can persist visibility before the standalone column exists.
-  const fetchSchool = (includeMultiProgram: boolean) =>
-    selectAdminSchools(adminClient, includeMultiProgram).eq('id', schoolId).maybeSingle()
-  const result = await fetchSchool(true)
-  const hasMultiProgramColumn = !isMissingColumn(result.error)
-  const { data: existingSchool, error: schoolFetchErr } = hasMultiProgramColumn ? result : await fetchSchool(false)
+  const fetchSchool = () => selectAdminSchools(adminClient).eq('id', schoolId).maybeSingle()
+  const { data: existingSchool, error: schoolFetchErr } = await fetchSchool()
 
   if (schoolFetchErr || !existingSchool) {
     return NextResponse.json({ error: 'School not found' }, { status: 404 })
@@ -377,7 +364,6 @@ export async function PATCH(req: NextRequest) {
     name?: string
     philosophy?: string
     operator_id?: string | null
-    multi_program?: boolean
     module_visibility?: ModuleVisibility
     time_zone?: string
   } = {}
@@ -400,17 +386,6 @@ export async function PATCH(req: NextRequest) {
 
   if (rawVisibility !== undefined) {
     updates.module_visibility = preserveSchoolModel(rawVisibility, existingSchool.module_visibility)
-  }
-  if (body.multi_program !== undefined) {
-    updates.multi_program = Boolean(body.multi_program)
-  }
-  const enabledByVisibility = isMultiProgramEnabled({ module_visibility: updates.module_visibility })
-  if (enabledByVisibility) updates.multi_program = true
-  if (updates.multi_program !== undefined && !hasMultiProgramColumn) {
-    if (!updates.module_visibility || updates.multi_program !== enabledByVisibility) {
-      return NextResponse.json({ error: 'Save multi-program settings through school capabilities.' }, { status: 503 })
-    }
-    delete updates.multi_program
   }
 
   let newName = existingSchool.name
@@ -549,7 +524,7 @@ export async function PATCH(req: NextRequest) {
   // Fetch enriched school details
   const [{ data: { users } }, updatedSchoolRes, studentsRes, staffRes, familiesRes] = await Promise.all([
     adminClient.auth.admin.listUsers(),
-    fetchSchool(hasMultiProgramColumn),
+    fetchSchool(),
     adminClient.from('students').select('school_id, status').eq('school_id', schoolId),
     adminClient.from('staff_members').select('school_id').eq('school_id', schoolId),
     adminClient.from('families').select('school_id,policies_consented_at').eq('school_id', schoolId),
@@ -575,7 +550,6 @@ export async function PATCH(req: NextRequest) {
     families: families.length,
     consentedFamilies: families.filter((f) => Boolean(f.policies_consented_at)).length,
     module_visibility: (schoolRow as { module_visibility?: unknown }).module_visibility ?? null,
-    multi_program: isMultiProgramEnabled(schoolRow),
   }
 
   return NextResponse.json({

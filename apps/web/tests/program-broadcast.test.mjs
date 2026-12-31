@@ -17,16 +17,6 @@ const newslettersSource = fs.readFileSync(
   'utf8',
 )
 
-test('the retired Program Broadcasts page redirects to Newsletters', () => {
-  const urls = []
-  const { default: redirectPage } = loadTypescript(
-    path.join(webRoot, 'src/app/(dashboard)/programs/broadcast/page.tsx'),
-    { 'next/navigation': { redirect: (url) => urls.push(url) } },
-  )
-  redirectPage()
-  assert.deepEqual(urls, ['/newsletters'])
-})
-
 test('external audience CSV parser handles donors, volunteers, alumni, and community members', () => {
   const sampleCsv = `
 name,email,tag

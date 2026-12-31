@@ -70,9 +70,8 @@ export default async function TeacherHomePage() {
   const showAttendance = moduleVisibility.attendance !== false && moduleVisibility['attendance.student_roster'] !== false && moduleVisibility['attendance.daily_roster'] !== false
   const showSessions = moduleVisibility.scheduling !== false && moduleVisibility['scheduling.daily_sessions'] !== false && moduleVisibility['scheduling.timetables_routines'] !== false
 
-  const hasCaregiverAttendance = Boolean(moduleVisibility['multi_program.caregiver_attendance'])
   const hasTimesheets = moduleVisibility['staff.timeclock_timesheets'] !== false
-  const showAttendanceCard = showAttendance || hasCaregiverAttendance || hasTimesheets
+  const showAttendanceCard = showAttendance || hasTimesheets
 
   let todaySessions: TodaySession[] = []
   let sessionsFailed = false
@@ -242,23 +241,15 @@ export default async function TeacherHomePage() {
               )}
             </div>
           </div>
-          {(hasTimesheets || hasCaregiverAttendance) && (
+          {hasTimesheets && (
             <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-[var(--line)] pt-3">
-              {hasTimesheets && (
-                <Link
-                  href="/staff?tab=timesheets"
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--line)] bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
-                >
-                  <Clock className="h-3.5 w-3.5 text-slate-500" />
-                  Clock in / out
-                </Link>
-              )}
-              {hasCaregiverAttendance && (
-                <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700">
-                  <UserCheck className="h-3.5 w-3.5" />
-                  Caregiver attendance active
-                </span>
-              )}
+              <Link
+                href="/staff?tab=timesheets"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--line)] bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+              >
+                <Clock className="h-3.5 w-3.5 text-slate-500" />
+                Clock in / out
+              </Link>
             </div>
           )}
         </section>
@@ -309,13 +300,6 @@ export default async function TeacherHomePage() {
               <BookOpen className="mx-auto h-8 w-8 text-slate-300" />
               <p className="mt-2 text-sm text-slate-500">No sessions scheduled for today.</p>
               <div className="mt-3 flex flex-wrap justify-center gap-2">
-                <Link
-                  href="/programs/content"
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--line)] bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-                >
-                  Cohort Content
-                  <ArrowRight className="h-3 w-3" />
-                </Link>
                 <Link
                   href="/sessions"
                   className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--line)] bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"

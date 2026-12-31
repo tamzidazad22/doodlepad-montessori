@@ -47,11 +47,6 @@ import {
   shiftReferenceDate,
   sortFlaggedFirst,
 } from '@/lib/timesheet-view'
-import {
-  TIMESHEETS_PROGRAM_OPTIONS,
-  type TimesheetsProgramFilter,
-  getStaffProgram,
-} from '@/lib/program-finance'
 
 const periodOptions: Array<{ value: PayPeriodType; label: string }> = [
   { value: 'current_week', label: 'Current week' },
@@ -105,7 +100,6 @@ export default function StaffTimesheetsClient({
 }: StaffTimesheetsClientProps) {
   const [showHoursReport, setShowHoursReport] = useState(false)
   const [activeTab, setActiveTab] = useState<'roster' | 'timesheets'>(defaultTab)
-  const [selectedProgram, setSelectedProgram] = useState<TimesheetsProgramFilter>('All Programs')
   const [payPeriod, setPayPeriod] = useState<PayPeriodType>('current_week')
   const [anchorDate, setAnchorDate] = useState(() => new Date())
   const [expandedId, setExpandedId] = useState<string | null>(null)
@@ -257,34 +251,9 @@ export default function StaffTimesheetsClient({
     setTimeout(() => setNotice(''), 5000)
   }
 
-  // Program staff counts and filtering
-  const programStaffCounts = useMemo(() => {
-    const counts: Record<TimesheetsProgramFilter, number> = {
-      'All Programs': initialStaff.length,
-      'Farm & Forest': 0,
-      'Wild Willow': 0,
-      'Little Willows': 0,
-    }
-    for (const member of initialStaff) {
-      const prog = getStaffProgram(member.name || member.email)
-      if (prog && prog in counts) {
-        counts[prog]++
-      }
-    }
-    return counts
-  }, [initialStaff])
-
-  const filteredStaff = useMemo(() => {
-    if (selectedProgram === 'All Programs') return initialStaff
-    return initialStaff.filter((member) => {
-      const prog = getStaffProgram(member.name || member.email)
-      return prog === selectedProgram
-    })
-  }, [initialStaff, selectedProgram])
-
-  // Computed timesheets for all staff in the selected period and program
+  // Computed timesheets for all staff in the selected period
   const staffTimesheets = useMemo(() => {
-    return filteredStaff.map((member) => {
+    return initialStaff.map((member) => {
       return aggregateTimesheet(timeEntries, {
         staffId: member.id,
         staffName: member.name || member.email,
@@ -295,7 +264,7 @@ export default function StaffTimesheetsClient({
         status: statuses[member.id] || 'draft',
       })
     })
-  }, [filteredStaff, timeEntries, periodRange, rates, statuses])
+  }, [initialStaff, timeEntries, periodRange, rates, statuses])
 
   const unapprovedCount = useMemo(() => countUnapproved(staffTimesheets), [staffTimesheets])
   const summaryLine = useMemo(() => buildSummaryLine(staffTimesheets), [staffTimesheets])
@@ -577,28 +546,6 @@ export default function StaffTimesheetsClient({
             </div>
           </div>
 
-          {/* Program filter dropdown */}
-          <div className="flex items-center gap-2" data-testid="timesheets-program-filter">
-            <label htmlFor="timesheets-program-select" className="text-xs font-semibold uppercase tracking-wider text-[var(--slate)]">
-              Program:
-            </label>
-            <select
-              id="timesheets-program-select"
-              value={selectedProgram}
-              onChange={(e) => setSelectedProgram(e.target.value as TimesheetsProgramFilter)}
-              className="rounded-[7px] border border-[#E2E8F0] bg-white px-3 py-1.5 text-sm font-medium text-[#0F172A] shadow-sm transition-colors hover:border-slate-300 focus:border-[#10B981] focus:outline-none focus:ring-1 focus:ring-[#10B981]"
-            >
-              {TIMESHEETS_PROGRAM_OPTIONS.map((prog) => {
-                const count = programStaffCounts[prog]
-                return (
-                  <option key={prog} value={prog}>
-                    {prog} ({count})
-                  </option>
-                )
-              })}
-            </select>
-          </div>
-
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
             <p className="text-sm text-[var(--slate)]">{summaryLine} · {formatHours(totalFilteredHours)}</p>
             <button
@@ -629,21 +576,15 @@ export default function StaffTimesheetsClient({
             </div>
           )}
 
-          {filteredStaff.length === 0 ? (
+          {initialStaff.length === 0 ? (
             <Card>
               <CardContent className="p-10 text-center">
                 <Briefcase className="mx-auto h-10 w-10 text-[var(--slate-light)]" />
                 <h2 className="mt-4 text-lg font-bold text-[var(--navy)]">No staff members found</h2>
                 <p className="mx-auto mt-2 max-w-xl text-sm leading-6 text-[var(--slate)]">
-                  {selectedProgram !== 'All Programs'
-                    ? `No staff members are assigned to ${selectedProgram}.`
-                    : 'Add teachers in the Staff Roster tab to track scheduled teaching sessions, log prep hours, and export payroll.'}
+                  Add teachers in the Staff Roster tab to track scheduled teaching sessions, log prep hours, and export payroll.
                 </p>
-                {selectedProgram !== 'All Programs' ? (
-                  <Button className="mt-5" variant="outline" onClick={() => setSelectedProgram('All Programs')}>
-                    View All Programs
-                  </Button>
-                ) : !isTeacher ? (
+                {!isTeacher ? (
                   <Button className="mt-5" onClick={() => setActiveTab('roster')}>
                     Go to Staff Roster
                   </Button>

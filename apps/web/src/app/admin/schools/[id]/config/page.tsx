@@ -4,7 +4,6 @@ import { requirePlatformAdmin } from '@/lib/admin-access'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { detectArchetype } from '@/lib/modules'
 import { schoolConfigVisibility } from '@/lib/module-config'
-import { isMissingColumn } from '@/lib/admission-access'
 import { BrandLoader } from '@/components/brand/BrandLoader'
 import SchoolConfigClient from './SchoolConfigClient'
 
@@ -19,14 +18,11 @@ export default async function SchoolConfigPage({ params }: { params: Promise<{ i
 
   const { id } = await params
   const admin = createAdminClient()
-  const schoolResult = await admin
+  const { data: school } = await admin
     .from('schools')
-    .select('id, name, philosophy, module_visibility, time_zone, multi_program')
+    .select('id, name, philosophy, module_visibility, time_zone')
     .eq('id', id)
     .maybeSingle()
-  const school = isMissingColumn(schoolResult.error)
-    ? (await admin.from('schools').select('id, name, philosophy, module_visibility, time_zone').eq('id', id).maybeSingle()).data
-    : schoolResult.data
   if (!school) notFound()
 
   const actorEmail = access.user.email ?? null

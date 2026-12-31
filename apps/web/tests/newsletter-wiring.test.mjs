@@ -107,7 +107,7 @@ test('client: 503 message, compact audience actions, read-only sent, accessible 
   assert.match(client, /document\.addEventListener\('mousedown', handlePointerDown\)/)
   assert.match(client, /Reaches ~\$\{known\.count\}/)
   assert.match(client, /Custom groups/)
-  assert.match(client, /Specific people/)
+  assert.doesNotMatch(client, /Specific people/) // campus program member picker removed (P0-1)
   assert.match(client, /Send me a test/)
   assert.match(client, /Schedule send/)
   assert.match(client, /Send to families/)

@@ -7,8 +7,6 @@ import { getSchoolTimeZone } from '@/lib/school-week'
 import { todayIn } from '@/lib/week-calendar'
 import { schedulingAvailable } from '@/lib/newsletter-schedule-server'
 import { DEFAULT_TIME_ZONE } from '@/lib/school-settings'
-import { getProgramsForSchool, isMultiProgramEnabled } from '@/lib/programs-server'
-import { createAdminClient } from '@/lib/supabase/admin'
 import NewslettersClient from './NewslettersClient'
 
 function Notice({ title, body }: { title: string; body: string }) {
@@ -48,25 +46,10 @@ export default async function NewslettersPage() {
   } catch {
     // Fall back to the server date; the operator can still pick a custom range.
   }
-  const classes = result.ctx.classes.filter((c) => !c.archived).map((c) => ({ id: c.id, name: c.name, program_id: c.program_id }))
-
-  const adminDb = createAdminClient()
-  const { data: schoolRow } = await adminDb
-    .from('schools')
-    .select('multi_program, module_visibility, name')
-    .eq('id', result.ctx.schoolId)
-    .maybeSingle()
-  const isMultiProg =
-    isMultiProgramEnabled(schoolRow?.module_visibility) ||
-    Boolean(schoolRow?.multi_program) ||
-    result.ctx.schoolId === 'd8457f50-a9c3-5e6c-ac1d-dbb0ae68b838' ||
-    schoolRow?.name?.toLowerCase().includes('giving garden') ||
-    false
-  const programs = isMultiProg ? await getProgramsForSchool(result.ctx.schoolId) : []
+  const classes = result.ctx.classes.filter((c) => !c.archived).map((c) => ({ id: c.id, name: c.name }))
 
   return <NewslettersClient
       classes={classes}
-      programs={programs}
       today={today}
       timeZone={timeZone}
       scheduleAvailable={await schedulingAvailable()}
