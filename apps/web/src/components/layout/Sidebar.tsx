@@ -46,7 +46,7 @@ import { APP_VERSION } from '@/lib/version'
 type SchoolMembership = {
   id: string
   name: string
-  role: 'operator' | 'teacher_guide' | 'parent' | 'student'
+  role: 'operator' | 'teacher_guide' | 'parent'
   roleLabel: string
 }
 
@@ -917,9 +917,9 @@ export function Sidebar({
               </kbd>
             </button>
           )}
-          {(role === 'teacher_guide' || role === 'student') && (
+          {role === 'teacher_guide' && (
             <Link
-              href={role === 'student' ? '/student-account' : '/teacher-account'}
+              href="/teacher-account"
               onClick={() => setOpen(false)}
               aria-current={section === 'account' ? 'page' : undefined}
               title="Account"

@@ -303,10 +303,3 @@ test('StudentAssignmentDrawer and CommunityPinboard components exist and export 
   assert.match(pinboard, /Global Community Pinboard/)
   assert.match(pinboard, /city_country/)
 })
-
-test('StudentWorkClient supports Peer Showcase Gallery tab', () => {
-  const workClient = read('src/components/students/StudentWorkClient.tsx')
-  assert.match(workClient, /Peer Showcase Gallery/)
-  assert.match(workClient, /PeerShowcaseSection/)
-  assert.match(workClient, /CommunityPinboard/)
-})

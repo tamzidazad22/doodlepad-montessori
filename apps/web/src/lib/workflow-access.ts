@@ -4,7 +4,6 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { getUserRole, isOperatorRole } from '@/lib/auth/roles'
 import { getPrimarySchoolIdForUser } from '@/lib/school-context'
 import { getTeacherWorkspace } from '@/lib/portal-server'
-import { getStudentProfile } from '@/lib/student-portal'
 import { getParentChildIds, getParentFamilyIds } from '@/lib/families-server'
 import type { SchoolClass } from '@/lib/classes'
 export async function workflowAccess() {
@@ -52,20 +51,6 @@ export async function workflowAccess() {
       student: null,
     }
   }
-  if (role === 'student') {
-    const student = await getStudentProfile(user.id)
-    if (!student)
-      return { error: 'Ask your school to link your student login.', status: 403 } as const
-    return {
-      db,
-      user,
-      role,
-      schoolIds: [student.school_id],
-      classes: [] as SchoolClass[],
-      studentIds: [student.id],
-      student,
-    }
-  }
   const familyIds = await getParentFamilyIds(db, user.id)
   const { data: children, error } = familyIds.length
     ? await db
@@ -105,9 +90,7 @@ export async function checkResourceFiles(
   if (
     error ||
     new Set((data || []).map((f) => f.id)).size !== new Set(files).size ||
-    (access.role !== 'student' && (data || []).some((f) => f.session_id)) ||
-    (access.role === 'student' &&
-      (data || []).some((f) => f.uploaded_by !== access.user.id || f.session_id !== sessionId))
+    (data || []).some((f) => f.session_id)
   )
     throw new Error('Choose files uploaded for this school and session.')
 }

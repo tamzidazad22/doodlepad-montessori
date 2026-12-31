@@ -19,7 +19,6 @@ import {
   type FamilyUpdate,
 } from '@/lib/learning-workflow'
 import { isUuid } from '@/lib/curriculum'
-import { loadStudentWorkspace } from '@/lib/student-workspace-server'
 import { getSchoolTimeZone } from '@/lib/school-week'
 import { DEFAULT_TIME_ZONE } from '@/lib/school-settings'
 import { STARTER_ACTIVITY_PRESETS } from '@/lib/starter-activities'
@@ -44,7 +43,6 @@ export async function GET() {
         updates: ((data || []) as FamilyUpdate[]).map(safeFamilyUpdate),
       })
     }
-    if (role === 'student') return NextResponse.json({ role, ...(await loadStudentWorkspace(db, a.student!)) })
     let sessionQuery = db
       .from('learning_sessions')
       .select('*')
@@ -205,23 +203,6 @@ export async function POST(req: NextRequest) {
         { error: 'Parents can read published updates only.' },
         { status: 403 },
       )
-    if (b.action === 'work') {
-      if (role !== 'student' || !isUuid(b.session_id))
-        return NextResponse.json({ error: 'Student session required.' }, { status: 403 })
-      const links = resources(b.resources)
-      await checkResourceFiles(a, links, b.session_id)
-      const { data, error } = await db.rpc('submit_learning_work', {
-        p_actor: user.id,
-        p_school: schoolId,
-        p_student: a.student!.id,
-        p_session: b.session_id,
-        p_version: version(b.version),
-        p_response: text(b.response, 10000, true),
-        p_resources: links,
-      })
-      if (error) throw error
-      return NextResponse.json({ work: data })
-    }
     if (role !== 'operator' && role !== 'teacher_guide')
       return NextResponse.json({ error: 'Teaching access required.' }, { status: 403 })
     if (b.action === 'delete_session') {

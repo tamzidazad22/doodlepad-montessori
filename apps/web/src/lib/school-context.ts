@@ -69,23 +69,6 @@ const schoolIdsForUserId = cache(async (
     ].filter(Boolean)))
   }
 
-  if (role === 'student') {
-    const [accounts, legacyStudents] = await Promise.all([
-      admin.from('student_accounts').select('school_id').eq('user_id', userId),
-      email
-        ? admin
-            .from('students')
-            .select('school_id')
-            .ilike('student_email', email.replace(/[\\%_]/g, '\\$&'))
-            .eq('status', 'active')
-        : Promise.resolve({ data: [] }),
-    ])
-    return Array.from(new Set([
-      ...(accounts.data ?? []).map((row) => row.school_id),
-      ...(legacyStudents.data ?? []).map((row) => row.school_id),
-    ].filter(Boolean)))
-  }
-
   const [byUser, byEmail] = await Promise.all([
     admin
       .from('families')

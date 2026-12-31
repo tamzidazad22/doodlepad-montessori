@@ -92,10 +92,6 @@ test('buildMessageNotificationUrl constructs role-specific URLs', () => {
     'https://doodlepad.test/teacher-messages?conversationId=conv-123',
   )
   assert.equal(
-    messagingServer.buildMessageNotificationUrl(origin, 'student', id),
-    'https://doodlepad.test/student-messages?conversationId=conv-123',
-  )
-  assert.equal(
     messagingServer.buildMessageNotificationUrl(origin, 'operator', id),
     'https://doodlepad.test/parents?tab=messages&conversationId=conv-123',
   )

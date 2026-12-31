@@ -10,7 +10,6 @@ const { getUserRole, getRoleHomePath } = roles
 test('role only in user_metadata resolves correctly', () => {
   assert.equal(getUserRole({ user_metadata: { role: 'teacher_guide' } }), 'teacher_guide')
   assert.equal(getUserRole({ user_metadata: { role: 'parent' } }), 'parent')
-  assert.equal(getUserRole({ user_metadata: { role: 'student' } }), 'student')
 })
 
 test("'teacher' alias in user_metadata maps to 'teacher_guide'", () => {
@@ -19,8 +18,22 @@ test("'teacher' alias in user_metadata maps to 'teacher_guide'", () => {
 
 test('role in app_metadata resolves correctly', () => {
   assert.equal(getUserRole({ app_metadata: { role: 'parent' } }), 'parent')
-  assert.equal(getUserRole({ app_metadata: { role: 'student' } }), 'student')
   assert.equal(getUserRole({ app_metadata: { role: 'teacher_guide' } }), 'teacher_guide')
+})
+
+test('retired student accounts never fall through to operator', () => {
+  for (const user of [
+    { app_metadata: { role: 'student' } },
+    { user_metadata: { role: 'student' } },
+    { email: 'maya123@students.doodlepad.invalid', app_metadata: {} },
+  ]) {
+    assert.equal(roles.isRetiredStudentAccount(user), true)
+    assert.equal(getUserRole(user), 'parent')
+  }
+  assert.equal(roles.isRetiredStudentAccount({ app_metadata: { role: 'parent' } }), false)
+  assert.equal(roles.isRetiredStudentAccount(null), false)
+  assert.match(roles.STUDENT_ACCOUNTS_RETIRED_MESSAGE, /Student accounts are no longer supported/)
+  assert.equal(roles.STUDENT_ACCOUNTS_RETIRED_PATH, '/login?notice=student-accounts-retired')
 })
 
 test('app_metadata.role takes precedence over user_metadata.role when both exist', () => {
@@ -42,6 +55,5 @@ test("fallback to 'operator' for null/undefined user", () => {
 test('getRoleHomePath maps each role to its home path', () => {
   assert.equal(getRoleHomePath('teacher_guide'), '/teacher-home')
   assert.equal(getRoleHomePath('parent'), '/parents')
-  assert.equal(getRoleHomePath('student'), '/student-home')
   assert.equal(getRoleHomePath('operator'), '/dashboard')
 })

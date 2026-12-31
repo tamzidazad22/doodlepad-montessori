@@ -97,20 +97,6 @@ test('non-teacher cannot call teacher workspace', async () =>
     loadServer(fakeDatabase({})).getTeacherWorkspace({ app_metadata: { role: 'student' } }),
     /Teacher account/,
   ))
-test('student query filters own membership and school before projection', async () => {
-  const db = fakeDatabase({
-    school_classes: [
-      classA,
-      { ...classA, id: 'other-school', school_id: 'school-b' },
-      { ...classA, id: 'other-roster', student_ids: [studentB] },
-    ],
-  })
-  const w = await loadServer(db).getStudentClassWorkspace({ app_metadata: { role: 'student' } })
-  assert.deepEqual(
-    w.classes.map((c) => c.id),
-    ['class-a'],
-  )
-})
 test('teacher school comes from staff membership rather than editable metadata', async () => {
   const db = fakeDatabase({
     staff_members: [

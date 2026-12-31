@@ -2,13 +2,14 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { requireStudentManager } from '@/lib/auth/operator'
 import {
+  KIOSK_PIN_ACCOUNT_ROLE,
   isValidStudentSecret,
   isValidUsername,
   normalizeUsername,
   studentSecretToPassword,
   suggestUsername,
   usernameToEmail,
-} from '@/lib/auth/student-login'
+} from '@/lib/kiosk-pin-accounts'
 import { deriveLearnerPinHint } from '@/lib/kiosk-badges'
 
 type Params = { params: Promise<{ id: string }> }
@@ -35,7 +36,7 @@ export async function GET(_req: NextRequest, { params }: Params) {
       .eq('id', id)
       .maybeSingle()
     if (child && child.admission_status !== 'pending_payment') {
-      const { autoProvisionStudentAccount } = await import('@/lib/auth/student-login-server')
+      const { autoProvisionStudentAccount } = await import('@/lib/kiosk-pin-accounts-server')
       const result = await autoProvisionStudentAccount(admin, {
         studentId: id,
         schoolId: access.schoolId,
@@ -111,7 +112,7 @@ export async function POST(req: NextRequest, { params }: Params) {
     email: usernameToEmail(username),
     password: authPassword,
     email_confirm: true,
-    app_metadata: { role: 'student' },
+    app_metadata: { role: KIOSK_PIN_ACCOUNT_ROLE },
   })
   if (created.error || !created.data.user) {
     const msg = created.error?.message || ''

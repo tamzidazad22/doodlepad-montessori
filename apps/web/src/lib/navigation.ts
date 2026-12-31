@@ -123,7 +123,7 @@ export function navigationSection(role: UserRole, path: string, tab = ''): strin
     return matchesPath(path, '/teacher-home') ? 'today' : 'today'
   }
 
-  if (role === 'student') {
+  if ((role as string) === 'student') {
     if (matchesPath(path, '/student-work/whiteboard') || matchesPath(path, '/whiteboard')) return 'whiteboard'
     if (matchesPath(path, '/student-work')) return 'work'
     if (matchesPath(path, '/assignments')) return 'assignments'
@@ -413,7 +413,7 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
       },
     ]
 
-  if (role === 'student')
+  if ((role as string) === 'student')
     return [
       {
         groupTitle: 'My Learning',
@@ -582,7 +582,7 @@ export function workspaceNavigation(
       { href: '/teacher-home', label: 'Today', section: 'today' },
       { href: '/sessions', label: 'Sessions', section: 'schedule' },
     ]
-  } else if (role === 'student') {
+  } else if ((role as string) === 'student') {
     links = []
   }
 

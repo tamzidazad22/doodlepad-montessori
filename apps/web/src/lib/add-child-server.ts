@@ -114,7 +114,7 @@ export async function addChildToFamily(
     await draftFirstInvoice(admin, input.schoolId, input.family.id).catch(() => 0)
   }
   if (plan.status !== 'pending_payment') {
-    const { autoProvisionStudentAccount } = await import('@/lib/auth/student-login-server')
+    const { autoProvisionStudentAccount } = await import('@/lib/kiosk-pin-accounts-server')
     await autoProvisionStudentAccount(admin, {
       studentId: student.id as string,
       schoolId: input.schoolId,

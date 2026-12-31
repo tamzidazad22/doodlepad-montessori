@@ -164,11 +164,10 @@ test('routes expose the expected verbs', () => {
 
 // ---- route guard and navigation --------------------------------------------------------------
 
-test('route guard: operators and teachers reach /gradebook, students and parents do not', () => {
+test('route guard: operators and teachers reach /gradebook, parents do not', () => {
   for (const p of ['/gradebook', '/gradebook/anything']) {
     assert.equal(guard.routeDecision(p, 'operator'), null)
     assert.equal(guard.routeDecision(p, 'teacher_guide'), null)
-    assert.equal(guard.routeDecision(p, 'student'), '/student-home')
     assert.equal(guard.routeDecision(p, 'parent'), '/parents')
     assert.equal(guard.routeDecision(p, null), '/login')
   }

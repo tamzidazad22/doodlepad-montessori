@@ -10,7 +10,6 @@ const readSource = (relPath) => fs.readFileSync(path.join(root, relPath), 'utf8'
 
 const API_ROUTE = 'src/app/api/sessions/[id]/meeting/route.ts'
 const WHITEBOARD_CLIENT = 'src/app/(dashboard)/whiteboard/WhiteboardClient.tsx'
-const STUDENT_SESSIONS = 'src/components/StudentSessions.tsx'
 
 test('API route exists', () => {
   assert.ok(fs.existsSync(path.join(root, API_ROUTE)), `${API_ROUTE} must exist`)
@@ -126,14 +125,6 @@ test('teacher whiteboard shows End Online Session button when live', () => {
   assert.ok(
     src.includes('End Online Session'),
     'Teacher whiteboard must show "End Online Session" button'
-  )
-})
-
-test('student home shows live session join button', () => {
-  const src = readSource(STUDENT_SESSIONS)
-  assert.ok(
-    src.includes('Online Session is Live') || src.includes('Join Online Session'),
-    'StudentSessions must show live session join indicator'
   )
 })
 

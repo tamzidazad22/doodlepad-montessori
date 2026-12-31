@@ -3,7 +3,6 @@ import type { ParentBase } from '@/lib/parent-portal-server'
 import type { MasterySkill } from '@/components/mastery/MasteryRubricView'
 import { buildMasteryByStudent, type MasteryObservation } from '@/lib/mastery-progress'
 import { buildPortfolioItems, type PortfolioItem } from '@/lib/student-portfolio'
-import { getInMemoryRevision } from '@/lib/student-work-revisions'
 
 const isImage = (title?: string) =>
   /\.(png|jpe?g|webp|gif|svg)$/i.test(title || '') ||
@@ -135,13 +134,10 @@ export async function loadPortfolioForChildren(
     const childRecords = records.filter((r) => r.student_id === childId)
     const childWork = work
       .filter((w) => w.student_id === childId)
-      .map((w) => {
-        const fallback = getInMemoryRevision(w.session_id, w.student_id)
-        return {
-          ...w,
-          self_reflection: w.self_reflection ?? fallback?.self_reflection ?? {},
-        }
-      })
+      .map((w) => ({
+        ...w,
+        self_reflection: w.self_reflection ?? {},
+      }))
 
     result[childId] = buildPortfolioItems({
       sessions: sessionList,

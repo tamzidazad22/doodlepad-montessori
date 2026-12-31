@@ -103,48 +103,6 @@ export async function GET(
     }
     const effectiveUrl = (snap.meeting_url as string) || configuredUrl || null
 
-    if (a.role === 'student') {
-      let studentInClass = false
-      if (session.class_id) {
-        // Authorize student if enrolled via student?.class_id or school_classes.student_ids
-        const studentClassId = (a.student as { class_id?: string | null } | undefined)?.class_id
-        if (studentClassId === session.class_id) {
-          studentInClass = true
-        } else {
-          const admin = createAdminClient()
-          const { data: cls } = await admin
-            .from('school_classes')
-            .select('student_ids')
-            .eq('id', session.class_id)
-            .maybeSingle()
-          if (cls && Array.isArray(cls.student_ids) && cls.student_ids.includes(a.student!.id)) {
-            studentInClass = true
-          }
-        }
-      }
-
-      const hasAccess =
-        session.school_id === a.student!.school_id &&
-        (
-          (session.student_ids ?? []).includes(a.student!.id) ||
-          studentInClass ||
-          !session.student_ids ||
-          session.student_ids.length === 0
-        )
-
-      if (!hasAccess) {
-        return NextResponse.json({ error: 'Access denied.' }, { status: 403 })
-      }
-
-      const isWithinMeetingWindow = isWithinSessionMeetingWindow(session.starts_at, session.ends_at)
-      const isJoinable = Boolean(snap.meeting_active) || (Boolean(effectiveUrl) && isWithinMeetingWindow)
-
-      if (!isJoinable) {
-        return NextResponse.json({ active: false, meet_url: null, message: 'Online Session has not started yet.' })
-      }
-      return NextResponse.json({ active: true, meet_url: effectiveUrl, label: 'Online Session' })
-    }
-
     if (a.role === 'parent') {
       const studentIds = session.student_ids ?? []
       const hasChild = a.studentIds.some((id) => studentIds.includes(id)) || studentIds.length === 0
@@ -183,7 +141,7 @@ export async function POST(
     const a = await workflowAccess()
     if ('error' in a) return NextResponse.json({ error: a.error }, { status: a.status as number })
 
-    if (a.role === 'student' || a.role === 'parent') {
+    if (a.role === 'parent') {
       return NextResponse.json({ error: 'Only teachers can manage online sessions.' }, { status: 403 })
     }
 

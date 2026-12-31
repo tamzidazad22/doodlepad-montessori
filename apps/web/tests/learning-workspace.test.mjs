@@ -522,11 +522,6 @@ test('API POST generate_class_schedule generates weekly sessions on calendar', a
     '@/lib/starter-activities': { STARTER_ACTIVITY_PRESETS: [] },
     '@/lib/school-week': { getSchoolTimeZone: async () => 'America/Toronto' },
     '@/lib/school-settings': { DEFAULT_TIME_ZONE: 'America/Toronto' },
-    '@/lib/student-workspace-server': load('src/lib/student-workspace-server.ts', {
-      'server-only': {},
-      '@/lib/learning-workflow': workflow,
-      '@/lib/school-week': { getSchoolTimeZone: async () => 'America/Toronto' },
-    }),
   }
 
   const route = load('src/app/api/learning-workspace/route.ts', deps)
@@ -680,11 +675,6 @@ test('API POST batch_sessions inserts a generated subject series atomically', as
     '@/lib/starter-activities': { STARTER_ACTIVITY_PRESETS: [] },
     '@/lib/school-week': { getSchoolTimeZone: async () => 'America/Toronto' },
     '@/lib/school-settings': { DEFAULT_TIME_ZONE: 'America/Toronto' },
-    '@/lib/student-workspace-server': load('src/lib/student-workspace-server.ts', {
-      'server-only': {},
-      '@/lib/learning-workflow': workflow,
-      '@/lib/school-week': { getSchoolTimeZone: async () => 'America/Toronto' },
-    }),
   }
 
   const route = load('src/app/api/learning-workspace/route.ts', deps)

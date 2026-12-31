@@ -7,15 +7,15 @@ const path = (file) => fileURLToPath(new URL(`../src/lib/${file}`, import.meta.u
 const hierarchy = loadTypescript(path('role-hierarchy.ts'))
 const roles = loadTypescript(path('auth/roles.ts'))
 
-test('role hierarchy ranks are strictly ordered from Level 1 (super_admin) to Level 6 (student)', () => {
+test('role hierarchy ranks are strictly ordered from Level 1 (super_admin) to Level 5 (parent)', () => {
   const { ROLE_CONFIGS, ALL_ROLES } = hierarchy
-  assert.equal(ALL_ROLES.length, 6)
+  assert.equal(ALL_ROLES.length, 5)
   assert.equal(ROLE_CONFIGS.super_admin.rank, 1)
   assert.equal(ROLE_CONFIGS.admin.rank, 2)
   assert.equal(ROLE_CONFIGS.school_admin.rank, 3)
   assert.equal(ROLE_CONFIGS.teacher.rank, 4)
   assert.equal(ROLE_CONFIGS.parent.rank, 5)
-  assert.equal(ROLE_CONFIGS.student.rank, 6)
+  assert.equal(ROLE_CONFIGS.student, undefined)
 
   // Verify rank ordering
   for (let i = 0; i < ALL_ROLES.length - 1; i++) {
@@ -29,13 +29,13 @@ test('canActorEditTarget allows editing people at or below actor level, but bloc
   const { canActorEditTarget } = hierarchy
 
   // Super admin (rank 1) can edit everyone
-  for (const role of ['super_admin', 'admin', 'school_admin', 'teacher', 'parent', 'student']) {
+  for (const role of ['super_admin', 'admin', 'school_admin', 'teacher', 'parent']) {
     const res = canActorEditTarget({ role: 'super_admin' }, { role })
     assert.equal(res.allowed, true, `super_admin should be able to edit ${role}`)
   }
 
-  // Admin (rank 2) can edit rank 2, 3, 4, 5, 6
-  for (const role of ['admin', 'school_admin', 'teacher', 'parent', 'student']) {
+  // Admin (rank 2) can edit rank 2, 3, 4, 5
+  for (const role of ['admin', 'school_admin', 'teacher', 'parent']) {
     const res = canActorEditTarget({ role: 'admin' }, { role })
     assert.equal(res.allowed, true, `admin should be able to edit ${role}`)
   }
@@ -53,10 +53,6 @@ test('canActorEditTarget allows editing people at or below actor level, but bloc
   )
   assert.equal(
     canActorEditTarget({ role: 'school_admin', schoolId: schoolA }, { role: 'parent', schoolId: schoolA }).allowed,
-    true,
-  )
-  assert.equal(
-    canActorEditTarget({ role: 'school_admin', schoolId: schoolA }, { role: 'student', schoolId: schoolA }).allowed,
     true,
   )
 
@@ -104,17 +100,18 @@ test('canActorAssignRole enforces that actors can only assign roles at their lev
   const { canActorAssignRole } = hierarchy
 
   // Super admin can assign all roles
-  for (const r of ['super_admin', 'admin', 'school_admin', 'teacher', 'parent', 'student']) {
+  for (const r of ['super_admin', 'admin', 'school_admin', 'teacher', 'parent']) {
     assert.equal(canActorAssignRole('super_admin', r), true)
   }
+  // The retired student role can no longer be assigned by anyone
+  assert.equal(canActorAssignRole('super_admin', 'student'), false)
 
-  // Admin can assign admin, school_admin, teacher, parent, student; NOT super_admin
+  // Admin can assign admin, school_admin, teacher, parent; NOT super_admin
   assert.equal(canActorAssignRole('admin', 'super_admin'), false)
   assert.equal(canActorAssignRole('admin', 'admin'), true)
   assert.equal(canActorAssignRole('admin', 'school_admin'), true)
   assert.equal(canActorAssignRole('admin', 'teacher'), true)
   assert.equal(canActorAssignRole('admin', 'parent'), true)
-  assert.equal(canActorAssignRole('admin', 'student'), true)
 
   // School admin cannot assign admin or super_admin
   assert.equal(canActorAssignRole('school_admin', 'super_admin'), false)
@@ -147,6 +144,6 @@ test('getUserRole bridges teacher and school_admin to appropriate app routes', (
   assert.equal(roles.getUserRole({ app_metadata: { role: 'teacher_guide' } }), 'teacher_guide')
   assert.equal(roles.getUserRole({ app_metadata: { role: 'school_admin' } }), 'operator')
   assert.equal(roles.getUserRole({ app_metadata: { role: 'parent' } }), 'parent')
-  assert.equal(roles.getUserRole({ app_metadata: { role: 'student' } }), 'student')
+  assert.equal(roles.getUserRole({ app_metadata: { role: 'student' } }), 'parent')
   assert.equal(roles.getUserRole(null), 'operator')
 })

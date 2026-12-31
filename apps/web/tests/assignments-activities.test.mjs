@@ -90,12 +90,11 @@ test('filterNavigationByModules respects curriculum and curriculum.assignments v
 // -----------------------------------------------------------------------------
 // 3. Role Access in src/lib/auth/roles.ts
 // -----------------------------------------------------------------------------
-test('canAccessPath allows operator, teacher_guide, and student to access /assignments', () => {
+test('canAccessPath allows operator and teacher_guide to access /assignments', () => {
   assert.equal(roles.canAccessPath('operator', '/assignments'), true)
   assert.equal(roles.canAccessPath('super_admin', '/assignments'), true)
   assert.equal(roles.canAccessPath('admin', '/assignments'), true)
   assert.equal(roles.canAccessPath('teacher_guide', '/assignments'), true)
-  assert.equal(roles.canAccessPath('student', '/assignments'), true)
 })
 
 test('canAccessPath denies parent from accessing /assignments', () => {
@@ -299,7 +298,6 @@ test('Assignments page component authenticates and renders client component', ()
   assert.match(pageSrc, /getUserRole/)
   assert.match(pageSrc, /getPrimarySchoolContextForUser/)
   assert.match(pageSrc, /AssignmentsClient/)
-  assert.match(pageSrc, /role === 'student'/)
 })
 
 // -----------------------------------------------------------------------------
@@ -549,17 +547,6 @@ test('POST & PATCH assignment routes propagate error.message to client response'
 // -----------------------------------------------------------------------------
 // 12. Template Materials Mapping & Learning Files Access
 // -----------------------------------------------------------------------------
-test('assignments page maps template_materials for student and operator/teacher roles', () => {
-  const pageSrc = read('src/app/(dashboard)/assignments/page.tsx')
-
-  // Student role mapping includes template_materials
-  assert.match(pageSrc, /template_materials:\s*\(a\.template_materials as AssignmentData\['template_materials'\]\)\s*\?\?\s*\[\]/)
-
-  // Both student and operator/teacher mappings preserve template_materials
-  const occurrences = pageSrc.match(/template_materials:\s*\(a\.template_materials/g)
-  assert.ok(occurrences && occurrences.length >= 2, 'Must map template_materials in both student and teacher/operator assignment mappings')
-})
-
 test('parent assignments page maps template_materials in children data', () => {
   const parentPageSrc = read('src/app/(dashboard)/parents/assignments/page.tsx')
   assert.match(parentPageSrc, /template_materials:\s*a\.template_materials\s*\?\?\s*\[\]/)

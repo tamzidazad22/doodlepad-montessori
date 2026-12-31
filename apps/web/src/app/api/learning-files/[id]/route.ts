@@ -23,9 +23,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
         (a.role === 'teacher_guide' && !file.session_id))
     if (!allowed && a.role !== 'parent') {
       let query = a.db.from('learning_sessions').select('*').in('school_id', a.schoolIds)
-      if (a.role === 'student') query = query.contains('student_ids', [a.student!.id])
-      else
-        query = query.in(
+      query = query.in(
           'class_id',
           a.classes.map((c) => c.id),
         )

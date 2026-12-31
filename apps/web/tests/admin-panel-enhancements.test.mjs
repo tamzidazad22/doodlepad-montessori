@@ -275,5 +275,6 @@ test('resolveUserContext detects active co-operators from school_operators table
     schools, [], [], [], [], coOperators
   )
   assert.notEqual(invitedUser.role, 'school_admin')
-  assert.equal(invitedUser.role, 'student')
+  // Unlinked users fall back to the lowest role in the hierarchy
+  assert.equal(invitedUser.role, 'parent')
 })
