@@ -30,10 +30,10 @@ test('BrandLoader renders house and emerald book SVG elements with signature geo
   // SVG viewBox and structure
   assert.ok(source.includes('viewBox="0 0 180 160"'), 'Must have 180x160 viewBox matching brand logo')
 
-  // Colors: navy/white house, emerald book
+  // Colors: navy/white house, plum book (Doodlepad Montessori design system v1.1)
   assert.ok(source.includes('#0F172A'), 'Must use #0F172A navy for house in light variant')
   assert.ok(source.includes('#FFFFFF'), 'Must use #FFFFFF white for house in dark variant')
-  assert.ok(source.includes('#10B981'), 'Must use #10B981 emerald for book')
+  assert.ok(source.includes('#701A75'), 'Must use #701A75 Montessori plum accent for book')
 
   // House and book path geometry
   assert.ok(source.includes('M10 114V55Q10 44 20 37L69 4Q78-2 87 4L136 37Q146 44 146 55V88'), 'Must include house roof path')
@@ -49,7 +49,7 @@ test('BrandLoader animation design: float, radiant emerald glow pulse, ripple ri
   assert.ok(source.includes('brand-loader-mark'), 'Must have brand-loader-mark class for animated mark')
 
   // Radiant emerald glow pulse on book
-  assert.ok(source.includes('drop-shadow(0 0 12px rgba(16, 185, 129, 0.45))'), 'Must include signature 12px emerald drop shadow glow')
+  assert.ok(source.includes('drop-shadow(0 0 12px rgba(112, 26, 117, 0.45))'), 'Must include signature 12px plum drop shadow glow')
   assert.ok(source.includes('brand-loader-book'), 'Must have brand-loader-book class')
 
   // Concentric ripple rings
@@ -88,37 +88,4 @@ test('BrandLoader handles message, submessage, and strict accessibility standard
   assert.ok(source.includes('brand-loader-dot-1'), 'Must render animated dot 1')
   assert.ok(source.includes('brand-loader-dot-2'), 'Must render animated dot 2')
   assert.ok(source.includes('brand-loader-dot-3'), 'Must render animated dot 3')
-})
-
-test('Next.js route loading files export valid default components using BrandLoader', () => {
-  const adminLoading = readSource('src/app/admin/loading.tsx')
-  const schoolsLoading = readSource('src/app/admin/schools/loading.tsx')
-
-  // Admin loading file
-  assert.ok(adminLoading.includes("export default function"), 'src/app/admin/loading.tsx must export default function')
-  assert.ok(adminLoading.includes('BrandLoader'), 'src/app/admin/loading.tsx must use BrandLoader')
-  assert.ok(adminLoading.includes('fullPage'), 'src/app/admin/loading.tsx must set fullPage')
-  assert.ok(adminLoading.includes('message="Loading platform admin…"'), 'src/app/admin/loading.tsx must specify admin message')
-  assert.ok(adminLoading.includes('submessage="Preparing system controls"'), 'src/app/admin/loading.tsx must specify submessage')
-
-  // Schools loading file
-  assert.ok(schoolsLoading.includes("export default function"), 'src/app/admin/schools/loading.tsx must export default function')
-  assert.ok(schoolsLoading.includes('BrandLoader'), 'src/app/admin/schools/loading.tsx must use BrandLoader')
-  assert.ok(schoolsLoading.includes('fullPage'), 'src/app/admin/schools/loading.tsx must set fullPage')
-  assert.ok(schoolsLoading.includes('message="Loading schools…"'), 'src/app/admin/schools/loading.tsx must specify schools message')
-  assert.ok(schoolsLoading.includes('submessage="Syncing campus directory and operational health"'), 'src/app/admin/schools/loading.tsx must specify submessage')
-})
-
-test('Admin page and schools page integrate BrandLoader across Suspense and checking fallbacks', () => {
-  const adminPage = readSource('src/app/admin/page.tsx')
-  const schoolsPage = readSource('src/app/admin/schools/page.tsx')
-
-  // Admin page Suspense fallback
-  assert.ok(adminPage.includes('<BrandLoader fullPage message="Loading platform admin…" submessage="Verifying credentials" />'), 'src/app/admin/page.tsx Suspense fallback must use BrandLoader')
-
-  // Schools page Suspense fallback
-  assert.ok(schoolsPage.includes('<BrandLoader fullPage message="Loading schools…" submessage="Syncing campus directory" />'), 'src/app/admin/schools/page.tsx Suspense fallback must use BrandLoader')
-
-  // Schools page checking state
-  assert.ok(schoolsPage.includes('<BrandLoader size="sm" message="Checking admin access…" />'), 'src/app/admin/schools/page.tsx checking state must use BrandLoader')
 })

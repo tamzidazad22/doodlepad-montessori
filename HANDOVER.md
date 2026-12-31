@@ -122,5 +122,5 @@ add to them. `next build` ignores type errors, so `tsc` is the type gate.
 - `lib/kiosk-badges.ts` and `scripts/migrate-pins-to-6digit.mjs` still map school prefixes for
   non-Montessori schools. Clean them up together with the student-login removal.
 - 210 TypeScript errors and about 400 lint errors predate Phase 0 (baseline file).
-- `scripts/demo-seed` still builds a fictional microschool demo school. Rework it for a
-  Montessori demo after Phase 1.
+- `scripts/demo-seed` builds a fictional Montessori demo (Maple Grove Montessori, Toddler and Primary)
+  since Phase 0 P0-10. Add Nido and Montessori lesson records once Phase 1 environments land.

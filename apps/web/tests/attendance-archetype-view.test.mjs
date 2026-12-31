@@ -99,7 +99,7 @@ test('childcare attendance keeps arrival times and the door-side controls', () =
     classes: [{ id: 'room-1', name: 'Room One', student_ids: ['student-1'] }],
   })
 
-  assert.match(html, /Timestamped arrivals, departures, and staff time clock, shown in Eastern Time\./)
+  assert.match(html, /<h1[^>]*>Attendance<\/h1>/)
   assert.match(html, /Arrived 8:15\s*AM/)
   assert.match(html, /<a[^>]*href="\/classes\/room-1\/daily-feed"[^>]*>\s*Daily Care\s*<\/a>/)
   assert.match(html, /Contacts &amp; Pickup/)
@@ -118,15 +118,15 @@ for (const [name, visibility] of [
   test(`${name} attendance shows daily roll-call controls and reads legacy late as Late`, () => {
     const html = renderAttendance(visibility)
 
-    assert.match(html, /Daily presence and roll-call attendance for learners, shown in Eastern Time\./)
-    assert.match(html, /<button[^>]*bg-\[var\(--emerald(?:-dark)?\)\][^>]*>.*?Mark All Present/)
+    assert.match(html, /<h1[^>]*>Attendance<\/h1>/)
+    assert.match(html, /<button[^>]*bg-\[(?:var\(--emerald(?:-dark)?\)|#701A75)\][^>]*>.*?Mark All Present/)
     assert.match(html, /Unrecorded/)
     for (const status of ['Present', 'Late', 'Absent', 'Excused']) {
       assert.match(html, new RegExp(`>\\s*${status}\\s*</button>`))
     }
     assert.match(html, /<button[^>]*aria-pressed="true"[^>]*>\s*Late\s*<\/button>/)
     assert.match(html, /Morning appointment/)
-    assert.match(html, />\s*Edit note\s*<\/button>/)
+    assert.match(html, /<button[^>]*aria-label="Edit note for Maya Lin"[^>]*title="Edit note"/)
     assert.doesNotMatch(html, /Arrived 8:15|Daily Care|Check out|Undo \/ fix time|>\s*Check in\s*<\/button>/)
   })
 }

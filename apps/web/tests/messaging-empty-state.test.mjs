@@ -72,13 +72,10 @@ test('ChatWorkspace.tsx implements role-based empty states and guidance', () => 
     'ChatWorkspace must use role-aware empty inbox copy helper',
   )
 
-  // Title on + New button
-  assert.ok(
-    source.includes('title=') &&
-      source.includes('Add staff guides or families to start messaging') &&
-      source.includes('No recipients available yet'),
-    'ChatWorkspace + New button must have helpful title attribute when disabled',
-  )
+  // + New button stays enabled (v1.15.21): recipients can also come from existing conversations,
+  // so the dialog always opens and explains itself when nobody is available.
+  assert.ok(source.includes('onClick={() => setShowNew(true)}'), 'ChatWorkspace + New button must open the new message dialog')
+  assert.ok(!source.includes('disabled={recipients.length === 0}'), 'ChatWorkspace + New button must not be locked on an empty recipient list')
 
   // Right-hand main pane operator empty state condition
   assert.ok(

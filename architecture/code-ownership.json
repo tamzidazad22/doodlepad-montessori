@@ -3,7 +3,6 @@
     "app/(auth)/",
     "app/(dashboard)/profile/",
     "app/(dashboard)/roles/",
-    "app/(dashboard)/student-account/",
     "app/(dashboard)/teacher-account/",
     "app/api/auth/",
     "app/api/integrations/google/",
@@ -17,10 +16,9 @@
     "components/IntegrationsSettings.tsx",
     "components/InviteActions.tsx",
     "components/SetupSignOut.tsx",
-    "components/StudentLoginPanel.tsx",
-    "components/auth/",
     "lib/auth/",
     "lib/invitations.ts",
+    "lib/kiosk-pin-accounts*",
     "lib/roles-users.ts",
     "lib/school-context.ts",
     "lib/support-impersonation.ts"
@@ -49,18 +47,14 @@
     "lib/onboarding*",
     "lib/operator-onboarding.ts",
     "lib/school-profile.ts",
-    "lib/school-settings.ts"
+    "lib/school-settings.ts",
+    "lib/school-time-zone.ts"
   ],
   "notifications": [
     "app/api/portal/",
     "lib/badges*",
     "lib/email-templates.ts",
     "lib/email.ts"
-  ],
-  "files": [
-    "app/api/learning-files/",
-    "components/LearningResources.tsx",
-    "lib/learning-file-types.ts"
   ],
   "telemetry": [
     "app/api/admin/errors/",
@@ -72,7 +66,6 @@
     "lib/telemetry/"
   ],
   "ui": [
-    "components/RichTextEditor.tsx",
     "components/brand/",
     "components/icons/",
     "components/portal/",
@@ -85,11 +78,16 @@
     "app/api/link-preview/",
     "lib/adp/",
     "lib/db-errors.ts",
+    "lib/db-query-builder.ts",
+    "lib/db.ts",
     "lib/image-kind.ts",
+    "lib/qstash-client.ts",
     "lib/site-origin.ts",
     "lib/stripe.ts",
     "lib/supabase/",
+    "lib/time-zone.ts",
     "lib/utils.ts",
+    "lib/uuid.ts",
     "lib/version.ts"
   ],
   "directory": [
@@ -120,7 +118,6 @@
     "app/(dashboard)/classes/",
     "app/(dashboard)/teacher-classes/",
     "app/api/classes/",
-    "app/api/curriculum/subjects/",
     "app/api/grades/",
     "components/SchoolGrades.tsx",
     "components/teacher/ClassBlockList.tsx",
@@ -132,24 +129,7 @@
     "lib/workflow-access.ts"
   ],
   "calendar": [
-    "app/(dashboard)/parents/schedule/",
-    "app/(dashboard)/schedule/",
-    "app/(dashboard)/scheduling/",
-    "app/(dashboard)/sessions/",
-    "app/api/classes/[id]/generate-sessions/",
-    "app/api/integrations/google/generate-meet/",
-    "app/api/learning-workspace/",
-    "app/api/schedules/",
-    "app/api/sessions/",
-    "components/LearningWorkspace.tsx",
-    "components/ScheduleView.tsx",
-    "components/WeekCalendar.tsx",
-    "components/schedule/",
-    "lib/learning-workflow.ts",
-    "lib/school-week.ts",
-    "lib/virtual-classroom.ts",
-    "lib/wall-schedule.ts",
-    "lib/week-calendar.ts"
+    "app/api/integrations/google/generate-meet/"
   ],
   "admissions": [
     "app/(dashboard)/enrolment/",
@@ -171,83 +151,16 @@
     "lib/missing-information*"
   ],
   "curriculum": [
-    "app/(dashboard)/activities/",
     "app/(dashboard)/courses/",
-    "app/(dashboard)/curriculum/",
-    "app/(dashboard)/lesson-planning/",
     "app/(dashboard)/parents/education/",
-    "app/(dashboard)/teaching/",
-    "app/api/ai/lesson-plan/",
-    "app/api/classes/[id]/materials/",
-    "app/api/classes/materials/",
-    "app/api/courses/",
-    "app/api/curriculum/",
-    "app/api/lesson-plans/",
     "app/api/parent-courses/",
-    "components/CurriculumStarter.tsx",
-    "lib/activity-summary.ts",
-    "lib/curriculum*",
-    "lib/learning.ts",
     "lib/montessori-catalog*",
-    "lib/parent-courses*",
-    "lib/starter-activities.ts"
-  ],
-  "work": [
-    "app/(dashboard)/assignments/",
-    "app/(dashboard)/parents/assignments/",
-    "app/(dashboard)/student-learning/",
-    "app/(dashboard)/student-work/",
-    "app/api/assignment-stats/",
-    "app/api/assignments/",
-    "app/api/student/",
-    "app/api/teacher/work/",
-    "components/AssignmentStatsCard.tsx",
-    "components/CommunityPinboard.tsx",
-    "components/StudentAssignmentDrawer.tsx",
-    "components/StudentSessions.tsx",
-    "components/student/",
-    "components/students/CommunityPinboard.tsx",
-    "components/students/StudentAssignmentDrawer.tsx",
-    "components/students/StudentWorkClient.tsx",
-    "lib/assignment*",
-    "lib/first-submission.ts",
-    "lib/student-wayfinding.ts",
-    "lib/student-work*",
-    "lib/template-doctor.ts",
-    "types/assignments.ts"
+    "lib/parent-courses*"
   ],
   "progress": [
-    "app/(dashboard)/gradebook/",
-    "app/(dashboard)/learning-progress/",
     "app/(dashboard)/montessori/",
-    "app/(dashboard)/parents/mastery/",
-    "app/(dashboard)/teacher-progress/",
-    "app/api/gradebook/",
     "app/api/montessori/",
-    "components/LearnerArtifactsGallery.tsx",
-    "components/mastery/",
-    "components/students/StudentPortfolioShowcase.tsx",
-    "lib/gradebook*",
-    "lib/learner-progress*",
-    "lib/mastery-progress.ts",
-    "lib/montessori*",
-    "lib/parent-gradebook*",
-    "lib/parent-mastery*",
-    "lib/student-portfolio.ts"
-  ],
-  "weekly-theme": [
-    "app/(dashboard)/weekly-theme/",
-    "app/api/weekly-themes/",
-    "components/WeeklyThemeBanner.tsx",
-    "lib/weekly-theme*"
-  ],
-  "whiteboard": [
-    "app/(dashboard)/parents/whiteboard/",
-    "app/(dashboard)/student-work/whiteboard/",
-    "app/(dashboard)/whiteboard/",
-    "app/api/whiteboard/",
-    "components/whiteboard/",
-    "lib/whiteboard*"
+    "lib/montessori*"
   ],
   "attendance": [
     "app/(dashboard)/attendance/",
@@ -308,6 +221,7 @@
     "lib/payment*",
     "lib/recurring-billing*",
     "lib/settle-payment.ts",
+    "lib/sibling-discount-engine.ts",
     "lib/tuition-plans.ts"
   ],
   "payroll": [
@@ -326,7 +240,6 @@
   "messaging": [
     "app/(dashboard)/parents/ParentsClient.tsx",
     "app/(dashboard)/parents/messages/",
-    "app/(dashboard)/student-messages/",
     "app/(dashboard)/teacher-messages/",
     "app/api/announcements/",
     "app/api/conversations/",
@@ -343,6 +256,8 @@
     "app/(dashboard)/parents/newsletters/",
     "app/api/cron/newsletters/",
     "app/api/newsletters/",
+    "app/newsletters/",
+    "lib/external-audience.ts",
     "lib/newsletter*",
     "lib/parent-newsletters*"
   ],
@@ -365,6 +280,7 @@
     "lib/consolidation-calculator.ts",
     "lib/marketing-showcase.ts",
     "lib/navigation.ts",
+    "lib/removed-routes.ts",
     "lib/ux-enhancements.ts",
     "proxy.ts"
   ],
@@ -372,18 +288,17 @@
     "app/(dashboard)/dashboard/",
     "app/(dashboard)/learners/",
     "app/(dashboard)/parent-home/",
+    "app/(dashboard)/parents/ContactDirectory.tsx",
     "app/(dashboard)/parents/ParentHome.tsx",
     "app/(dashboard)/parents/loading.tsx",
     "app/(dashboard)/parents/page.tsx",
-    "app/(dashboard)/student-home/",
     "app/(dashboard)/teacher-home/",
     "app/(dashboard)/teacher-learners/",
     "lib/learner-profile*",
     "lib/operations-command.ts",
     "lib/operator-actions.ts",
     "lib/parent-portal-server.ts",
-    "lib/parent-view.ts",
-    "lib/student-portal.ts"
+    "lib/parent-view.ts"
   ],
   "copilot": [
     "app/api/ai/copilot/",

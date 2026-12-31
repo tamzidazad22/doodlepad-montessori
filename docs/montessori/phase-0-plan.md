@@ -57,3 +57,59 @@ Turn this repo (cloned from the microschool/campus products) into a Montessori-o
 ## Known follow-ups (not Phase 0)
 
 - Admin panel school creation throws an error; creation flow must be redesigned for Montessori-only (Phase 1). `api/admin/schools` imports `programs-server`, check during P0-1.
+
+## Results
+
+*Phase 0 complete on 2027-01-01. App version 2.0.0 (major: features removed). No migrations, no SQL, no table drops, nothing deployed.*
+
+### Tickets done
+
+| Ticket | Commit(s) |
+|---|---|
+| P0-0 Baseline | `docs/montessori/phase-0-baseline.md` |
+| P0-1 Campus programs | `cbf20d0`, merged in `20b85f3` |
+| P0-2 Student portal & role | `d959960` |
+| P0-3 Assignments / whiteboard / SpeedGrader | `5e94635` |
+| P0-4 Gradebook & mastery | `ced8679` (P0-2..P0-4 merged in `ae968c8`) |
+| P0-5 Microschool curriculum & sessions | `8408c90`, merged in `5038f7d` |
+| P0-6 ESA vouchers | `479ce24` |
+| P0-7 Hardcoded customers | `904974d` |
+| P0-9 Docs | `4a5b5ce` (P0-6, P0-7, P0-9 merged in `120103b`) |
+| P0-8 Modules / nav / copilot | `207c93f`, `c4682d1`, merged in `5deb1e3` |
+| P0-10 Guardrails, tests, version | `fa2610d` (ownership registries, boundary baseline, blast-radius script), `74e8974` (tests), `1615779` (Montessori demo seed), release commit `release: v2.0.0` |
+
+### Numbers vs baseline
+
+| Check | P0-0 baseline (v1.16.2) | Before P0-10 | After Phase 0 (v2.0.0) |
+|---|---|---|---|
+| `tsc --noEmit` (after `rm -rf .next`) | 210 errors, 41 files | 147 | **146 errors, 38 files**; no file above its earlier count |
+| Tests (`node --test tests/*.test.mjs tests/unit/*.test.ts`) | 2746: 2654 pass, 62 fail, 21 cancelled, 9 skipped | 1744: 1688 pass, 28 fail, 21 cancelled | **1748: 1738 pass, 3 fail, 0 cancelled, 7 skipped** |
+| `pnpm --filter @doodlepad/web build` | pass | pass | **pass** (`ignoreBuildErrors` still on) |
+| `check-table-ownership` | pass | fail (2 stale entries) | **pass** |
+| `check-module-boundaries` (stored baseline) | 776 cross-module, 170 wrong-direction, 46 mutual pairs, cycle 28, 659 foreign table access, 128 service-key files | 14 unmapped files, 89 stale patterns | **549, 103, 34, cycle 21, 506, 99; 0 unmapped, 0 stale** (baseline regenerated) |
+| `check-version-bump` vs `main` | | | **1.16.2 -> 2.0.0 OK** |
+
+The 3 remaining failing tests are known and kept on purpose:
+
+- `first school creation derives its owner from the session, never the submitted body` and `first student save normalizes optional blank dates rather than failing PostgreSQL date conversion` (onboarding.test.mjs): left for the Phase 1 school-creation work. The first asserts the removed self-serve school insert (the route now returns 403 without a provisioned school, and the test double lacks `.order/.limit`, so it gets 503). The second is a mock gap: `/api/students` now resolves the school through `findActiveOperatorSchoolId`, which the test does not mock, so the family row is read back as the school. Blank dates are normalized correctly.
+- `printable receipts show the invoicing school for the verified parent of a paid invoice`: real bug, see follow-ups.
+
+### Follow-ups
+
+- **Bug: unpaid invoices render as payment receipts.** Since `2b9909a` the receipt page (`parents/billing/receipt/[id]`) no longer requires `status = 'paid'`, so an unpaid invoice shows as a "Payment receipt" with its full amount under "Amount Paid". `a5ca3d9` also dropped the confirmed-email check for parents and the billing-module gate. Needs a decision and a fix.
+- Kiosk `KNOWN_SCHOOL_PREFIXES` (Everroot / Giving Gardens / Sunflower) kept until a tenant inventory is approved.
+- `teacher_guide` cannot open `/montessori` (pre-existing). Phase 1 priority.
+- Admin school creation fails: FK `schools.operator_id` -> Cloud SQL `auth.users`, while users are created only in Supabase Auth since `bb9811d`. Redesign the creation flow for Montessori in Phase 1.
+- Copilot runs on Gemini, not Claude.
+- Signed `/api/storage/...` URLs have no route that serves them (bug).
+- Payroll `per_session_rate` and session-derived teaching hours are now always zero (Phase 3).
+- The Copilot child report is still built on microschool sessions, so it shows no attendance (the demo seed test documents this).
+- Class delete still clears legacy tables (`assignments`, sessions).
+- Class presets list Grade 1-8; replace with environments in Phase 1. `SchoolConfigClient` `PRESET_OPTIONS` lacks childcare (moot after Phase 1).
+- Legacy tables (marked `legacy` in `architecture/table-ownership.json`) to drop later, only with approval. `lesson_plans` is a pre-migration table the registry cannot see, so it is no longer listed.
+- QR codes on kiosk badges open the normal login (Phase 2).
+- 146 tsc errors remain and `next.config` `ignoreBuildErrors` hides them; lint debt (about 400 errors) unchanged.
+- `src/lib/external-audience.ts` newsletter segment labels still name a real foundation ("DEKKO & Grant Donors", "DEKKO Foundation & philanthropic partners"). Reword them as generic copy.
+- The platform-admin school PATCH is last-write-wins by design; a Finish that commits between its read and write can be overwritten (narrow race, accepted).
+- `scripts/demo-seed` now builds Maple Grove Montessori (DEMO). An old `Sunflower Microschool (DEMO)` seed must be removed with the old script version first. `scripts/demo-e2e.mjs` lost its schedule and curriculum scenarios.
+- `PRODUCT_VERSION` (1.5.18) in `version.ts` is a separate constant and was not changed.

@@ -121,6 +121,8 @@ function settingsRaceRoute(file, before) {
     '@/lib/supabase/server': { createClient: async () => ({ auth: { getUser: async () => ({ data: { user: owner } }) } }) },
     '@/lib/supabase/admin': { createAdminClient: () => db },
     '@/lib/auth/roles': roles,
+    // The school lookup is its own read; mocking it keeps the simulated race on the route's snapshot read.
+    '@/lib/auth/operator': { findActiveOperatorSchoolId: async () => ({ schoolId: school.id, error: null }) },
     '@/lib/modules': modules,
     '@/lib/school-settings': { parseSchoolSettings: (value) => ({ ok: true, value }), isValidTimeZone: () => true },
   })
@@ -147,33 +149,37 @@ test('school details cannot erase completion committed after their read', async 
   }
 })
 
-test('admin feature changes cannot overwrite a completion committed after their initial read', async () => {
-  for (const previous of [null, { ...modules.ARCHETYPE_PRESETS.childcare, school_model: 'childcare' }]) {
-    const marker = '2026-11-18T00:00:00.000Z'
+// The platform-admin PATCH is deliberately last-write-wins (see the comment in the route: the old jsonb
+// equality guard produced false 409s). It must still carry over the completion marker it read.
+test('admin feature changes keep the stored completion marker and apply without a concurrency guard', async () => {
+  const marker = '2026-11-18T00:00:00.000Z'
+  for (const previous of [null, { ...modules.ARCHETYPE_PRESETS.childcare, school_model: 'childcare', onboarding_completed_at: marker }]) {
     const school = { id: 'own', operator_id: 'owner', name: 'School', module_visibility: previous }
-    let applied = false
-    const db = { from() {
-      let update
-      let matches = true
-      const query = {
-        select: () => query, eq: () => query,
-        update: (value) => { update = value; return query },
-        is: (key, value) => { matches = matches && (school[key] ?? null) === value; return query },
-        filter: (key, _op, value) => { matches = matches && JSON.stringify(school[key]) === JSON.stringify(JSON.parse(value)); return query },
-        async maybeSingle() {
-          if (update) {
-            if (!matches) return { data: null, error: null }
-            Object.assign(school, update)
-            applied = true
-            return { data: structuredClone(school), error: null }
-          }
-          const snapshot = structuredClone(school)
-          school.module_visibility = { ...(previous || {}), onboarding_completed_at: marker }
-          return { data: snapshot, error: null }
-        },
-      }
-      return query
-    } }
+    const updates = []
+    const db = {
+      auth: { admin: { listUsers: async () => ({ data: { users: [{ id: 'owner', email: 'owner@school.org' }] } }) } },
+      from(table) {
+        let update
+        const query = {
+          select: () => query, eq: () => query, neq: () => query,
+          update: (value) => { update = value; return query },
+          is: () => { throw new Error('the admin PATCH must not add a concurrency guard') },
+          filter: () => { throw new Error('the admin PATCH must not add a concurrency guard') },
+          then(resolve, reject) {
+            if (update) {
+              Object.assign(school, structuredClone(update))
+              updates.push(structuredClone(update))
+              return Promise.resolve({ data: null, error: null }).then(resolve, reject)
+            }
+            return Promise.resolve({ data: [], error: null }).then(resolve, reject)
+          },
+          async maybeSingle() {
+            return { data: table === 'schools' ? structuredClone(school) : null, error: null }
+          },
+        }
+        return query
+      },
+    }
     const route = load('src/app/api/admin/schools/route.ts', {
       'next/server': { NextResponse: { json: (body, options = {}) => ({ body, status: options.status || 200 }) } },
       '@/lib/supabase/admin': { createAdminClient: () => db },
@@ -181,9 +187,12 @@ test('admin feature changes cannot overwrite a completion committed after their 
       '@/lib/modules': modules,
       '@/lib/email': {}, '@/lib/email-templates': {}, '@/lib/site-origin': {}, '@/lib/admin-school-health': {},
     })
-    const result = await route.PATCH({ json: async () => ({ schoolId: 'own', module_visibility: { ...modules.ARCHETYPE_PRESETS.childcare, billing: false } }) })
-    assert.equal(result.status, 409)
-    assert.equal(applied, false)
-    assert.equal(school.module_visibility.onboarding_completed_at, marker)
+    const result = await route.PATCH({ json: async () => ({ schoolId: 'own', module_visibility: { ...modules.ARCHETYPE_PRESETS.childcare, billing: false, onboarding_completed_at: '2030-01-01T00:00:00.000Z' } }) })
+    assert.equal(result.status, 200, JSON.stringify(result.body))
+    assert.equal(updates.length, 1)
+    assert.equal(updates[0].module_visibility.billing, false)
+    // A forged marker in the request is ignored; the stored one (if any) is kept.
+    assert.equal(updates[0].module_visibility.onboarding_completed_at, previous ? marker : undefined)
+    assert.equal(result.body.school.operator_email, 'owner@school.org')
   }
 })

@@ -289,9 +289,10 @@ test('confirmation callback exchanges the code and routes operators into setup, 
   for (const [role, fail, expected] of [
     ['operator', false, '/getting-started'],
     ['parent', false, '/parents'],
-    ['student', false, '/student-home'],
-    ['student', true, '/login?confirmation=failed'],
+    ['teacher_guide', false, '/teacher-home'],
+    ['parent', true, '/login?confirmation=failed'],
   ]) {
+    const tablesRead = []
     const route = load('src/app/auth/callback/route.ts', {
       'next/server': { NextResponse: { redirect: (url) => String(url) } },
       '@/lib/auth/roles': roles,
@@ -307,10 +308,12 @@ test('confirmation callback exchanges the code and routes operators into setup, 
               }
             },
           },
-          // Operators are sent to setup only when they own no school yet.
+          // Operators are sent to setup only when they neither own a school nor hold an active
+          // school_operators membership.
           from: (table) => {
-            assert.equal(table, 'schools')
-            const query = { select: () => query, eq: () => query, maybeSingle: async () => ({ data: null, error: null }) }
+            assert.ok(['schools', 'school_operators'].includes(table), table)
+            tablesRead.push(table)
+            const query = { select: () => query, eq: () => query, limit: () => query, maybeSingle: async () => ({ data: null, error: null }) }
             return query
           },
         }),
@@ -321,6 +324,7 @@ test('confirmation callback exchanges the code and routes operators into setup, 
       nextUrl: new URL('https://school.example.test/auth/callback?code=one-time-code'),
     })
     assert.equal(result, 'https://school.example.test' + expected)
+    assert.deepEqual(tablesRead, role === 'operator' && !fail ? ['schools', 'school_operators'] : [])
   }
 })
 test('first school creation derives its owner from the session, never the submitted body', async () => {

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Demo school seed and cleanup for the Doodlepad Copilot demo.
+// Demo Montessori school seed and cleanup (fictional Maple Grove Montessori, Toddler and Primary).
 //
 //   node scripts/demo-seed/seed.mjs                                  dry run (default): prints the plan, no network
 //   node scripts/demo-seed/seed.mjs --status                         read-only: does the demo exist, with counts
@@ -15,8 +15,7 @@ import { readFileSync } from 'node:fs'
 import { randomInt } from 'node:crypto'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import {
-  ACCOUNTS, ACCOUNT_KEYS, DEMO, DEMO_MARKER, MICROSCHOOL_MODULES,
-  buildCoreRows, buildDemoPlan, buildSessionRows, sessionPayload,
+  ACCOUNTS, ACCOUNT_KEYS, DEMO, DEMO_MARKER, MONTESSORI_MODULES, buildCoreRows, buildDemoPlan,
 } from './plan.mjs'
 
 export { buildDemoPlan }
@@ -25,14 +24,12 @@ const MODES = ['dry-run', 'status', 'apply', 'remove', 'reset']
 
 /** Tables (all carry school_id) in the order rows must be deleted. */
 export const DELETE_ORDER = [
-  'family_learning_updates', 'learning_work', 'learning_records', 'learning_session_history', 'learning_sessions',
-  'daily_feed_entries', 'form_responses', 'forms', 'invoices', 'school_class_history', 'school_classes',
-  'learning_activities', 'curriculum_plans', 'curriculum_subjects', 'students', 'families', 'school_grades', 'staff_members',
+  'attendance', 'daily_feed_entries', 'form_responses', 'forms', 'invoices', 'school_class_history', 'school_classes',
+  'students', 'families', 'school_grades', 'staff_members',
 ]
 /** Tables the app (or the Copilot while the demo is used) may add rows to. Missing tables are ignored. */
 export const EXTRA_TABLES = [
-  'learning_files', 'learning_artifacts', 'learning_events', 'invoice_checkouts', 'school_curriculum_ai_usage',
-  'curriculum_imports', 'curriculum_catalog', 'invitations', 'lesson_plans', 'announcements', 'tuition_plans',
+  'montessori_lesson_records', 'montessori_child_plans', 'invoice_checkouts', 'invitations', 'announcements', 'tuition_plans',
 ]
 
 const OPTIONAL_COLUMNS = {
@@ -40,6 +37,7 @@ const OPTIONAL_COLUMNS = {
   families: ['payment_split_notes'],
   students: ['parent_email', 'grade_id', 'admission_status', 'admitted_at'],
   invoices: ['kind', 'list_amount', 'discount_amount', 'billing_period', 'emailed_at', 'due_reminder_at', 'overdue_reminder_at', 'last_reminder_at'],
+  attendance: ['check_in_at', 'check_in_by', 'check_out_at', 'check_out_by'],
 }
 
 // ---------------------------------------------------------------------------
@@ -160,14 +158,11 @@ function printPlan(log, plan, target) {
   log('Would create:')
   log(`  Auth users (${c.accounts}): ${plan.accounts.map((a) => `${a.email} [${a.role ?? 'operator'}]`).join(', ')}`)
   log(`  Staff members (${c.staff}): ${plan.staff.map((s) => s.name).join(', ')}`)
-  log(`  Grades (${c.grades}): ${plan.grades.map((g) => g.name).join(', ')} (admission fee ${DEMO.admissionFee} each)`)
-  log(`  Curriculum plans (${c.plans}): ${plan.plans.map((p) => p.title).join(', ')}; ${c.units} units, ${c.activities} activities`)
-  log(`  Classes (${c.classes}): ${plan.classes.map((k) => `${k.name} (${k.studentKeys.length} students)`).join(', ')}`)
+  log(`  Age ranges (${c.ageRanges}): ${plan.ageRanges.map((g) => g.name).join(', ')} (admission fee ${DEMO.admissionFee} each)`)
+  log(`  Environments (${c.environments}): ${plan.environments.map((k) => `${k.name} (${k.studentKeys.length} children)`).join(', ')}`)
   log(`  Families (${c.families}): ${plan.families.map((f) => f.name).join(', ')}`)
-  log(`  Students (${c.students}): ${plan.students.map((s) => `${s.first} ${s.last}${s.pending ? ' [admission pending]' : ''}`).join(', ')}`)
-  log(`  Sessions (${c.sessions}): ${c.sessionsCompleted} completed, ${c.sessionsPlanned} planned, over the past 4 weeks, this week and next week`)
-  log('    including one guide double-booking next week and one class with no sessions next week')
-  log(`  Learning records (${c.learningRecords}), student work (${c.learningWork}), published family updates (${c.familyUpdates})`)
+  log(`  Students (${c.students}): ${plan.children.map((s) => `${s.first} ${s.last} [${s.gradeName}]${s.pending ? ' [admission pending]' : ''}`).join(', ')}`)
+  log(`  Attendance (${c.attendance}) over ${c.schoolDays} school days, ${c.absences} absences or excused days, with check-in and check-out times`)
   log(`  Daily feed entries (${c.feedEntries}), invoices (${c.invoices}), forms (${c.forms}), form responses (${c.formResponses})`)
   log('')
   log('Safety: reserved .test emails only; no email is sent; invoice reminders are off for the demo school.')
@@ -258,12 +253,12 @@ async function doApply({ admin, makeUserClient, env, plan, flags, now, log }) {
 
   log('Creating the school...')
   await insertRows(admin, 'schools', rows.schools, log)
-  log('Creating grades, staff, curriculum, families and students...')
-  for (const table of ['school_grades', 'staff_members', 'curriculum_subjects', 'curriculum_plans', 'learning_activities', 'families', 'students']) {
+  log('Creating age ranges, staff, families and students...')
+  for (const table of ['school_grades', 'staff_members', 'families', 'students']) {
     await insertRows(admin, table, rows[table], log)
   }
 
-  log('Creating classes as the demo operator (the class trigger needs the school owner)...')
+  log('Creating environments as the demo operator (the class trigger needs the school owner)...')
   const user = await makeUserClient(env.NEXT_PUBLIC_SUPABASE_URL, env.NEXT_PUBLIC_SUPABASE_ANON_KEY)
   const signIn = await user.auth.signInWithPassword({ email: ACCOUNTS.operator.email, password: passwords.operator })
   if (signIn.error) throw new Error(`Could not sign in as the demo operator: ${describe(signIn.error)}`)
@@ -273,36 +268,12 @@ async function doApply({ admin, makeUserClient, env, plan, flags, now, log }) {
   }
   log(`  school_classes: ${rows.school_classes.length}`)
 
-  log(`Creating ${plan.sessions.length} sessions through save_learning_session...`)
-  const sessionIds = {}
-  for (const s of plan.sessions) {
-    const { data, error } = await admin.rpc('save_learning_session', {
-      p_actor: userIds.teacher, p_school: schoolId, p_id: null, p_version: 0, p_data: sessionPayload(plan, s, userIds),
-    })
-    const saved = Array.isArray(data) ? data[0] : data
-    if (error || !saved?.id) throw new Error(`session ${s.key}: ${describe(error)}`)
-    sessionIds[s.key] = saved.id
-  }
-  for (const s of plan.sessions.filter((x) => x.moveTo)) {
-    // The database (rightly) refuses to create a double booking, so the deliberate one is made by
-    // moving a valid session onto Priya's Sunflowers time with a direct service-role update.
-    const { error } = await admin
-      .from('learning_sessions')
-      .update({ starts_at: s.moveTo.startsAt, ends_at: s.moveTo.endsAt })
-      .eq('id', sessionIds[s.key])
-      .eq('school_id', schoolId)
-    if (error) throw new Error(`session ${s.key} move: ${describe(error)}`)
-  }
-  log(`  learning_sessions: ${plan.sessions.length}`)
-
-  log('Creating records, work, updates, feed, invoices and forms...')
-  const sessionRows = buildSessionRows(plan, userIds, sessionIds)
-  for (const table of ['learning_records', 'learning_work', 'family_learning_updates']) await insertRows(admin, table, sessionRows[table], log)
-  for (const table of ['daily_feed_entries', 'invoices', 'forms', 'form_responses']) await insertRows(admin, table, rows[table], log)
+  log('Creating attendance, feed, invoices and forms...')
+  for (const table of ['attendance', 'daily_feed_entries', 'invoices', 'forms', 'form_responses']) await insertRows(admin, table, rows[table], log)
 
   const { error: finishError } = await admin
     .from('schools')
-    .update({ module_visibility: { ...MICROSCHOOL_MODULES, onboarding_completed_at: now.toISOString() } })
+    .update({ module_visibility: { ...MONTESSORI_MODULES, onboarding_completed_at: now.toISOString() } })
     .eq('id', schoolId)
     .eq('operator_id', userIds.operator)
   if (finishError) throw new Error(`schools finish: ${describe(finishError)}`)

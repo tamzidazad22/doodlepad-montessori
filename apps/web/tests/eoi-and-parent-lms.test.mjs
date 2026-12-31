@@ -509,6 +509,7 @@ test('FormsClient shows Copy form link button for inquiry forms', async () => {
       '@/lib/form-templates': formTemplates,
       '@/lib/missing-information': load('src/lib/missing-information.ts'),
       '@/lib/enrolment': enrolment,
+      './SendFormDialog': { SendFormDialog: () => null },
     },
     {
       window: { location: { origin } },

@@ -1,29 +1,29 @@
 {
   "totals": {
-    "crossModuleImports": 776,
-    "wrongDirectionImports": 170,
-    "foreignTables": 627,
-    "foreignFunctions": 4,
-    "foreignEmbeds": 28,
-    "serviceKeyFiles": 128,
-    "mutualPairs": 46,
-    "largestCycleSize": 28,
+    "crossModuleImports": 549,
+    "wrongDirectionImports": 103,
+    "foreignTables": 480,
+    "foreignFunctions": 0,
+    "foreignEmbeds": 26,
+    "serviceKeyFiles": 99,
+    "mutualPairs": 34,
+    "largestCycleSize": 21,
     "unmappedFiles": 0,
     "unresolvedImports": 0
   },
   "modules": {
     "identity": {
-      "importsOut": 39,
-      "importsIn": 134,
-      "wrongDirectionImports": 11,
-      "foreignTables": 57,
+      "importsOut": 35,
+      "importsIn": 114,
+      "wrongDirectionImports": 8,
+      "foreignTables": 52,
       "foreignFunctions": 0,
       "foreignEmbeds": 0,
       "serviceKeyFiles": 0
     },
     "access": {
-      "importsOut": 1,
-      "importsIn": 130,
+      "importsOut": 4,
+      "importsIn": 108,
       "wrongDirectionImports": 0,
       "foreignTables": 0,
       "foreignFunctions": 0,
@@ -31,28 +31,28 @@
       "serviceKeyFiles": 0
     },
     "tenancy": {
-      "importsOut": 30,
-      "importsIn": 90,
-      "wrongDirectionImports": 11,
-      "foreignTables": 2,
+      "importsOut": 29,
+      "importsIn": 86,
+      "wrongDirectionImports": 10,
+      "foreignTables": 3,
       "foreignFunctions": 0,
       "foreignEmbeds": 0,
       "serviceKeyFiles": 0
     },
     "notifications": {
-      "importsOut": 9,
+      "importsOut": 8,
       "importsIn": 38,
-      "wrongDirectionImports": 5,
-      "foreignTables": 10,
+      "wrongDirectionImports": 4,
+      "foreignTables": 9,
       "foreignFunctions": 0,
       "foreignEmbeds": 0,
       "serviceKeyFiles": 0
     },
     "files": {
-      "importsOut": 7,
-      "importsIn": 5,
-      "wrongDirectionImports": 7,
-      "foreignTables": 7,
+      "importsOut": 0,
+      "importsIn": 0,
+      "wrongDirectionImports": 0,
+      "foreignTables": 0,
       "foreignFunctions": 0,
       "foreignEmbeds": 0,
       "serviceKeyFiles": 0
@@ -68,7 +68,7 @@
     },
     "telemetry": {
       "importsOut": 2,
-      "importsIn": 14,
+      "importsIn": 11,
       "wrongDirectionImports": 0,
       "foreignTables": 1,
       "foreignFunctions": 0,
@@ -85,7 +85,7 @@
       "serviceKeyFiles": 0
     },
     "kernel": {
-      "importsOut": 2,
+      "importsOut": 5,
       "importsIn": 0,
       "wrongDirectionImports": 2,
       "foreignTables": 0,
@@ -94,8 +94,8 @@
       "serviceKeyFiles": 0
     },
     "directory": {
-      "importsOut": 70,
-      "importsIn": 25,
+      "importsOut": 67,
+      "importsIn": 24,
       "wrongDirectionImports": 28,
       "foreignTables": 26,
       "foreignFunctions": 0,
@@ -104,7 +104,7 @@
     },
     "staff": {
       "importsOut": 17,
-      "importsIn": 11,
+      "importsIn": 7,
       "wrongDirectionImports": 2,
       "foreignTables": 6,
       "foreignFunctions": 0,
@@ -112,26 +112,26 @@
       "serviceKeyFiles": 3
     },
     "classes": {
-      "importsOut": 25,
-      "importsIn": 82,
-      "wrongDirectionImports": 12,
-      "foreignTables": 34,
+      "importsOut": 16,
+      "importsIn": 50,
+      "wrongDirectionImports": 3,
+      "foreignTables": 32,
       "foreignFunctions": 0,
       "foreignEmbeds": 0,
       "serviceKeyFiles": 5
     },
     "calendar": {
-      "importsOut": 32,
-      "importsIn": 50,
-      "wrongDirectionImports": 13,
-      "foreignTables": 38,
-      "foreignFunctions": 3,
-      "foreignEmbeds": 2,
-      "serviceKeyFiles": 4
+      "importsOut": 0,
+      "importsIn": 0,
+      "wrongDirectionImports": 0,
+      "foreignTables": 2,
+      "foreignFunctions": 0,
+      "foreignEmbeds": 0,
+      "serviceKeyFiles": 0
     },
     "admissions": {
       "importsOut": 34,
-      "importsIn": 23,
+      "importsIn": 22,
       "wrongDirectionImports": 9,
       "foreignTables": 31,
       "foreignFunctions": 0,
@@ -148,53 +148,53 @@
       "serviceKeyFiles": 5
     },
     "curriculum": {
-      "importsOut": 41,
-      "importsIn": 24,
-      "wrongDirectionImports": 5,
-      "foreignTables": 8,
+      "importsOut": 17,
+      "importsIn": 0,
+      "wrongDirectionImports": 1,
+      "foreignTables": 0,
       "foreignFunctions": 0,
       "foreignEmbeds": 0,
-      "serviceKeyFiles": 14
+      "serviceKeyFiles": 7
     },
     "work": {
-      "importsOut": 48,
-      "importsIn": 10,
-      "wrongDirectionImports": 13,
-      "foreignTables": 20,
+      "importsOut": 0,
+      "importsIn": 0,
+      "wrongDirectionImports": 0,
+      "foreignTables": 0,
       "foreignFunctions": 0,
       "foreignEmbeds": 0,
-      "serviceKeyFiles": 9
+      "serviceKeyFiles": 0
     },
     "progress": {
-      "importsOut": 27,
-      "importsIn": 15,
-      "wrongDirectionImports": 7,
-      "foreignTables": 22,
-      "foreignFunctions": 0,
-      "foreignEmbeds": 0,
-      "serviceKeyFiles": 3
-    },
-    "weekly-theme": {
-      "importsOut": 19,
-      "importsIn": 12,
-      "wrongDirectionImports": 2,
-      "foreignTables": 3,
-      "foreignFunctions": 0,
-      "foreignEmbeds": 0,
-      "serviceKeyFiles": 3
-    },
-    "whiteboard": {
-      "importsOut": 12,
-      "importsIn": 5,
-      "wrongDirectionImports": 3,
-      "foreignTables": 18,
+      "importsOut": 7,
+      "importsIn": 1,
+      "wrongDirectionImports": 0,
+      "foreignTables": 4,
       "foreignFunctions": 0,
       "foreignEmbeds": 0,
       "serviceKeyFiles": 2
     },
+    "weekly-theme": {
+      "importsOut": 0,
+      "importsIn": 0,
+      "wrongDirectionImports": 0,
+      "foreignTables": 0,
+      "foreignFunctions": 0,
+      "foreignEmbeds": 0,
+      "serviceKeyFiles": 0
+    },
+    "whiteboard": {
+      "importsOut": 0,
+      "importsIn": 0,
+      "wrongDirectionImports": 0,
+      "foreignTables": 0,
+      "foreignFunctions": 0,
+      "foreignEmbeds": 0,
+      "serviceKeyFiles": 0
+    },
     "attendance": {
-      "importsOut": 33,
-      "importsIn": 8,
+      "importsOut": 31,
+      "importsIn": 7,
       "wrongDirectionImports": 6,
       "foreignTables": 25,
       "foreignFunctions": 0,
@@ -203,15 +203,15 @@
     },
     "safety": {
       "importsOut": 7,
-      "importsIn": 20,
+      "importsIn": 19,
       "wrongDirectionImports": 2,
       "foreignTables": 9,
       "foreignFunctions": 0,
       "foreignEmbeds": 0,
-      "serviceKeyFiles": 2
+      "serviceKeyFiles": 1
     },
     "care-feed": {
-      "importsOut": 15,
+      "importsOut": 17,
       "importsIn": 0,
       "wrongDirectionImports": 3,
       "foreignTables": 10,
@@ -238,22 +238,22 @@
       "serviceKeyFiles": 6
     },
     "messaging": {
-      "importsOut": 22,
-      "importsIn": 6,
-      "wrongDirectionImports": 4,
-      "foreignTables": 32,
+      "importsOut": 20,
+      "importsIn": 5,
+      "wrongDirectionImports": 3,
+      "foreignTables": 34,
       "foreignFunctions": 0,
       "foreignEmbeds": 0,
-      "serviceKeyFiles": 11
+      "serviceKeyFiles": 10
     },
     "newsletters": {
-      "importsOut": 35,
+      "importsOut": 23,
       "importsIn": 0,
-      "wrongDirectionImports": 6,
-      "foreignTables": 12,
+      "wrongDirectionImports": 3,
+      "foreignTables": 17,
       "foreignFunctions": 0,
       "foreignEmbeds": 0,
-      "serviceKeyFiles": 4
+      "serviceKeyFiles": 5
     },
     "web-shell": {
       "importsOut": 24,
@@ -265,28 +265,28 @@
       "serviceKeyFiles": 0
     },
     "role-homes": {
-      "importsOut": 68,
-      "importsIn": 32,
+      "importsOut": 38,
+      "importsIn": 15,
       "wrongDirectionImports": 0,
-      "foreignTables": 43,
+      "foreignTables": 31,
       "foreignFunctions": 0,
       "foreignEmbeds": 1,
-      "serviceKeyFiles": 7
+      "serviceKeyFiles": 5
     },
     "copilot": {
-      "importsOut": 42,
+      "importsOut": 29,
       "importsIn": 1,
       "wrongDirectionImports": 1,
-      "foreignTables": 67,
-      "foreignFunctions": 1,
+      "foreignTables": 46,
+      "foreignFunctions": 0,
       "foreignEmbeds": 1,
       "serviceKeyFiles": 2
     },
     "admin-console": {
-      "importsOut": 22,
+      "importsOut": 26,
       "importsIn": 1,
       "wrongDirectionImports": 0,
-      "foreignTables": 57,
+      "foreignTables": 53,
       "foreignFunctions": 0,
       "foreignEmbeds": 0,
       "serviceKeyFiles": 6
