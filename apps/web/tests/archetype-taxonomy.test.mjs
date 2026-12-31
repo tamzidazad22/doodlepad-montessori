@@ -430,9 +430,8 @@ test('Dashboard page integrates archetype model pill, dynamic telemetry, and voc
     'Quick actions adapted by archetype and visibility',
   )
 
-  // Today Rhythm vocabulary
-  assert.ok(dashboardContent.includes('taxonomy.groupLabel'), 'Rhythm uses dynamic group label')
-  assert.ok(dashboardContent.includes('taxonomy.scheduleLabel'), 'Rhythm uses dynamic schedule label')
+  // The session-based "Today" rhythm was removed; the Montessori daily rhythm returns in Phase 2.
+  assert.ok(!dashboardContent.includes('learning_sessions'), 'Dashboard no longer reads scheduled sessions')
 })
 
 test('Settings explains the effects of switching models and individual features', () => {

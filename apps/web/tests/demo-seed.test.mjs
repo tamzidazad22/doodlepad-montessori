@@ -522,20 +522,17 @@ test('no code path in the seed can send email or call a mail-sending auth method
 
 const libs = loadPureLibs()
 const report = libs.reportData
-const classesLib = loadTypescript(file('src/lib/classes.ts'), { './curriculum': libs.curriculum })
+const classesLib = loadTypescript(file('src/lib/classes.ts'))
 const billingProfile = loadTypescript(file('src/lib/family-billing-profile.ts'), { '@/lib/billing': libs.billing })
 
-test('generated classes and sessions satisfy the product validators', () => {
+test('generated classes satisfy the class validator', () => {
   const plan = buildDemoPlan(NOW)
   const userIds = Object.fromEntries(Object.keys(ACCOUNTS).map((k) => [k, randomUUID()]))
   const rows = buildCoreRows(plan, userIds)
   for (const c of rows.school_classes) {
-    const draft = classesLib.validateClass({ ...c, assignments: c.assignments })
+    const draft = classesLib.validateClass(c)
     assert.ok(draft.guide_ids.length >= 1)
-    assert.equal(draft.assignments.length, c.assignments.length)
   }
-  // Only the demo teacher or a guide in the class may lead a session; one plan per subject per class.
-  for (const s of plan.sessions) libs.learningWorkflow.validateSession(sessionPayload(plan, s, userIds))
   const staffIds = new Set(rows.staff_members.map((s) => s.id))
   assert.ok(rows.school_classes.every((c) => c.guide_ids.every((g) => staffIds.has(g))))
   assert.ok(rows.school_classes.every((c) => c.assignments.every((a) => a.approach === 'together' && a.overrides.length === 0)))

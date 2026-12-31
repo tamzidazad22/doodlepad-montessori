@@ -1,43 +1,16 @@
 // Pure helpers for the parent portal: what to show a family and how to word it.
 
-export type PortalSession = {
-  id: string
-  class_id: string
-  student_ids: string[]
-  starts_at: string
-  ends_at: string
-  timezone: string
-  status: 'planned' | 'completed' | 'cancelled'
-  title: string
-  class_name: string
-  resources?: any[]
-  materials?: string
-  meet_url?: string
-}
-
 export type PortalAttendance = {
   student_id: string
-  session_id: string
+  /** The school day (yyyy-mm-dd) this mark is for. */
+  date: string
   attendance: 'unknown' | 'present' | 'absent' | 'late' | 'excused'
+  /** Sort key: the day at midnight UTC. */
   starts_at: string
 }
 
 export function greeting(hour: number) {
   return hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'
-}
-
-/** The first session for this child that has not finished yet and was not cancelled. */
-export function nextSession(sessions: PortalSession[], studentId: string, now = new Date()) {
-  return (
-    sessions
-      .filter(
-        (s) =>
-          s.student_ids.includes(studentId) &&
-          s.status === 'planned' &&
-          new Date(s.ends_at) > now,
-      )
-      .sort((a, b) => a.starts_at.localeCompare(b.starts_at))[0] ?? null
-  )
 }
 
 const dayKey = (iso: string, timeZone: string) =>
@@ -77,8 +50,8 @@ export function timeRange(startIso: string, endIso: string, timeZone: string) {
 }
 
 /**
- * Recent attendance for one child. Sessions where attendance was never recorded ("unknown") are
- * left out, so the count only covers sessions the teacher actually marked. Late counts as attended.
+ * Recent attendance for one child. Days where attendance was never recorded ("unknown") are
+ * left out, so the count only covers days the school actually marked. Late counts as attended.
  */
 export function attendanceSummary(records: PortalAttendance[], studentId: string, limit = 10) {
   const marked = records

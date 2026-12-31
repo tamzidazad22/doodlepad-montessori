@@ -54,7 +54,7 @@ async function parentBadges(admin: SupabaseClient, user: User): Promise<Badges> 
     : { data: [] }
   const classIds = (classRows ?? []).map((c) => c.id as string)
 
-  const [announcements, updates, invoices] = await Promise.all([
+  const [announcements, invoices] = await Promise.all([
     schoolIds.length
       ? admin
           .from('announcements')
@@ -65,13 +65,6 @@ async function parentBadges(admin: SupabaseClient, user: User): Promise<Badges> 
           .gt('created_at', messagesSince)
           .limit(100)
       : { data: [] },
-    childIds.length
-      ? admin
-          .from('family_learning_updates')
-          .select('id', { count: 'exact', head: true })
-          .in('student_id', childIds)
-          .gt('published_at', messagesSince)
-      : { count: 0, error: null },
     billingEnabled
       ? admin
           .from('invoices')
@@ -85,7 +78,7 @@ async function parentBadges(admin: SupabaseClient, user: User): Promise<Badges> 
     (a) => !isExpired(a),
   ).length
   return {
-    messages: newAnnouncements + countOf(updates as { count: number | null; error: unknown }),
+    messages: newAnnouncements,
     billing: countOf(invoices),
   }
 }

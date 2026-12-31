@@ -25,7 +25,7 @@ import StateLicensingPacket from '@/components/students/StateLicensingPacket'
 import type { FieldTripStudent } from '@/lib/field-trip-server'
 import type { EmergencySheetData } from '@/lib/emergency-sheet'
 import { buildCentralRecord } from '@/lib/central-student-record'
-import { addDays } from '@/lib/week-calendar'
+import { addDays } from '@/lib/time-zone'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import {
   Users,

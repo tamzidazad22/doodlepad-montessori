@@ -3,7 +3,7 @@ import { defineTool } from '../define-tool'
 import type { PreviewResult } from '../types'
 import { buildDraftInvoicesCard } from '@/lib/copilot/tools'
 import type { ToolContext } from '@/lib/copilot/context'
-import { isUuid } from '@/lib/curriculum'
+import { isUuid } from '@/lib/uuid'
 import { toolFailure, type ToolRunResult } from './result'
 
 /** What the model supplies. School and user identity come from the context only. */
@@ -13,7 +13,7 @@ export const draftInvoicesInput = z.object({
   baseTuition: z.number().min(0).max(1_000_000).optional().describe('Base tuition amount in the school currency, before discounts. Ask the user if unknown.'),
   discountType: z.enum(['none', 'military', 'sliding_scale']).optional().describe('Discount kind. Omit to use the family billing profile.'),
   discountPercent: z.number().min(0).max(100).optional().describe('Discount percentage, 0 to 100.'),
-  voucherProgram: z.enum(['none', 'ma_eec', 'fl_step_up_pep', 'fl_fes_ua', 'custom']).optional().describe('Voucher program, if the user mentioned one.'),
+  voucherProgram: z.enum(['none', 'ma_eec', 'custom']).optional().describe('Voucher program, if the user mentioned one.'),
   voucherAmount: z.number().min(0).max(1_000_000).optional().describe('Voucher credit amount.'),
   voucherName: z.string().optional().describe('Display name of the voucher.'),
 })

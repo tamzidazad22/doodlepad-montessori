@@ -6,8 +6,8 @@ import { findActiveOperatorSchoolId } from '@/lib/auth/operator'
 import { getPrimarySchoolIdForUser } from '@/lib/school-context'
 import { getTeacherWorkspace } from '@/lib/portal-server'
 import { ROLL_CALL_STATUSES, schoolToday } from '@/lib/attendance-timeclock'
-import { zonedIso } from '@/lib/learning-workflow'
-import { isDateString } from '@/lib/week-calendar'
+import { zonedIso } from '@/lib/time-zone'
+import { isDateString } from '@/lib/time-zone'
 import { detectArchetype, normalizeModuleVisibility } from '@/lib/modules'
 import {
   type AdvanceAbsence,

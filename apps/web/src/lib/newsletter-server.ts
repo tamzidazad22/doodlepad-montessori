@@ -1,29 +1,22 @@
 import 'server-only'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { isVersionConflictCode } from '@/lib/db-errors'
-import { getSchoolTimeZone } from '@/lib/school-week'
-import { addDays, localDateTime } from '@/lib/week-calendar'
-import { listThemes } from '@/lib/weekly-theme-server'
+import { getSchoolTimeZone } from '@/lib/school-time-zone'
 import { isNewsletterId } from '@/lib/newsletter-access'
-import { rangeError, type DraftSession, type DraftSkill, type Newsletter, type NewsletterInput, type NewsletterSummary } from '@/lib/newsletter'
-import { parseTargetAudiences, parseTargetGroupIds, parseTargetProgramIds, parseTargetMemberEmails, type ExternalAudienceTag, type TargetAudienceKey, type ProgramMember } from '@/lib/external-audience'
+import { rangeError, type Newsletter, type NewsletterInput, type NewsletterSummary } from '@/lib/newsletter'
+import { parseTargetAudiences, parseTargetGroupIds, type ExternalAudienceTag, type TargetAudienceKey } from '@/lib/external-audience'
 import { getProspectiveInquiryEmails, listSchoolAudienceGroups, listSchoolSubscribers } from '@/lib/newsletter-subscribers-server'
-import type { WeeklyTheme } from '@/lib/weekly-theme'
 
 // Tenant-scoped newsletter data access (NL-1). Callers must already have authorized the actor
 // (see newsletter-access.ts: operators only). The admin client bypasses RLS, so every query filters by
 // school_id. Until supabase/migrations/20261207_newsletters.sql is applied the table does not exist:
-// reads answer 503 with a plain message, and gatherNewsletterInputs never throws for a missing table.
+// reads answer 503 with a plain message.
 //
-// PRIVACY: gatherNewsletterInputs returns class-level facts only. Student ids, names, attendance and
-// private notes are never selected into the values it returns.
+// PRIVACY: only family email addresses leave this module for sending, never student ids or names.
 
 type Admin = ReturnType<typeof createAdminClient>
 const admin = (): Admin => createAdminClient()
 const LIST_LIMIT = 200
-const SESSION_LIMIT = 2000
-const RECORD_LIMIT = 10000
-const SCORE_LIMIT = 5000
 const CHUNK = 100
 
 export type NewsletterFailure = { ok: false; error: string; status: number }
@@ -224,17 +217,13 @@ export async function resolveNewsletterAudienceRecipients(
   classId: string | null,
   targetAudiences?: TargetAudienceKey[],
   targetGroupIds?: string[],
-  targetProgramIds?: string[],
-  targetProgramMemberEmails?: string[],
 ): Promise<NewsletterRecipients | NewsletterFailure> {
   const db = admin()
   const groupIds = parseTargetGroupIds(targetGroupIds)
-  const programIds = parseTargetProgramIds(targetProgramIds)
-  const programMemberEmails = parseTargetMemberEmails(targetProgramMemberEmails)
   const audiences =
     targetAudiences && targetAudiences.length > 0
       ? parseTargetAudiences(targetAudiences)
-      : groupIds.length > 0 || programIds.length > 0
+      : groupIds.length > 0
         ? ([] as TargetAudienceKey[])
         : (['enrolled'] as TargetAudienceKey[])
   const includeEnrolled = audiences.includes('enrolled')
@@ -276,11 +265,6 @@ export async function resolveNewsletterAudienceRecipients(
     if (failed) return { ok: false, error: 'The families could not be loaded.', status: 500 }
   }
 
-  if (programIds.length > 0) {
-    const progRows = await resolveProgramAudienceRows(schoolId, programIds, programMemberEmails)
-    rows.push(...progRows)
-  }
-
   if (externalTags.size > 0) {
     const { subscribers } = await listSchoolSubscribers(schoolId)
     for (const sub of subscribers) {
@@ -315,188 +299,8 @@ export async function resolveNewsletterAudienceRecipients(
 
 
 
-// ---------------------------------------------------------------------------------------------
-// Auto-fill inputs
-
-export type NewsletterInputs = {
-  themes: WeeklyTheme[]
-  sessions: DraftSession[]
-  skills: DraftSkill[]
-}
-
 const chunks = <T,>(items: readonly T[], size: number): T[][] => {
   const out: T[][] = []
   for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size))
   return out
-}
-
-/** Reads a table; a missing table gives an empty result, any other failure is logged and also gives empty. */
-function rowsOrEmpty<T>(res: { data: unknown; error: DbError }, label: string): T[] {
-  if (res.error) {
-    if (!isMissingSchema(res.error)) console.error(`Newsletter auto-fill: ${label} could not be loaded:`, res.error.message)
-    return []
-  }
-  return (res.data ?? []) as T[]
-}
-
-/**
- * Loads the class-level facts for buildNewsletterDraft over from..to (school-local dates): weekly
- * themes, activity titles of sessions that were not cancelled, and skill or goal names with counts.
- * Missing optional tables (weekly_themes, gradebook) give empty arrays; this never throws for them.
- */
-export async function gatherNewsletterInputs(
-  schoolId: string,
-  options: { from: string; to: string; classId?: string | null },
-): Promise<NewsletterInputs> {
-  const empty: NewsletterInputs = { themes: [], sessions: [], skills: [] }
-  if (rangeError({ from: options.from, to: options.to })) return empty
-  const { from, to } = options
-  const classId = options.classId || null
-
-  let themes: WeeklyTheme[] = []
-  try {
-    themes = await listThemes(schoolId, { from, to, classId })
-  } catch {
-    themes = []
-  }
-
-  const db = admin()
-  let timeZone = 'UTC'
-  try {
-    timeZone = await getSchoolTimeZone(db, schoolId)
-  } catch {
-    timeZone = 'UTC'
-  }
-
-  // Sessions: filter the instant by a padded window, then keep those whose school-local date is in range.
-  let sessionQuery = db
-    .from('learning_sessions')
-    .select('id,class_id,starts_at,activity_snapshot')
-    .eq('school_id', schoolId)
-    .neq('status', 'cancelled')
-    .gte('starts_at', `${addDays(from, -1)}T00:00:00Z`)
-    .lt('starts_at', `${addDays(to, 2)}T00:00:00Z`)
-  if (classId) sessionQuery = sessionQuery.eq('class_id', classId)
-  const sessionRows = rowsOrEmpty<{
-    id: string
-    class_id: string
-    starts_at: string
-    activity_snapshot: { title?: unknown } | null
-  }>(await sessionQuery.order('starts_at').limit(SESSION_LIMIT), 'sessions')
-
-  const inRange = sessionRows
-    .map((s) => ({ ...s, date: localDateTime(s.starts_at, timeZone).date }))
-    .filter((s) => s.date >= from && s.date <= to)
-
-  const classNames = new Map<string, string>()
-  if (inRange.length) {
-    let classQuery = db.from('school_classes').select('id,name').eq('school_id', schoolId)
-    if (classId) classQuery = classQuery.eq('id', classId)
-    for (const c of rowsOrEmpty<{ id: string; name: string }>(await classQuery.limit(1000), 'classes'))
-      classNames.set(c.id, c.name)
-  }
-
-  const sessions: DraftSession[] = []
-  for (const s of inRange) {
-    const title = s.activity_snapshot && typeof s.activity_snapshot.title === 'string' ? s.activity_snapshot.title : ''
-    if (title.trim()) sessions.push({ date: s.date, className: classNames.get(s.class_id) ?? '', title })
-  }
-
-  // Skills: goal text from the learning records of those sessions, counted. student_id is never selected.
-  const goalCounts = new Map<string, number>()
-  const sessionIds = inRange.map((s) => s.id)
-  for (const ids of chunks(sessionIds, CHUNK)) {
-    const records = rowsOrEmpty<{ goal_refs: unknown }>(
-      await db.from('learning_records').select('goal_refs').eq('school_id', schoolId).in('session_id', ids).limit(RECORD_LIMIT),
-      'records',
-    )
-    for (const r of records) {
-      if (!Array.isArray(r.goal_refs)) continue
-      for (const g of r.goal_refs) {
-        if (typeof g !== 'string' || !g.trim()) continue
-        const key = g.trim()
-        goalCounts.set(key, (goalCounts.get(key) ?? 0) + 1)
-      }
-    }
-  }
-  const skills: DraftSkill[] = [...goalCounts].map(([name, count]) => ({ name, count }))
-
-  // Gradebook skills assessed in the range: skill name and number of scores only. Silent if the tables are missing.
-  let scoreQuery = db
-    .from('gradebook_scores')
-    .select('skill_id')
-    .eq('school_id', schoolId)
-    .gte('assessed_on', from)
-    .lte('assessed_on', to)
-  if (classId) scoreQuery = scoreQuery.eq('class_id', classId)
-  const scores = rowsOrEmpty<{ skill_id: string }>(await scoreQuery.limit(SCORE_LIMIT), 'gradebook scores')
-  if (scores.length) {
-    const perSkill = new Map<string, number>()
-    for (const s of scores) perSkill.set(s.skill_id, (perSkill.get(s.skill_id) ?? 0) + 1)
-    for (const ids of chunks([...perSkill.keys()], CHUNK)) {
-      const names = rowsOrEmpty<{ id: string; name: string }>(
-        await db.from('gradebook_skills').select('id,name').eq('school_id', schoolId).in('id', ids).limit(CHUNK),
-        'gradebook skills',
-      )
-      for (const n of names) skills.push({ name: n.name, count: perSkill.get(n.id) ?? 0 })
-    }
-  }
-
-  return { themes, sessions, skills }
-}
-
-// ---------------------------------------------------------------------------------------------
-// Program Audience Resolution
-
-export type { ProgramMember }
-
-const PROGRAM_ROSTER_COLUMNS = 'id,student_ids'
-
-export async function resolveProgramAudienceRows(
-  schoolId: string,
-  programIds: string[],
-  allowedAddresses: string[],
-): Promise<Array<{ email: string }>> {
-  const db = admin()
-  const { data: progClasses } = await db
-    .from('school_classes')
-    .select(PROGRAM_ROSTER_COLUMNS)
-    .eq('school_id', schoolId)
-    .eq('archived', false)
-    .in('program_id', programIds)
-  const studentIds = new Set<string>()
-  for (const c of (progClasses ?? []) as { student_ids: string[] | null }[]) {
-    for (const sid of c.student_ids ?? []) {
-      if (typeof sid === 'string' && sid) studentIds.add(sid)
-    }
-  }
-  const familyIds = new Set<string>()
-  for (const ids of chunks([...studentIds], CHUNK)) {
-    const kids = await db
-      .from('students')
-      .select('family_id')
-      .eq('school_id', schoolId)
-      .eq('status', 'active')
-      .in('id', ids)
-    for (const k of (kids.data ?? []) as { family_id: string | null }[]) {
-      if (k.family_id) familyIds.add(k.family_id)
-    }
-  }
-  const rows: Array<{ email: string }> = []
-  for (const ids of chunks([...familyIds], CHUNK)) {
-    const fams = await db
-      .from('families')
-      .select('email')
-      .eq('school_id', schoolId)
-      .eq('status', 'active')
-      .in('id', ids)
-    for (const f of (fams.data ?? []) as { email: unknown }[]) {
-      if (typeof f.email === 'string' && f.email.includes('@')) {
-        rows.push({ email: f.email.trim().toLowerCase() })
-      }
-    }
-  }
-  const allowed = allowedAddresses.length > 0 ? new Set(allowedAddresses) : null
-  if (!allowed) return rows
-  return rows.filter((r) => allowed.has(r.email))
 }

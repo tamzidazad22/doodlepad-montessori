@@ -10,14 +10,14 @@ import { loadTypescript } from './helpers/load-typescript.mjs'
 const file = (p) => fileURLToPath(new URL(`../${p}`, import.meta.url))
 const src = (p) => readFileSync(file(p), 'utf8').replace(/\r\n/g, '\n')
 
-const calendar = loadTypescript(file('src/lib/week-calendar.ts'))
-const nl = loadTypescript(file('src/lib/newsletter.ts'), { '@/lib/week-calendar': calendar })
+const calendar = loadTypescript(file('src/lib/time-zone.ts'))
+const nl = loadTypescript(file('src/lib/newsletter.ts'), { '@/lib/time-zone': calendar })
 const access = loadTypescript(file('src/lib/newsletter-access.ts'), { '@/lib/newsletter': nl })
 const templates = loadTypescript(file('src/lib/email-templates.ts'))
 const mail = loadTypescript(file('src/lib/newsletter-email.ts'), {
   '@/lib/email-templates': templates,
   '@/lib/newsletter': nl,
-  '@/lib/week-calendar': calendar,
+  '@/lib/time-zone': calendar,
 })
 const parent = loadTypescript(file('src/lib/parent-newsletters.ts'))
 const roles = loadTypescript(file('src/lib/auth/roles.ts'))

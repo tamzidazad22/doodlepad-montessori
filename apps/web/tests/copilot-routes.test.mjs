@@ -185,8 +185,8 @@ test('model failure falls back to the offline path with the same response shape 
 test('no model configured uses the offline path, including offline action cards', async () => {
   const route = loadCopilotRoute({ admin: makeAdmin(), user: operator, model: null })
   await withWarnings(async (warnings) => {
-    const res = await post(route, { message: 'Set up starter curriculum' })
-    assert.equal(res.body.actionCard.type, 'setup_curriculum')
+    const res = await post(route, { message: 'Draft form template for field trip waiver' })
+    assert.equal(res.body.actionCard.type, 'draft_form_template')
     assert.ok(warnings.some((w) => /offline fallback: no_model/.test(w)))
   })
   assert.equal(route.spy.agentCalls.length, 0)
@@ -360,11 +360,14 @@ test('execute with the real registry: a foreign schoolId in the payload cannot r
 test('every registered action id the UI can confirm resolves in the default registry', () => {
   const { createDefaultRegistry } = loadCopilotRegistry()
   const registry = createDefaultRegistry()
-  for (const id of ['draft_invoices', 'quick_enroll', 'schedule_session', 'setup_curriculum', 'draft_form_template', 'setup_school_suite']) {
+  for (const id of ['draft_invoices', 'quick_enroll', 'draft_form_template', 'setup_school_suite']) {
     assert.equal(registry.get(id)?.kind, 'write', id)
   }
   const names = registry.list().map((t) => t.name)
-  for (const required of ['draft_invoices', 'quick_enroll', 'schedule_session', 'setup_curriculum', 'draft_form_template', 'setup_school_suite', 'summarize_payroll_hours', 'query_state', 'missing_forms', 'generate_image', 'find_student_or_family', 'list_classes', 'list_activities', 'get_child_report', 'summarize_schedule']) {
+  for (const removed of ['schedule_session', 'setup_curriculum', 'list_activities', 'list_curriculum_plans', 'summarize_schedule']) {
+    assert.equal(registry.get(removed), undefined, `${removed} was removed`)
+  }
+  for (const required of ['draft_invoices', 'quick_enroll', 'draft_form_template', 'setup_school_suite', 'summarize_payroll_hours', 'query_state', 'missing_forms', 'generate_image', 'find_student_or_family', 'list_classes', 'get_child_report']) {
     assert.ok(names.includes(required), `registry is missing ${required}`)
   }
   assert.equal(new Set(names).size, names.length, 'tool names are unique')

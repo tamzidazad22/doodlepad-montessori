@@ -9,12 +9,11 @@ import ParentCoursesClient from './ParentCoursesClient'
 export default async function CoursesPage() {
   const user = await getRequestUser()
   const role = getUserRole(user)
-  if (!isOperatorRole(role)) redirect('/curriculum')
+  if (!isOperatorRole(role)) redirect('/dashboard')
 
   const { moduleVisibility } = await getPrimarySchoolContextForUser(user, role)
-  const isMicroschool = moduleVisibility?.school_model === 'microschool' || moduleVisibility?.school_model === 'hybrid_microschool'
   const hasParentEducation = moduleVisibility?.['curriculum.parent_education'] !== false
-  if (!isMicroschool && !hasParentEducation) redirect('/curriculum')
+  if (!hasParentEducation) redirect('/dashboard')
 
   const admin = createAdminClient()
   const schoolId = await getPrimarySchoolIdForUser(user, role)

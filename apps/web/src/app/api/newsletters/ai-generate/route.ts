@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { GoogleGenerativeAI } from '@google/generative-ai'
 import { BAD_BODY, errorResponse, newsletterContext, readBody, serverError } from '@/lib/newsletter-route'
 import { MAX_BODY_LENGTH, MAX_HEADING_LENGTH, MAX_IMAGE_CAPTION_LENGTH, MAX_SECTIONS, MAX_TITLE_LENGTH, type NewsletterSection } from '@/lib/newsletter'
-import { formatRange } from '@/lib/week-calendar'
+import { formatRange } from '@/lib/time-zone'
 
 // POST /api/newsletters/ai-generate { prompt, fileDescriptions?, classId?, dateFrom?, dateTo?, schoolName? }
 //   -> { title, sections: [{ id, kind: 'text', heading, body, imageUrl?, imageCaption? }], source: 'ai' | 'fallback' }

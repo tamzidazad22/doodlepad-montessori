@@ -10,8 +10,8 @@ import { loadTypescript } from './helpers/load-typescript.mjs'
 const file = (p) => fileURLToPath(new URL(`../${p}`, import.meta.url))
 const src = (p) => readFileSync(file(p), 'utf8').replace(/\r\n/g, '\n')
 
-const calendar = loadTypescript(file('src/lib/week-calendar.ts'))
-const s = loadTypescript(file('src/lib/newsletter-schedule.ts'), { '@/lib/week-calendar': calendar })
+const calendar = loadTypescript(file('src/lib/time-zone.ts'))
+const s = loadTypescript(file('src/lib/newsletter-schedule.ts'), { '@/lib/time-zone': calendar })
 
 const TORONTO = 'America/Toronto'
 const ID = '11111111-1111-4111-8111-111111111111'
@@ -248,7 +248,7 @@ test('schedule route publishes only after the newsletter schedule is persisted',
       scheduleNewsletterTrigger: async (params) => calls.push(['publish', params]),
     },
     '@/lib/email': { emailConfigured: () => true },
-    '@/lib/school-week': { getSchoolTimeZone: async () => TORONTO },
+    '@/lib/school-time-zone': { getSchoolTimeZone: async () => TORONTO },
     '@/lib/site-origin': { siteOrigin: () => 'https://montessori.doodlepad.ai' },
   })
 

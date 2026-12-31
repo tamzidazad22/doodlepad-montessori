@@ -77,12 +77,11 @@ test('operator context includes school-wide data and unpaid totals', async () =>
       { id: 'f2', name: 'b@x.com', email: 'b@x.com', notes: null },
     ],
     activeClasses: [{ id: 'c1', name: 'Oaks', studentIds: ['s1'], guideIds: ['g1'] }],
-    curriculumPlans: [{ id: 'p1', title: 'Plan', subjectId: 'sub', units: [] }],
     invoicesCount: 3,
     unpaidInvoicesCount: 2,
     unpaidTotal: 30.31,
   })
-  assert.deepEqual(log.map((q) => q.table).sort(), ['curriculum_plans', 'families', 'invoices', 'school_classes', 'schools'])
+  assert.deepEqual(log.map((q) => q.table).sort(), ['families', 'invoices', 'school_classes', 'schools'])
 })
 
 test('operator school defaults apply when the school row is missing', async () => {
@@ -103,7 +102,7 @@ test('teacher context uses workspace classes and excludes school-wide data', asy
   assert.equal(calls.workspace, 1)
   assert.deepEqual(ctx.school.activeClasses, [{ id: 'w1', name: 'Assigned', studentIds: [], guideIds: [] }])
   assert.deepEqual(ctx.school.families, [])
-  assert.deepEqual(ctx.school.curriculumPlans, [])
+  assert.equal('curriculumPlans' in ctx.school, false)
   assert.equal(ctx.school.invoicesCount, 0)
   assert.equal(ctx.school.unpaidInvoicesCount, 0)
   assert.equal(ctx.school.unpaidTotal, 0)

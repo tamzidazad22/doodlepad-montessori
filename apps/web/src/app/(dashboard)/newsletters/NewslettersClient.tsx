@@ -40,7 +40,7 @@ import {
   type NewsletterSection,
 } from '@/lib/newsletter'
 import { CAMPAIGN_TEMPLATES, type CampaignTemplate } from '@/lib/newsletter-templates'
-import { formatRange } from '@/lib/week-calendar'
+import { formatRange } from '@/lib/time-zone'
 import {
   formatScheduledFor,
   MAX_SCHEDULE_DAYS,
@@ -49,7 +49,6 @@ import {
   validateSchedule,
   zoneLabel,
 } from '@/lib/newsletter-schedule'
-import type { NewsletterSettings } from '@/lib/newsletter-settings'
 import {
   AUDIENCE_TAG_LABELS,
   TARGET_AUDIENCE_OPTIONS,
@@ -58,7 +57,6 @@ import {
   type ExternalContact,
   type TargetAudienceKey,
 } from '@/lib/external-audience'
-import NewsletterSectionSettings from './NewsletterSectionSettings'
 import SubscribersAndSegmentsPanel, { type DatabaseContact, type SubscriberCounts } from './SubscribersAndSegmentsPanel'
 import { RichContentEditor } from '@/components/ui/RichContentEditor'
 import { RichContentRenderer } from '@/components/ui/RichContentRenderer'
@@ -222,7 +220,6 @@ export default function NewslettersClient({
   today,
   schoolId = '',
   schoolName,
-  initialSettings,
   timeZone,
   scheduleAvailable,
 }: {
@@ -230,13 +227,11 @@ export default function NewslettersClient({
   today: string
   schoolId?: string
   schoolName: string
-  initialSettings: NewsletterSettings
   /** The school's time zone: scheduled times are read and shown in it. */
   timeZone: string
   /** False until the schedule migration is applied; the Schedule send option is then hidden. */
   scheduleAvailable: boolean
 }) {
-  const [sectionSettings, setSectionSettings] = useState(initialSettings)
   const uid = useId()
   const [screen, setScreen] = useState<Screen>({ kind: 'list' })
   const [listTab, setListTab] = useState<ListTab>('newsletters')
@@ -1389,7 +1384,7 @@ export default function NewslettersClient({
               />
               <span className="block text-sm font-bold text-[var(--navy)]">Fetch from available information</span>
               <span className="mt-1 block text-xs text-[var(--slate)]">
-                Auto-fill classroom highlights, weekly themes, and skills recorded in your school data.
+                Start from the dates you choose, with a titled issue and a section for your note to families.
               </span>
             </button>
           </div>
@@ -1495,11 +1490,8 @@ export default function NewslettersClient({
                 </p>
               )}
               <p className="mt-3 text-xs text-[var(--slate)]">
-                Drafts only use whole-class facts, such as activity titles
-                {sectionSettings.weeklyThemeEnabled ? ', the weekly theme' : ''}
-                {sectionSettings.skillsEnabled ? ' and skills practised' : ''}. No child names, notes or attendance.
+                Drafts never include child names, notes or attendance.
               </p>
-              <NewsletterSectionSettings settings={sectionSettings} onSaved={setSectionSettings} />
               <button type="button" className={`${btnPrimary} mt-4`} onClick={() => void buildDraft()} disabled={busy}>
                 {busy ? 'Fetching...' : 'Fetch & build draft'}
               </button>

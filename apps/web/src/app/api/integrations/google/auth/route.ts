@@ -8,7 +8,7 @@ export async function GET(request: NextRequest) {
 
   const origin = request.headers.get('origin') || request.nextUrl.origin
   const redirectUri = `${origin}/api/integrations/google/callback`
-  const returnTo = request.nextUrl.searchParams.get('returnTo') || '/sessions'
+  const returnTo = request.nextUrl.searchParams.get('returnTo') || '/settings'
 
   const params = new URLSearchParams({
     client_id: clientId,

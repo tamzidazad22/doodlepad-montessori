@@ -57,16 +57,16 @@ export const OPERATOR_SUGGESTIONS: SuggestionGroup[] = [
     prompts: [
       p('op-create-class', 'Create a class called [class name]', 'scheduling'),
       p('op-add-child', 'Add a child named [child name] to an existing family'),
-      p('op-schedule', 'Schedule a session for [class name] next Tuesday at 10', 'scheduling'),
+      p('op-form', 'Draft a field trip waiver form for families', 'forms'),
     ],
   },
   {
     id: 'reports',
     label: 'Reports',
     prompts: [
-      p('op-week', 'Summarize this week’s schedule', 'scheduling'),
       p('op-progress', 'Give me a progress report for [child name]'),
       p('op-hours', 'Show staff hours this week'),
+      p('op-unpaid', 'Which families have unpaid tuition?', 'billing'),
     ],
   },
 ]
@@ -81,16 +81,10 @@ export const TEACHER_SUGGESTIONS: SuggestionGroup[] = [
     ],
   },
   {
-    id: 'setup',
-    label: 'Set up',
-    prompts: [p('t-schedule', 'Schedule a session for [class name] next Tuesday at 10')],
-  },
-  {
     id: 'reports',
     label: 'Reports',
     prompts: [
       p('t-progress', 'Give me a progress report for [child name]'),
-      p('t-week', 'Summarize this week’s schedule'),
     ],
   },
 ]

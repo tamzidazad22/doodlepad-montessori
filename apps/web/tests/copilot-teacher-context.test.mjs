@@ -56,7 +56,7 @@ test('teacher Copilot uses assigned classes and blocks operator data and actions
     assert.equal(body.actionCard, undefined)
     assert.equal(body.schoolContext, undefined)
     const offered = model.recorded[0].tools.map((x) => x.name)
-    for (const n of ['find_student_or_family', 'generate_image', 'get_child_report', 'list_activities', 'list_classes', 'query_state', 'schedule_session', 'summarize_schedule']) assert.ok(offered.includes(n), `teacher is offered ${n}`)
+    for (const n of ['find_student_or_family', 'generate_image', 'get_child_report', 'list_classes', 'query_state']) assert.ok(offered.includes(n), `teacher is offered ${n}`)
     for (const n of ['summarize_payroll_hours', 'draft_invoices', 'quick_enroll', 'missing_forms', 'setup_school_suite']) assert.ok(!offered.includes(n), `teacher is not offered ${n}`)
     const system = JSON.stringify(model.recorded[0].prompt.filter((m) => m.role === 'system'))
     assert.match(system, /Assigned Classes: Assigned Class/)
@@ -75,13 +75,12 @@ test('teacher Copilot uses assigned classes and blocks operator data and actions
     assert.deepEqual([...new Set(queryTables)], ['schools'])
   })
 
-  await t.test('assigned schedule drafting remains available without private roster IDs', async () => {
-    const model = mockModel([
-      modelCall('schedule_session', { title: 'Science', classId: CLASS, activityId: ACTIVITY, startsAt: new Date(Date.now() + 2 * 86400_000).toISOString() }),
-    ])
+  await t.test('teacher context carries assigned classes without private roster IDs; session scheduling is gone', async () => {
+    const model = mockModel([modelCall('schedule_session', { title: 'Science', classId: CLASS }), modelText('Session scheduling is not available.')])
     const { route, ask } = setup(model)
     const body = await ask('Schedule a class')
-    assert.equal(body.actionCard.type, 'schedule_session')
+    assert.equal(body.actionCard, undefined)
+    assert.ok(!model.recorded[0].tools.some((x) => x.name === 'schedule_session'))
     const [ctx] = route.spy.ctxs
     assert.deepEqual(ctx.school.activeClasses, [{ id: CLASS, name: 'Assigned Class', studentIds: [], guideIds: [] }])
     assert.deepEqual(ctx.school.families, [])

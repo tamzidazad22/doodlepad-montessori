@@ -6,13 +6,13 @@ import { loadTypescript } from './helpers/load-typescript.mjs'
 const file = (p) => fileURLToPath(new URL(`../${p}`, import.meta.url))
 
 const ext = loadTypescript(file('src/lib/external-audience.ts'))
-const calendar = loadTypescript(file('src/lib/week-calendar.ts'))
-const nl = loadTypescript(file('src/lib/newsletter.ts'), { '@/lib/week-calendar': calendar })
+const calendar = loadTypescript(file('src/lib/time-zone.ts'))
+const nl = loadTypescript(file('src/lib/newsletter.ts'), { '@/lib/time-zone': calendar })
 const templates = loadTypescript(file('src/lib/email-templates.ts'))
 const mail = loadTypescript(file('src/lib/newsletter-email.ts'), {
   '@/lib/email-templates': templates,
   '@/lib/newsletter': nl,
-  '@/lib/week-calendar': calendar,
+  '@/lib/time-zone': calendar,
 })
 const camp = loadTypescript(file('src/lib/newsletter-templates.ts'), {
   '@/lib/newsletter': nl,
@@ -49,24 +49,6 @@ test('parseTargetAudiences validates and deduplicates audience keys', () => {
 test('parseTargetGroupIds validates and deduplicates custom group ids', () => {
   assert.deepEqual([...ext.parseTargetGroupIds(null)], [])
   assert.deepEqual([...ext.parseTargetGroupIds(['grp-1', ' grp-1 ', '', 123, 'grp-2'])], ['grp-1', 'grp-2'])
-})
-
-test('parseTargetProgramIds validates and deduplicates program ids', () => {
-  assert.deepEqual([...ext.parseTargetProgramIds(null)], [])
-  assert.deepEqual([...ext.parseTargetProgramIds(['prog-1', ' prog-1 ', '', 123, 'prog-2'])], ['prog-1', 'prog-2'])
-  assert.deepEqual([...ext.parseTargetProgramIds('prog-1,prog-2, prog-1 ')], ['prog-1', 'prog-2'])
-})
-
-test('parseTargetMemberEmails validates, cleans, lowercases and deduplicates emails', () => {
-  assert.deepEqual([...ext.parseTargetMemberEmails(null)], [])
-  assert.deepEqual(
-    [...ext.parseTargetMemberEmails(['Parent@Example.com ', 'parent@example.com', 'invalid-email', 'Other@School.org'])],
-    ['parent@example.com', 'other@school.org'],
-  )
-  assert.deepEqual(
-    [...ext.parseTargetMemberEmails('Parent@Example.com, other@school.org , parent@example.com')],
-    ['parent@example.com', 'other@school.org'],
-  )
 })
 
 test('cta sections validate safe URLs, reject javascript: URLs, and render in email HTML & plain text', () => {

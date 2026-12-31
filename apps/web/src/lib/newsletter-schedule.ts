@@ -1,4 +1,4 @@
-import { isDateString } from '@/lib/week-calendar'
+import { isDateString } from '@/lib/time-zone'
 
 // Pure schedule-send rules for newsletters. No server-only, no Supabase: the time zone maths,
 // validation, presets and due selection are all unit tested. Times are entered in the SCHOOL's

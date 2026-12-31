@@ -3,8 +3,8 @@
  *
  * SECURITY: `admin` is the service-role client and bypasses RLS. Every query
  * in this module MUST be scoped with `.eq('school_id', schoolId)` (or by the
- * school's own id). Teachers must never receive school-wide family, invoice,
- * or curriculum-plan data; they only get their workspace classes.
+ * school's own id). Teachers must never receive school-wide family or invoice
+ * data; they only get their workspace classes.
  */
 import type { User } from '@supabase/supabase-js'
 import { createAdminClient } from '@/lib/supabase/admin'
@@ -34,11 +34,10 @@ export async function loadCopilotContext(
   if (!schoolId) return { ok: false, reason: 'no_school' }
 
   const isTeacher = role === 'teacher_guide'
-  const [schoolRes, familiesRes, operatorClassesRes, plansRes, invoicesRes, teacherWorkspace] = await Promise.all([
+  const [schoolRes, familiesRes, operatorClassesRes, invoicesRes, teacherWorkspace] = await Promise.all([
     admin.from('schools').select('id, name, currency, time_zone').eq('id', schoolId).maybeSingle(),
     isTeacher ? null : admin.from('families').select('id, name, email, status, payment_split_notes').eq('school_id', schoolId).eq('status', 'active'),
     isTeacher ? null : admin.from('school_classes').select('id, name, student_ids, guide_ids').eq('school_id', schoolId).eq('archived', false),
-    isTeacher ? null : admin.from('curriculum_plans').select('id, title, subject_id, units').eq('school_id', schoolId),
     isTeacher ? null : admin.from('invoices').select('id, amount, status').eq('school_id', schoolId),
     isTeacher ? getTeacherWorkspace(user) : null,
   ])
@@ -59,12 +58,6 @@ export async function loadCopilotContext(
     studentIds: isTeacher ? [] : c.student_ids || [],
     guideIds: isTeacher ? [] : c.guide_ids || [],
   }))
-  const curriculumPlans = (plansRes?.data || []).map((p) => ({
-    id: p.id,
-    title: p.title,
-    subjectId: p.subject_id,
-    units: p.units || [],
-  }))
 
   const invoices = invoicesRes?.data || []
   const unpaidInvoices = invoices.filter((i) => i.status === 'sent')
@@ -77,7 +70,6 @@ export async function loadCopilotContext(
     timeZone: schoolRow?.time_zone || 'America/New_York',
     families,
     activeClasses,
-    curriculumPlans,
     invoicesCount: invoices.length,
     unpaidInvoicesCount: unpaidInvoices.length,
     unpaidTotal: Math.round(unpaidTotal * 100) / 100,
@@ -91,7 +83,7 @@ export async function loadCopilotContext(
  *
  * `run` implementations only read admin, schoolId, userId, user and role, and
  * re-validate everything against the database. They never read `school`, so it
- * is a deliberately empty stub: no families, classes or plans are loaded here,
+ * is a deliberately empty stub: no families or classes are loaded here,
  * which keeps confirmation cheap and prevents `run` from trusting cached data.
  * The school id comes ONLY from the authenticated user's school membership,
  * never from the request payload. Returns null when the user has no school.
@@ -110,7 +102,6 @@ export async function loadExecutionContext(
     timeZone: 'UTC',
     families: [],
     activeClasses: [],
-    curriculumPlans: [],
     invoicesCount: 0,
     unpaidInvoicesCount: 0,
     unpaidTotal: 0,

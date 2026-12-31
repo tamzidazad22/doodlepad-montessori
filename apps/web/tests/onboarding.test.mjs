@@ -19,7 +19,6 @@ const fixture = () => ({
       role: 'teacher_guide',
     },
   ],
-  plans: [{ id: 'plan', units: [{ title: 'Seeds' }] }],
   classes: [
     {
       id: 'class',
@@ -28,32 +27,12 @@ const fixture = () => ({
       grouping: 'mixed_age',
       student_ids: ['learner'],
       guide_ids: ['teacher'],
-      assignments: [{ plan_id: 'plan', snapshot: { units: [{ title: 'Seeds' }] } }],
-    },
-  ],
-  activities: [
-    {
-      id: 'activity',
-      archived: false,
-      plan_id: 'plan',
-      unit_index: 0,
-      unit_title: 'Seeds',
-    },
-  ],
-  sessions: [
-    {
-      class_id: 'class',
-      activity_id: 'activity',
-      status: 'planned',
-      student_ids: ['learner'],
-      guide_ids: ['teacher'],
     },
   ],
 })
-test('Childcare setup shows room and caregiver tasks and does not require disabled curriculum', () => {
+test('Childcare setup shows room and caregiver tasks', () => {
   const data = fixture()
   data.school.module_visibility = { ...modules.ARCHETYPE_PRESETS.childcare, school_model: 'childcare', curriculum: false }
-  data.classes[0].assignments = []
   const progress = setupProgress(data)
   assert.equal(progress.ready, true)
   assert.equal(progress.total, 4)
@@ -64,7 +43,7 @@ test('Childcare setup shows room and caregiver tasks and does not require disabl
 
 test('existing connected school resumes fully ready without duplicating setup', () => {
   assert.equal(setupProgress(fixture()).ready, true)
-  assert.equal(setupProgress(fixture()).completed, 5)
+  assert.equal(setupProgress(fixture()).completed, 4)
 })
 test('school planning precedes roster import and works before families or students are enrolled', () => {
   const data = fixture()
@@ -72,21 +51,19 @@ test('school planning precedes roster import and works before families or studen
   data.students = []
   data.classes[0].student_ids = []
   const progress = setupProgress(data)
-  assert.deepEqual(progress.steps.map((step) => step.id), ['school', 'teachers', 'class', 'curriculum', 'families'])
+  assert.deepEqual(progress.steps.map((step) => step.id), ['school', 'teachers', 'class', 'families'])
   assert.equal(progress.steps.find((step) => step.id === 'class').done, true)
-  assert.equal(progress.steps.find((step) => step.id === 'curriculum').done, true)
   assert.equal(progress.steps.find((step) => step.id === 'families').done, false)
   assert.equal(progress.steps.find((step) => step.id === 'families').title, 'Add students/families')
-  assert.equal(progress.completed, 4)
+  assert.equal(progress.completed, 3)
   assert.equal(progress.next, 'families')
   assert.equal(progress.ready, false)
   data.classes = []
   const withoutClass = setupProgress(data)
   assert.equal(withoutClass.next, 'class')
-  assert.deepEqual(withoutClass.steps.find((step) => step.id === 'curriculum').missing, ['class'])
 })
 
-test('class composition must be ready before its curriculum can be chosen', () => {
+test('class composition needs a connected teacher', () => {
   const f = fixture()
   f.teachers[0].status = 'invited'
   f.teachers[0].user_id = null
@@ -94,10 +71,10 @@ test('class composition must be ready before its curriculum can be chosen', () =
   assert.equal(p.ready, false)
   assert.equal(p.waitingTeachers, 1)
   assert.equal(p.steps.find((s) => s.id === 'class').done, false)
-  assert.deepEqual(p.steps.find((s) => s.id === 'curriculum').missing, ['class'])
+  assert.equal(p.steps.find((s) => s.id === 'curriculum'), undefined)
   assert.equal(p.steps.find((s) => s.id === 'session'), undefined)
 })
-test('class count and composition determine when class and curriculum setup are complete', () => {
+test('class count and composition determine when class setup is complete', () => {
   const f = fixture()
   f.school.setup_class_count = 2
   let p = setupProgress(f)
@@ -109,21 +86,16 @@ test('class count and composition determine when class and curriculum setup are 
     grouping: 'same_age',
     student_ids: ['learner'],
     guide_ids: ['teacher'],
-    assignments: [],
   })
   p = setupProgress(f)
   assert.equal(p.steps.find((s) => s.id === 'class').done, true)
-  assert.equal(p.steps.find((s) => s.id === 'curriculum').done, false)
-  assert.deepEqual(p.classesNeedingCurriculum, [{ id: 'class-2', name: 'Class 2' }])
-  f.classes[1].assignments = [{ plan_id: 'plan', snapshot: { units: [{ title: 'Seeds' }] } }]
-  assert.equal(setupProgress(f).steps.find((s) => s.id === 'curriculum').done, true)
+  assert.equal(p.ready, true)
 })
 test('an unspecified age grouping does not complete class composition', () => {
   const f = fixture()
   f.classes[0].grouping = 'unspecified'
   const p = setupProgress(f)
   assert.equal(p.steps.find((s) => s.id === 'class').done, false)
-  assert.equal(p.steps.find((s) => s.id === 'curriculum').done, false)
 })
 test('a family with a child is required, and archived families or inactive children do not count', () => {
   const f = fixture()
@@ -143,22 +115,10 @@ test('a family with a child is required, and archived families or inactive child
   f.students[0].status = 'inactive'
   assert.equal(setupProgress(f).ready, false)
 })
-test('unrelated classes or missing assignments do not satisfy curriculum setup', () => {
+test('archived classes cannot falsely mark ready', () => {
   const f = fixture()
-  f.classes[0].assignments = []
-  assert.equal(setupProgress(f).steps.find((s) => s.id === 'curriculum').done, false)
-})
-test('archived classes and missing curriculum units cannot falsely mark ready', () => {
-  for (const mutate of [
-    (f) => (f.classes[0].archived = true),
-    (f) => (f.plans[0].units = []),
-    (f) => (f.classes[0].assignments[0].snapshot = { units: [] }),
-    (f) => (f.classes[0].assignments = []),
-  ]) {
-    const f = fixture()
-    mutate(f)
-    assert.equal(setupProgress(f).ready, false)
-  }
+  f.classes[0].archived = true
+  assert.equal(setupProgress(f).ready, false)
 })
 test('setup loader scopes every table to the authenticated operator school', async () => {
   const f = fixture(),
@@ -170,19 +130,13 @@ test('setup loader scopes every table to the authenticated operator school', asy
       families: [],
       students: [],
       staff_members: [],
-      curriculum_plans: [],
       school_classes: [],
-      learning_activities: [],
-      learning_sessions: [],
     }
   const fields = {
     families: 'families',
     students: 'students',
     staff_members: 'teachers',
-    curriculum_plans: 'plans',
     school_classes: 'classes',
-    learning_activities: 'activities',
-    learning_sessions: 'sessions',
   }
   for (const [table, field] of Object.entries(fields))
     tables[table] = f[field].map((row) => ({ ...row, school_id: 'foreign' }))
@@ -503,7 +457,7 @@ test('guided planning accepts invited educators, defers students, and requires e
   assert.equal(progress.total, 3)
   assert.equal(progress.steps.find((step) => step.id === 'families').done, false)
   assert.equal(progress.steps.find((step) => step.id === 'families').required, false)
-  assert.equal(progress.steps.find((step) => step.id === 'curriculum').required, false)
+  assert.equal(progress.steps.some((step) => step.id === 'curriculum'), false)
   data.school.module_visibility = { ...modules.ARCHETYPE_PRESETS.microschool, school_model: undefined }
   progress = setupProgress(data, { guided: true })
   assert.equal(progress.ready, false)
@@ -513,23 +467,7 @@ test('guided planning accepts invited educators, defers students, and requires e
   assert.equal(setupProgress(data, { guided: true }).steps.find((step) => step.id === 'school').done, false)
   data.school.time_zone = 'America/Toronto'
   data.school.module_visibility = { ...modules.ARCHETYPE_PRESETS.childcare, school_model: 'childcare', curriculum: false }
-  data.classes[0].assignments = []
   progress = setupProgress(data, { guided: true })
-  assert.equal(progress.ready, true)
-  assert.equal(progress.total, 3)
-})
-
-test('in guided mode, missing curriculum does not block ready and curriculum is marked required: false', () => {
-  const data = fixture()
-  data.school.time_zone = 'America/Toronto'
-  data.school.module_visibility = { ...modules.ARCHETYPE_PRESETS.microschool, school_model: 'microschool' }
-  data.classes[0].assignments = []
-  data.plans = []
-  const progress = setupProgress(data, { guided: true })
-  const curriculumStep = progress.steps.find((step) => step.id === 'curriculum')
-  assert.equal(curriculumStep.done, false)
-  assert.equal(curriculumStep.required, false)
-  assert.equal(curriculumStep.description.includes('You can flesh out lesson plans and schedules later.'), true)
   assert.equal(progress.ready, true)
   assert.equal(progress.total, 3)
 })

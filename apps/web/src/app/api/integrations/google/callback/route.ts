@@ -3,7 +3,7 @@ import { createClient } from '@/lib/supabase/server'
 
 export async function GET(request: NextRequest) {
   const rawState = request.nextUrl.searchParams.get('state')
-  const returnTo = rawState && rawState.startsWith('/') && !rawState.startsWith('//') ? rawState : '/sessions'
+  const returnTo = rawState && rawState.startsWith('/') && !rawState.startsWith('//') ? rawState : '/settings'
   const sep = returnTo.includes('?') ? '&' : '?'
 
   const code = request.nextUrl.searchParams.get('code')

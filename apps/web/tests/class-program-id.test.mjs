@@ -14,15 +14,13 @@ const asModule = (source) =>
     }).outputText,
   ).toString('base64')
 
-const curriculum = asModule(
-  readFileSync(new URL('../src/lib/curriculum.ts', import.meta.url), 'utf8'),
-)
+const uuid = asModule(readFileSync(new URL('../src/lib/uuid.ts', import.meta.url), 'utf8'))
 
 const { sanitizeClassDraft, cleanClassRoster } = await import(
   asModule(
     readFileSync(new URL('../src/lib/classes.ts', import.meta.url), 'utf8').replace(
-      "'./curriculum'",
-      JSON.stringify(curriculum),
+      "'./uuid'",
+      JSON.stringify(uuid),
     ),
   )
 )
