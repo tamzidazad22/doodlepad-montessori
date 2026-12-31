@@ -67,7 +67,7 @@ test('Collapsible navigation initializes with only active section expanded by de
   assert.equal(initial['Overview'], true, 'Overview group must be active')
   assert.equal(initial['Communication'], false, 'Communication must be collapsed by default')
   assert.equal(initial['Students & Admissions'], false, 'Students & Admissions must be collapsed by default')
-  assert.equal(initial['Learning & Studios'], false, 'Learning & Studios must be collapsed by default')
+  assert.equal(initial['Classrooms & Learning'], false, 'Classrooms & Learning must be collapsed by default')
   assert.equal(initial['Finance'], false, 'Finance must be collapsed by default')
   assert.equal(initial['Administration'], false, 'Administration must be collapsed by default')
 })
@@ -75,9 +75,9 @@ test('Collapsible navigation initializes with only active section expanded by de
 test('Collapsible navigation expands active section when on deeper pages', () => {
   const groups = nav.primaryNavigation('operator', 'microschool')
 
-  // Deeper page: /curriculum -> section 'curriculum'
-  const currentSection = nav.navigationSection('operator', '/curriculum')
-  const currentPath = '/curriculum'
+  // Deeper page: /montessori -> section 'curriculum'
+  const currentSection = nav.navigationSection('operator', '/montessori')
+  const currentPath = '/montessori'
 
   const isGroupActive = (g) =>
     g.links.some((l) => currentSection === l.section || currentPath === l.href || nav.matchesPath(currentPath, l.href))
@@ -91,7 +91,7 @@ test('Collapsible navigation expands active section when on deeper pages', () =>
   assert.equal(state['Overview'], false, 'Overview group must be inactive')
   assert.equal(state['Communication'], false, 'Communication group must be inactive')
   assert.equal(state['Students & Admissions'], false, 'Students & Admissions must be collapsed')
-  assert.equal(state['Learning & Studios'], true, 'Learning & Studios must be expanded because /curriculum is active')
+  assert.equal(state['Classrooms & Learning'], true, 'Classrooms & Learning must be expanded because /montessori is active')
   assert.equal(state['Finance'], false, 'Finance must be collapsed')
   assert.equal(state['Administration'], false, 'Administration must be collapsed')
 })
@@ -145,13 +145,13 @@ test('Sidebar source implements isLinkActive and guards root prefix matching', (
   )
 })
 
-test('Sidebar filters to active module on /programs showing only Campus Management links', () => {
+test('Sidebar filters to the active module on /montessori and never links to removed pages', () => {
   const require = createRequire(import.meta.url)
   const sourceFile = (relPath) => fileURLToPath(new URL(`../src/${relPath}`, import.meta.url))
   const { ARCHETYPE_PRESETS } = loadTypescript(sourceFile('lib/modules.ts'))
   const react = { react: require('react'), 'react/jsx-runtime': require('react/jsx-runtime') }
   const sidebarContext = loadTypescript(sourceFile('components/layout/SidebarContext.tsx'), react)
-  let currentPath = '/programs'
+  let currentPath = '/montessori'
   const { Sidebar } = loadTypescript(sourceFile('components/layout/Sidebar.tsx'), {
     ...react,
     '@/components/layout/SidebarContext': sidebarContext,
@@ -166,23 +166,17 @@ test('Sidebar filters to active module on /programs showing only Campus Manageme
   })
 
   for (const [archetype, preset] of Object.entries(ARCHETYPE_PRESETS)) {
-    const moduleVisibility = {
-      ...preset,
-      'multi_program.programs_catalog': true,
-      'multi_program.program_applications': true,
-      'multi_program.camp_deposits': true,
-    }
-
-    for (currentPath of ['/programs', '/programs/applications', '/programs/dropin', '/programs/finance']) {
+    const moduleVisibility = { ...preset, curriculum: true, 'curriculum.montessori': true }
+    for (currentPath of ['/montessori', '/montessori/child']) {
       const html = renderToStaticMarkup(createElement(sidebarContext.SidebarProvider, null,
         createElement(Sidebar, { role: 'operator', moduleVisibility }),
       ))
       const location = `${archetype} at ${currentPath}`
 
-      assert.match(html, />Campus Management</, location)
-      assert.match(html, /href="\/programs"/, location)
-      assert.ok(!html.includes('href="/curriculum"'), `${location} should hide curriculum link when filtered`)
+      assert.match(html, />Classrooms &amp; Learning</, location)
+      assert.match(html, /href="\/montessori"/, location)
       assert.ok(!html.includes('href="/billing"'), `${location} should hide billing link when filtered`)
+      assert.ok(!/href="\/(programs|curriculum|sessions|whiteboard|assignments|gradebook|weekly-theme|learning-progress)/.test(html), `${location} links to a removed page`)
     }
   }
 })
@@ -213,7 +207,6 @@ test('Active module and group resolution for parent and operator roles', () => {
   const parentCases = [
     { path: '/parents', expected: 'My Child' },
     { path: '/parents/feed', expected: 'My Child' },
-    { path: '/parents/schedule', expected: 'My Child' },
     { path: '/parents/family', expected: 'Family & School', forbidden: 'My Child' },
     { path: '/parents/messages', expected: 'Family & School', forbidden: 'My Child' },
     { path: '/parents/billing', expected: 'Family & School', forbidden: 'My Child' },

@@ -193,11 +193,8 @@ export default async function DashboardPage() {
     },
   ].filter((metric): metric is { label: string; href: string; value: string | number } => Boolean(metric))
   const showRoomLog = isChildcare && v.daily_care && v['daily_care.infant_toddler_routines'] !== false
-  // Session scheduling and microschool curriculum were removed; the daily rhythm returns later.
-  const removedActionHrefs = new Set(['/sessions', '/curriculum'])
   const links = quickActions.filter((action) =>
-    !(removedActionHrefs.has(action.href) ||
-      (isChildcare && action.href === '/classes/room-log') ||
+    !((isChildcare && action.href === '/classes/room-log') ||
       (!isChildcare && overview.some((metric) => metric.href === action.href)) ||
       pending.some((item) => item.href === action.href)),
   )

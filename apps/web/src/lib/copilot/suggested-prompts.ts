@@ -48,7 +48,7 @@ export const OPERATOR_SUGGESTIONS: SuggestionGroup[] = [
     prompts: [
       p('op-tuition', 'How are we doing on tuition this month?', 'billing'),
       p('op-forms', 'Who is missing forms?'),
-      p('op-brainstorm', 'Brainstorm a hands-on science session for ages 7 to 9'),
+      p('op-brainstorm', 'Brainstorm a practical life activity for ages 3 to 6'),
     ],
   },
   {
@@ -76,7 +76,7 @@ export const TEACHER_SUGGESTIONS: SuggestionGroup[] = [
     id: 'ask',
     label: 'Ask',
     prompts: [
-      p('t-brainstorm', 'Brainstorm a hands-on science session for ages 7 to 9'),
+      p('t-brainstorm', 'Brainstorm a practical life activity for ages 3 to 6'),
       p('t-classes', 'Which classes am I teaching?'),
     ],
   },

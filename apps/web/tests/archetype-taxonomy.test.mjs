@@ -29,7 +29,7 @@ test('getArchetypeVocabulary returns correct vocabulary per archetype', () => {
   assert.equal(microVocab.calendarUnit, 'Schedule')
   assert.equal(microVocab.assessment, 'Progress Reports')
   assert.equal(microVocab.badgeLabel, '🎒 Microschool')
-  assert.equal(microVocab.badgeDescription, 'Inquiry-led learning, progress reports, guides & ESA vouchers')
+  assert.equal(microVocab.badgeDescription, 'Mixed-age classes, guides, family communication & tuition billing')
   assert.equal(microVocab.pillLabel, '🎒 Microschool')
 
   // 2. Childcare
@@ -57,7 +57,7 @@ test('getArchetypeVocabulary returns correct vocabulary per archetype', () => {
   assert.equal(elemVocab.calendarUnit, 'Bell Schedule')
   assert.equal(elemVocab.assessment, 'Student Progress')
   assert.equal(elemVocab.badgeLabel, '🏫 Elementary Academy')
-  assert.equal(elemVocab.badgeDescription, 'Grade levels, curriculum units, student progress & period attendance')
+  assert.equal(elemVocab.badgeDescription, 'Age groups, classrooms, family newsletters & daily attendance')
   assert.equal(elemVocab.pillLabel, '🏫 Elementary')
 
   // 4. Custom
@@ -89,290 +89,93 @@ test('getArchetypePillLabel returns concise archetype pills', () => {
   assert.equal(tax.getArchetypePillLabel(null), '🧩 Custom')
 })
 
-test('operator primaryNavigation adapts structure and labels for childcare archetype', () => {
-  const groups = nav.primaryNavigation('operator', 'childcare')
+const COMMUNICATION_LINKS = [
+  { label: 'Messages', href: '/parents', module: 'communication', icon: 'messages' },
+  { label: 'Announcements', href: '/parents?tab=announcements', module: 'communication', icon: 'announcements' },
+  { label: 'Newsletters & Outreach', href: '/newsletters', module: 'communication', icon: 'newsletters' },
+]
+const FINANCE_LINKS = [
+  { label: 'Tuition & Invoices', href: '/billing' },
+  { label: 'Timesheets', href: '/staff?tab=timesheets' },
+  { label: 'Payroll', href: '/payroll' },
+]
+const ADMIN_LINKS = [
+  { label: 'Staff Directory', href: '/staff' },
+  { label: 'Settings', href: '/settings' },
+  { label: 'Roles', href: '/roles' },
+  { label: 'Policy Consents', href: '/policy-consents' },
+]
+const pick = (links, keys) => links.map((l) => Object.fromEntries(keys.map((k) => [k, l[k]])))
+
+function assertOperatorNav(archetype, { learners, classesLabel, learning }) {
+  const groups = nav.primaryNavigation('operator', archetype)
   assert.deepEqual(
     groups.map((g) => g.groupTitle),
-    [
-      'Overview',
-      'Communication',
-      'Children & Admissions',
-      'Learning & Studios',
-      'Finance',
-      'Administration',
-    ],
+    ['Overview', 'Communication', `${learners} & Admissions`, 'Classrooms & Learning', 'Finance', 'Administration'],
   )
+  assert.deepEqual(groups[0].links.map((l) => l.label), ['Dashboard', 'Profile'])
+  assert.deepEqual(pick(groups[1].links, ['label', 'href', 'module', 'icon']), COMMUNICATION_LINKS)
+  assert.deepEqual(pick(groups[2].links, ['label', 'href', 'module']), [
+    { label: 'Families', href: '/families', module: undefined },
+    { label: learners, href: '/students', module: undefined },
+    { label: 'Enrollment', href: '/enrolment', module: 'admissions' },
+    { label: 'Forms', href: '/forms', module: 'forms' },
+  ])
+  assert.deepEqual(pick(groups[3].links, ['label', 'href', 'module', 'submodule']), [
+    { label: classesLabel, href: '/classes', module: 'scheduling', submodule: 'classes.rosters_cohorts' },
+    { label: 'Montessori Records', href: '/montessori', module: 'curriculum', submodule: 'curriculum.montessori' },
+    { label: 'Daily Log & Attendance', href: '/attendance', module: 'attendance', submodule: 'attendance.daily_roster' },
+    ...learning,
+  ])
+  assert.deepEqual(pick(groups[4].links, ['label', 'href']), FINANCE_LINKS)
+  assert.deepEqual(pick(groups[5].links, ['label', 'href']), ADMIN_LINKS)
+}
 
-  const group0 = groups[0]
-  assert.equal(group0.groupTitle, 'Overview')
-  assert.deepEqual(group0.links.map((l) => l.label), ['Dashboard'])
+const PARENT_EDUCATION = { label: 'Parent Education', href: '/courses', module: 'curriculum', submodule: 'curriculum.parent_education' }
 
-  const comm = groups[1]
-  assert.equal(comm.groupTitle, 'Communication')
-  assert.deepEqual(
-    comm.links.map((l) => ({ label: l.label, href: l.href, module: l.module, icon: l.icon })),
-    [
-      { label: 'Messages', href: '/parents', module: 'communication', icon: 'messages' },
-      { label: 'Announcements', href: '/parents?tab=announcements', module: 'communication', icon: 'announcements' },
-      { label: 'Broadcasts', href: '/newsletters', module: 'communication', icon: 'newsletters' },
-    ],
-  )
-
-  const group1 = groups[2]
-  assert.equal(group1.groupTitle, 'Children & Admissions')
-  assert.deepEqual(
-    group1.links.map((l) => ({ label: l.label, href: l.href, module: l.module })),
-    [
-      { label: 'Children', href: '/students', module: undefined },
-      { label: 'Families', href: '/families', module: undefined },
-      { label: 'Enrollment', href: '/enrolment', module: 'admissions' },
-      { label: 'Forms', href: '/forms', module: 'forms' },
-    ],
-  )
-
-  const group2 = groups[3]
-  assert.equal(group2.groupTitle, 'Learning & Studios')
-  assert.deepEqual(
-    group2.links.map((l) => ({ label: l.label, href: l.href, module: l.module })),
-    [
-      { label: 'Rooms', href: '/classes', module: 'scheduling' },
-      { label: 'Daily Routine', href: '/sessions', module: 'scheduling' },
-      { label: 'Learning Plans', href: '/curriculum', module: 'curriculum' },
-      { label: 'Whiteboard', href: '/whiteboard', module: 'curriculum' },
-      { label: 'Assignments', href: '/assignments', module: 'curriculum' },
-      { label: 'Daily Log & Attendance', href: '/attendance', module: 'attendance' },
-      { label: 'Daily Care & Milestones', href: '/learning-progress', module: 'portfolios' },
-    ],
-  )
-
-  const group3 = groups[4]
-  assert.equal(group3.groupTitle, 'Finance')
-  assert.deepEqual(
-    group3.links.map((l) => ({ label: l.label, href: l.href, module: l.module })),
-    [
-      { label: 'Tuition & Invoices', href: '/billing', module: 'billing' },
-      { label: 'Timesheets', href: '/staff?tab=timesheets', module: undefined },
-      { label: 'Payroll', href: '/payroll', module: undefined },
-    ],
-  )
-
-  const group4 = groups[5]
-  assert.equal(group4.groupTitle, 'Administration')
-  assert.deepEqual(
-    group4.links.map((l) => ({ label: l.label, href: l.href })),
-    [
-      { label: 'Staff Directory', href: '/staff' },
-      { label: 'Settings', href: '/settings' },
-      { label: 'Roles', href: '/roles' },
-    ],
-  )
+test('operator primaryNavigation adapts structure and labels for childcare archetype', () => {
+  assertOperatorNav('childcare', { learners: 'Children', classesLabel: 'Rooms', learning: [] })
 })
 
 test('operator primaryNavigation adapts structure and labels for microschool archetype', () => {
-  const groups = nav.primaryNavigation('operator', 'microschool')
-  assert.deepEqual(
-    groups.map((g) => g.groupTitle),
-    [
-      'Overview',
-      'Communication',
-      'Students & Admissions',
-      'Learning & Studios',
-      'Finance',
-      'Administration',
-    ],
-  )
-
-  const group0 = groups[0]
-  assert.equal(group0.groupTitle, 'Overview')
-  assert.deepEqual(group0.links.map((l) => l.label), ['Dashboard'])
-
-  const comm = groups[1]
-  assert.equal(comm.groupTitle, 'Communication')
-  assert.deepEqual(
-    comm.links.map((l) => ({ label: l.label, href: l.href, module: l.module, icon: l.icon })),
-    [
-      { label: 'Messages', href: '/parents', module: 'communication', icon: 'messages' },
-      { label: 'Announcements', href: '/parents?tab=announcements', module: 'communication', icon: 'announcements' },
-      { label: 'Broadcasts', href: '/newsletters', module: 'communication', icon: 'newsletters' },
-    ],
-  )
-
-  const group1 = groups[2]
-  assert.equal(group1.groupTitle, 'Students & Admissions')
-  assert.deepEqual(
-    group1.links.map((l) => ({ label: l.label, href: l.href, module: l.module })),
-    [
-      { label: 'Students', href: '/students', module: undefined },
-      { label: 'Families', href: '/families', module: undefined },
-      { label: 'Enrollment', href: '/enrolment', module: 'admissions' },
-      { label: 'Forms', href: '/forms', module: 'forms' },
-    ],
-  )
-
-  const group2 = groups[3]
-  assert.equal(group2.groupTitle, 'Learning & Studios')
-  assert.deepEqual(
-    group2.links.map((l) => ({ label: l.label, href: l.href, module: l.module })),
-    [
-      { label: 'Classes', href: '/classes', module: 'scheduling' },
-      { label: 'Schedule', href: '/sessions', module: 'scheduling' },
-      { label: 'Curriculum', href: '/curriculum', module: 'curriculum' },
-      { label: 'Weekly Theme', href: '/weekly-theme', module: 'curriculum' },
-      { label: 'Whiteboard', href: '/whiteboard', module: 'curriculum' },
-      { label: 'Assignments', href: '/assignments', module: 'curriculum' },
-      { label: 'Daily Log & Attendance', href: '/attendance', module: 'attendance' },
-      { label: 'Progress Reports', href: '/learning-progress', module: 'portfolios' },
-      { label: 'Parent Education', href: '/courses', module: 'curriculum' },
-    ],
-  )
-
-  const group3 = groups[4]
-  assert.equal(group3.groupTitle, 'Finance')
-  assert.deepEqual(
-    group3.links.map((l) => ({ label: l.label, href: l.href })),
-    [
-      { label: 'Tuition & Invoices', href: '/billing' },
-      { label: 'Timesheets', href: '/staff?tab=timesheets' },
-      { label: 'Payroll', href: '/payroll' },
-    ],
-  )
-
-  const group4 = groups[5]
-  assert.equal(group4.groupTitle, 'Administration')
-  assert.deepEqual(
-    group4.links.map((l) => ({ label: l.label, href: l.href })),
-    [
-      { label: 'Staff Directory', href: '/staff' },
-      { label: 'Settings', href: '/settings' },
-      { label: 'Roles', href: '/roles' },
-    ],
-  )
+  assertOperatorNav('microschool', { learners: 'Students', classesLabel: 'Classes', learning: [PARENT_EDUCATION] })
 })
 
 test('operator primaryNavigation adapts structure and labels for elementary archetype', () => {
-  const groups = nav.primaryNavigation('operator', 'elementary')
-  assert.deepEqual(
-    groups.map((g) => g.groupTitle),
-    [
-      'Overview',
-      'Communication',
-      'Students & Admissions',
-      'Learning & Studios',
-      'Finance',
-      'Administration',
-    ],
-  )
-
-  const group0 = groups[0]
-  assert.equal(group0.groupTitle, 'Overview')
-  assert.deepEqual(group0.links.map((l) => l.label), ['Dashboard'])
-
-  const comm = groups[1]
-  assert.equal(comm.groupTitle, 'Communication')
-  assert.deepEqual(
-    comm.links.map((l) => ({ label: l.label, href: l.href, module: l.module, icon: l.icon })),
-    [
-      { label: 'Messages', href: '/parents', module: 'communication', icon: 'messages' },
-      { label: 'Announcements', href: '/parents?tab=announcements', module: 'communication', icon: 'announcements' },
-      { label: 'Broadcasts', href: '/newsletters', module: 'communication', icon: 'newsletters' },
-    ],
-  )
-
-  const group1 = groups[2]
-  assert.equal(group1.groupTitle, 'Students & Admissions')
-  assert.deepEqual(
-    group1.links.map((l) => ({ label: l.label, href: l.href, module: l.module })),
-    [
-      { label: 'Students', href: '/students', module: undefined },
-      { label: 'Families', href: '/families', module: undefined },
-      { label: 'Enrollment', href: '/enrolment', module: 'admissions' },
-      { label: 'Forms', href: '/forms', module: 'forms' },
-    ],
-  )
-
-  const group2 = groups[3]
-  assert.equal(group2.groupTitle, 'Learning & Studios')
-  assert.deepEqual(
-    group2.links.map((l) => ({ label: l.label, href: l.href, module: l.module })),
-    [
-      { label: 'Classrooms', href: '/classes', module: 'scheduling' },
-      { label: 'Bell Schedule', href: '/sessions', module: 'scheduling' },
-      { label: 'Curriculum & Units', href: '/curriculum', module: 'curriculum' },
-      { label: 'Weekly Theme', href: '/weekly-theme', module: 'curriculum' },
-      { label: 'Whiteboard', href: '/whiteboard', module: 'curriculum' },
-      { label: 'Assignments', href: '/assignments', module: 'curriculum' },
-      { label: 'Daily Log & Attendance', href: '/attendance', module: 'attendance' },
-      { label: 'Student Progress', href: '/learning-progress', module: 'gradebook' },
-    ],
-  )
-
-  const group3 = groups[4]
-  assert.equal(group3.groupTitle, 'Finance')
-  assert.deepEqual(
-    group3.links.map((l) => ({ label: l.label, href: l.href })),
-    [
-      { label: 'Tuition & Invoices', href: '/billing' },
-      { label: 'Timesheets', href: '/staff?tab=timesheets' },
-      { label: 'Payroll', href: '/payroll' },
-    ],
-  )
-
-  const group4 = groups[5]
-  assert.equal(group4.groupTitle, 'Administration')
-  assert.deepEqual(
-    group4.links.map((l) => ({ label: l.label, href: l.href })),
-    [
-      { label: 'Staff Directory', href: '/staff' },
-      { label: 'Settings', href: '/settings' },
-      { label: 'Roles', href: '/roles' },
-    ],
-  )
+  assertOperatorNav('elementary', { learners: 'Students', classesLabel: 'Classrooms', learning: [] })
 })
 
-test('primaryNavigation fallback maintains default 5 groups when archetype is omitted or custom', () => {
-  const groupsWithoutArch = nav.primaryNavigation('operator')
-  const groupsWithCustom = nav.primaryNavigation('operator', 'custom')
-
-  assert.deepEqual(
-    groupsWithoutArch.map((g) => g.groupTitle),
-    ['Overview', 'Communication', 'Students & Admissions', 'Learning & Studios', 'Finance', 'Administration'],
-  )
-  assert.deepEqual(
-    groupsWithCustom.map((g) => g.groupTitle),
-    ['Overview', 'Communication', 'Students & Admissions', 'Learning & Studios', 'Finance', 'Administration'],
-  )
+test('primaryNavigation fallback maintains default groups when archetype is omitted or custom', () => {
+  assertOperatorNav(undefined, { learners: 'Students', classesLabel: 'Classes', learning: [PARENT_EDUCATION] })
+  assertOperatorNav('custom', { learners: 'Students', classesLabel: 'Classes', learning: [PARENT_EDUCATION] })
+  assertOperatorNav('hybrid_microschool', { learners: 'Students', classesLabel: 'Classes', learning: [PARENT_EDUCATION] })
 })
 
 test('filterNavigationByModules respects archetype preset module toggles', () => {
   const microPreset = mod.ARCHETYPE_PRESETS.microschool
-  const microGroups = nav.filterNavigationByModules(
+  const microLabels = nav.filterNavigationByModules(nav.primaryNavigation('operator', 'microschool'), microPreset, 'microschool')
+    .flatMap((g) => g.links.map((l) => l.label))
+  assert.ok(microLabels.includes('Classes'))
+  assert.ok(microLabels.includes('Parent Education'))
+  // Montessori records are opt-in for every preset.
+  assert.ok(!microLabels.includes('Montessori Records'))
+  const withMontessori = nav.filterNavigationByModules(
     nav.primaryNavigation('operator', 'microschool'),
-    microPreset,
-    'microschool',
-  )
-  // Progress Reports and Curriculum are present
-  const flatLabels = microGroups.flatMap((g) => g.links.map((l) => l.label))
-  assert.ok(flatLabels.includes('Progress Reports'))
-  assert.ok(flatLabels.includes('Curriculum'))
-  assert.ok(flatLabels.includes('Schedule'))
+    mod.normalizeModuleVisibility({ ...microPreset, curriculum: true, 'curriculum.montessori': true }),
+  ).flatMap((g) => g.links.map((l) => l.href))
+  assert.ok(withMontessori.includes('/montessori'))
 
-  // Childcare has feed, daily care, but no curriculum or portfolios
+  // Childcare has daily care but no parent education
   const childPreset = mod.ARCHETYPE_PRESETS.childcare
-  const childGroups = nav.filterNavigationByModules(
-    nav.primaryNavigation('operator', 'childcare'),
-    childPreset,
-    'childcare',
-  )
-  const childLabels = childGroups.flatMap((g) => g.links.map((l) => l.label))
+  const childLabels = nav.filterNavigationByModules(nav.primaryNavigation('operator', 'childcare'), childPreset, 'childcare')
+    .flatMap((g) => g.links.map((l) => l.label))
   assert.ok(childLabels.includes('Daily Log & Attendance'))
-  assert.ok(!childLabels.includes('Daily Moments'))
+  assert.ok(childLabels.includes('Rooms'))
+  assert.ok(childLabels.includes('Staff Directory'))
+  assert.ok(!childLabels.includes('Parent Education'))
   const caregiverLinks = nav.filterNavigationByModules(nav.primaryNavigation('teacher_guide', 'childcare'), childPreset)
     .flatMap((group) => group.links)
   assert.ok(caregiverLinks.some((link) => link.href === '/classes/room-log'))
-  assert.ok(!caregiverLinks.some((link) => link.href === '/sessions'))
-  assert.ok(childLabels.includes('Staff Directory'))
-  assert.ok(!childLabels.includes('Progress Reports'))
-  assert.ok(!childLabels.includes('Curriculum'))
 })
 
 test('getArchetypeTaxonomy, telemetry cards, and quick actions work properly', () => {
@@ -388,6 +191,7 @@ test('getArchetypeTaxonomy, telemetry cards, and quick actions work properly', (
   assert.equal(taxonomy.scheduleLabel, 'Schedule')
   assert.equal(taxonomy.assessmentLabel, 'Progress Reports')
   assert.ok(taxonomy.telemetry.card1.title.includes('Students'))
+  assert.equal(taxonomy.telemetry.card3.actionHref, '/montessori')
 
   const cards = tax.getArchetypeTelemetryCards('childcare')
   assert.ok(cards.length > 0)
@@ -395,17 +199,26 @@ test('getArchetypeTaxonomy, telemetry cards, and quick actions work properly', (
   assert.ok(cards.some((c) => c.id === 'staff' && c.title === 'Caregivers on Shift'))
 
   const allActions = tax.getArchetypeQuickActions('microschool')
-  assert.ok(allActions.length > 0)
-  assert.ok(allActions.some((a) => a.id === 'portfolios'))
+  assert.deepEqual(allActions.map((a) => a.id), ['kiosk', 'roster', 'montessori', 'classes', 'guides'])
 
   // With module filtering
   const filteredActions = tax.getArchetypeQuickActions('microschool', {
-    portfolios: false,
+    curriculum: false,
     scheduling: false,
   })
-  assert.ok(!filteredActions.some((a) => a.id === 'portfolios'))
-  assert.ok(!filteredActions.some((a) => a.id === 'calendar'))
+  assert.ok(!filteredActions.some((a) => a.id === 'montessori'))
+  assert.ok(!filteredActions.some((a) => a.id === 'classes'))
   assert.ok(filteredActions.some((a) => a.id === 'guides'))
+})
+
+test('quick actions and telemetry only link to removed-feature-free routes', () => {
+  const removed = /^\/(sessions|curriculum|gradebook|assignments|whiteboard|weekly-theme|programs|learning-progress|student-)/
+  for (const archetype of ['microschool', 'hybrid_microschool', 'childcare', 'elementary', 'custom']) {
+    for (const action of tax.getArchetypeQuickActions(archetype)) assert.ok(!removed.test(action.href), `${archetype}: ${action.href}`)
+    for (const card of tax.getArchetypeTelemetryCards(archetype)) assert.ok(!removed.test(card.href), `${archetype}: ${card.href}`)
+    const t = tax.getArchetypeTaxonomy(archetype).telemetry
+    for (const card of [t.card1, t.card2, t.card3, t.card4]) assert.ok(!removed.test(card.actionHref), `${archetype}: ${card.actionHref}`)
+  }
 })
 
 test('Dashboard page integrates archetype model pill, dynamic telemetry, and vocabulary', () => {

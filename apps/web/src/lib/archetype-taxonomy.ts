@@ -31,7 +31,7 @@ export const ARCHETYPE_VOCABULARIES: Record<SchoolArchetype, ArchetypeVocabulary
     calendarUnit: 'Schedule',
     assessment: 'Progress Reports',
     badgeLabel: '🎒 Microschool',
-    badgeDescription: 'Inquiry-led learning, progress reports, guides & ESA vouchers',
+    badgeDescription: 'Mixed-age classes, guides, family communication & tuition billing',
     pillLabel: '🎒 Microschool',
   },
   hybrid_microschool: {
@@ -42,9 +42,9 @@ export const ARCHETYPE_VOCABULARIES: Record<SchoolArchetype, ArchetypeVocabulary
     classGroupSingular: 'Class',
     classGroupPlural: 'Classes',
     calendarUnit: 'Schedule',
-    assessment: 'Mastery & Gradebook',
+    assessment: 'Progress Notes',
     badgeLabel: '🌐 Hybrid Microschool',
-    badgeDescription: 'Online multi-age classes, community projects, mastery reporting & gradebook',
+    badgeDescription: 'Mixed-age classes, flexible attendance & family communication',
     pillLabel: '🌐 Hybrid',
   },
   childcare: {
@@ -70,7 +70,7 @@ export const ARCHETYPE_VOCABULARIES: Record<SchoolArchetype, ArchetypeVocabulary
     calendarUnit: 'Bell Schedule',
     assessment: 'Student Progress',
     badgeLabel: '🏫 Elementary Academy',
-    badgeDescription: 'Grade levels, curriculum units, student progress & period attendance',
+    badgeDescription: 'Age groups, classrooms, family newsletters & daily attendance',
     pillLabel: '🏫 Elementary',
   },
   custom: {
@@ -141,8 +141,8 @@ export const ARCHETYPE_TELEMETRY_CARDS: Record<SchoolArchetype, ArchetypeTelemet
     },
     {
       id: 'billing',
-      title: 'Tuition & ESA Vouchers',
-      description: 'Pending parent tuition & state scholarship vouchers',
+      title: 'Tuition & Subsidies',
+      description: 'Pending parent tuition & childcare subsidy claims',
       href: '/billing',
       actionLabel: 'View Invoices →',
       metricType: 'billing',
@@ -151,7 +151,7 @@ export const ARCHETYPE_TELEMETRY_CARDS: Record<SchoolArchetype, ArchetypeTelemet
     {
       id: 'status',
       title: 'School Operations Status',
-      description: 'Daily school action items & portfolio reviews',
+      description: 'Daily school action items & reviews',
       href: '/dashboard#attention',
       actionLabel: 'Review items →',
       metricType: 'status',
@@ -177,8 +177,8 @@ export const ARCHETYPE_TELEMETRY_CARDS: Record<SchoolArchetype, ArchetypeTelemet
     },
     {
       id: 'billing',
-      title: 'Tuition & ESA Vouchers',
-      description: 'Pending parent tuition & state scholarship vouchers',
+      title: 'Tuition & Subsidies',
+      description: 'Pending parent tuition & childcare subsidy claims',
       href: '/billing',
       actionLabel: 'View Invoices →',
       metricType: 'billing',
@@ -187,7 +187,7 @@ export const ARCHETYPE_TELEMETRY_CARDS: Record<SchoolArchetype, ArchetypeTelemet
     {
       id: 'status',
       title: 'School Operations Status',
-      description: 'Daily school action items & mastery reviews',
+      description: 'Daily school action items & reviews',
       href: '/dashboard#attention',
       actionLabel: 'Review items →',
       metricType: 'status',
@@ -259,7 +259,7 @@ export const ARCHETYPE_TELEMETRY_CARDS: Record<SchoolArchetype, ArchetypeTelemet
     {
       id: 'status',
       title: 'Campus Operational Status',
-      description: 'Emergency headcount, forms completion & academic tasks',
+      description: 'Emergency headcount, forms completion & open tasks',
       href: '/attendance?view=headcount',
       actionLabel: 'Review Roster →',
       metricType: 'status',
@@ -303,19 +303,22 @@ export const ARCHETYPE_TELEMETRY_CARDS: Record<SchoolArchetype, ArchetypeTelemet
   ],
 }
 
+const MONTESSORI_ACTION: ArchetypeQuickActionDef = { id: 'montessori', label: 'Montessori Records', href: '/montessori', module: 'curriculum', submodule: 'curriculum.montessori' }
+const classesAction = (label: string): ArchetypeQuickActionDef => ({ id: 'classes', label, href: '/classes', module: 'scheduling', submodule: 'classes.rosters_cohorts' })
+
 export const ARCHETYPE_QUICK_ACTIONS: Record<SchoolArchetype, ArchetypeQuickActionDef[]> = {
   microschool: [
     { id: 'kiosk', label: 'Attendance', href: '/attendance', module: 'attendance', submodule: 'attendance.daily_roster', alternateSubmodule: 'daily_care.infant_toddler_routines' },
     { id: 'roster', label: 'Student Roster', href: '/students' },
-    { id: 'portfolios', label: 'Progress Reports', href: '/learning-progress', module: 'portfolios', submodule: 'portfolios.milestones_evidence', alternateSubmodule: 'gradebook.report_cards' },
-    { id: 'calendar', label: 'Schedule', href: '/sessions', module: 'scheduling', submodule: 'scheduling.timetables_routines', alternateSubmodule: 'scheduling.recurring_rooms' },
+    MONTESSORI_ACTION,
+    classesAction('Classes'),
     { id: 'guides', label: 'Guides & Staff', href: '/staff', submodule: 'staff.directory_roles', alternateSubmodule: 'staff.timeclock_timesheets' },
   ],
   hybrid_microschool: [
     { id: 'kiosk', label: 'Attendance', href: '/attendance', module: 'attendance', submodule: 'attendance.daily_roster', alternateSubmodule: 'daily_care.infant_toddler_routines' },
     { id: 'roster', label: 'Student Roster', href: '/students' },
-    { id: 'portfolios', label: 'Mastery & Gradebook', href: '/learning-progress', module: 'portfolios', alternateModule: 'gradebook', submodule: 'portfolios.milestones_evidence', alternateSubmodule: 'gradebook.report_cards' },
-    { id: 'calendar', label: 'Schedule', href: '/sessions', module: 'scheduling', submodule: 'scheduling.timetables_routines', alternateSubmodule: 'scheduling.recurring_rooms' },
+    MONTESSORI_ACTION,
+    classesAction('Classes'),
     { id: 'guides', label: 'Teachers & Staff', href: '/staff', submodule: 'staff.directory_roles', alternateSubmodule: 'staff.timeclock_timesheets' },
   ],
   childcare: [
@@ -328,14 +331,13 @@ export const ARCHETYPE_QUICK_ACTIONS: Record<SchoolArchetype, ArchetypeQuickActi
   elementary: [
     { id: 'period_attendance', label: 'Period Attendance', href: '/attendance', module: 'attendance', submodule: 'attendance.daily_roster', alternateSubmodule: 'daily_care.infant_toddler_routines' },
     { id: 'roster', label: 'Student Roster', href: '/students' },
-    { id: 'gradebook', label: 'Student Progress', href: '/learning-progress', module: 'gradebook', submodule: 'portfolios.milestones_evidence', alternateSubmodule: 'gradebook.report_cards' },
-    { id: 'bell_schedule', label: 'Bell Schedule', href: '/sessions', module: 'scheduling', submodule: 'scheduling.timetables_routines', alternateSubmodule: 'scheduling.recurring_rooms' },
-    { id: 'curriculum', label: 'Curriculum & Units', href: '/curriculum', module: 'curriculum', submodule: 'curriculum.activity_library' },
+    MONTESSORI_ACTION,
+    classesAction('Classrooms'),
   ],
   custom: [
     { id: 'kiosk', label: 'Attendance Tablet', href: '/attendance', module: 'attendance', submodule: 'attendance.daily_roster', alternateSubmodule: 'daily_care.infant_toddler_routines' },
     { id: 'roster', label: 'Student Roster', href: '/students' },
-    { id: 'schedule', label: 'Schedule', href: '/sessions', module: 'scheduling', submodule: 'scheduling.timetables_routines', alternateSubmodule: 'scheduling.recurring_rooms' },
+    classesAction('Classes'),
     { id: 'staff', label: 'Staff Directory', href: '/staff', submodule: 'staff.directory_roles', alternateSubmodule: 'staff.timeclock_timesheets' },
   ],
 }
@@ -436,13 +438,13 @@ export const ARCHETYPE_TAXONOMIES: Record<SchoolArchetype, ArchetypeTaxonomy> = 
         actionLabel: 'View Timesheets →',
       },
       card3: {
-        title: 'Progress Reports',
-        subtext: 'Inquiry units & active learner projects',
-        actionHref: '/learning-progress',
-        actionLabel: 'View Progress Reports →',
+        title: 'Montessori Records',
+        subtext: 'Lesson records & individual child plans',
+        actionHref: '/montessori',
+        actionLabel: 'View Montessori Records →',
       },
       card4: {
-        title: 'Tuition & ESAs',
+        title: 'Tuition & Subsidies',
         actionHref: '/billing',
         actionLabel: 'View Invoices →',
       },
@@ -458,7 +460,7 @@ export const ARCHETYPE_TAXONOMIES: Record<SchoolArchetype, ArchetypeTaxonomy> = 
     learnerLabel: 'Student',
     learnersLabel: 'Students',
     scheduleLabel: 'Schedule',
-    assessmentLabel: 'Mastery & Gradebook',
+    assessmentLabel: 'Progress Notes',
     telemetry: {
       card1: {
         title: 'Students on Campus',
@@ -471,13 +473,13 @@ export const ARCHETYPE_TAXONOMIES: Record<SchoolArchetype, ArchetypeTaxonomy> = 
         actionLabel: 'View Timesheets →',
       },
       card3: {
-        title: 'Mastery & Gradebook',
-        subtext: 'Skill mastery, grades & community projects',
-        actionHref: '/learning-progress',
-        actionLabel: 'View Progress →',
+        title: 'Montessori Records',
+        subtext: 'Lesson records & individual child plans',
+        actionHref: '/montessori',
+        actionLabel: 'View Montessori Records →',
       },
       card4: {
-        title: 'Tuition & ESAs',
+        title: 'Tuition & Subsidies',
         actionHref: '/billing',
         actionLabel: 'View Invoices →',
       },
@@ -541,10 +543,10 @@ export const ARCHETYPE_TAXONOMIES: Record<SchoolArchetype, ArchetypeTaxonomy> = 
         actionLabel: 'Faculty Timesheets →',
       },
       card3: {
-        title: 'Student Progress',
-        subtext: 'Learning records and curriculum units',
-        actionHref: '/learning-progress',
-        actionLabel: 'View Student Progress →',
+        title: 'Montessori Records',
+        subtext: 'Lesson records & individual child plans',
+        actionHref: '/montessori',
+        actionLabel: 'View Montessori Records →',
       },
       card4: {
         title: 'Tuition & Accounts',
@@ -576,10 +578,10 @@ export const ARCHETYPE_TAXONOMIES: Record<SchoolArchetype, ArchetypeTaxonomy> = 
         actionLabel: 'View Timesheets →',
       },
       card3: {
-        title: 'Curriculum & Progress',
-        subtext: 'Active courses and learning progress',
-        actionHref: '/curriculum',
-        actionLabel: 'View Curriculum →',
+        title: 'Montessori Records',
+        subtext: 'Lesson records & individual child plans',
+        actionHref: '/montessori',
+        actionLabel: 'View Montessori Records →',
       },
       card4: {
         title: 'Tuition & Billing',

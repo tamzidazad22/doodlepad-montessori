@@ -166,12 +166,6 @@ export const PERMISSION_DEFINITIONS: PermissionDefinition[] = [
     description: 'Publish notices and email bulletins to the entire school or specific classes.',
     category: 'School Operations',
   },
-  {
-    id: 'manage_programs',
-    label: 'Manage Campus Programs & Offerings',
-    description: 'Configure multi-program campus structures, age brackets, cohorts, and guest checkouts.',
-    category: 'School Operations',
-  },
 
   // Curriculum & Teaching
   {
@@ -224,7 +218,6 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<PlatformRole, string[]> = {
     'manage_school_settings',
     'manage_classes',
     'manage_curriculum',
-    'manage_programs',
   ],
   school_admin: [
     'manage_school_settings',
@@ -234,7 +227,6 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<PlatformRole, string[]> = {
     'manage_admissions',
     'manage_school_billing',
     'manage_announcements',
-    'manage_programs',
     'message_families',
     'grade_assignments',
     'take_attendance',

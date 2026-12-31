@@ -25,7 +25,7 @@ const withSub = (overrides: Record<string, boolean>) => {
 
 test('gated submodule keys exist in the taxonomy', () => {
   const keys = SUBMODULE_DEFINITIONS.map((s: { key: string }) => s.key)
-  for (const key of ['billing.online_payments', 'billing.tuition_plans', 'vouchers.esa_tracking', 'payroll.external_export']) {
+  for (const key of ['billing.online_payments', 'billing.tuition_plans', 'vouchers.childcare_subsidies', 'payroll.external_export']) {
     assert.ok(keys.includes(key), key)
   }
 })
@@ -57,10 +57,10 @@ test('plans and vouchers off hide the plans tab only when both are off', () => {
   const noPlans = resolveBillingScreenCapabilities(withSub({ 'billing.tuition_plans': false }))
   assert.equal(noPlans.tuitionPlans, false)
   assert.deepEqual(noPlans.tabs, ALL_TABS) // vouchers still on
-  const noVouchers = resolveBillingScreenCapabilities(withSub({ 'vouchers.esa_tracking': false, 'vouchers.split_payments': false }))
+  const noVouchers = resolveBillingScreenCapabilities(withSub({ 'vouchers.childcare_subsidies': false, 'vouchers.split_payments': false }))
   assert.equal(noVouchers.vouchers, false)
   assert.deepEqual(noVouchers.tabs, ALL_TABS) // plans still on
-  const neither = resolveBillingScreenCapabilities(withSub({ 'billing.tuition_plans': false, 'vouchers.esa_tracking': false, 'vouchers.split_payments': false }))
+  const neither = resolveBillingScreenCapabilities(withSub({ 'billing.tuition_plans': false, 'vouchers.childcare_subsidies': false, 'vouchers.split_payments': false }))
   assert.deepEqual(neither.tabs, ['invoices', 'receipts'])
 })
 
@@ -68,6 +68,11 @@ test('legacy billing/vouchers toggles off also gate the capabilities', () => {
   const caps = resolveBillingScreenCapabilities({ ...LEGACY, vouchers_esa: false })
   assert.equal(caps.vouchers, false)
   assert.equal(caps.tuitionPlans, true)
+})
+
+test('childcare subsidies keep the gate a school stored under the old ESA tracking key', () => {
+  assert.equal(resolveBillingScreenCapabilities({ ...LEGACY, vouchers_esa: undefined, 'vouchers.esa_tracking': false, 'vouchers.split_payments': false }).vouchers, false)
+  assert.equal(resolveBillingScreenCapabilities({ ...LEGACY, 'vouchers.esa_tracking': true }).vouchers, true)
 })
 
 test('active tab falls back to a visible one', () => {

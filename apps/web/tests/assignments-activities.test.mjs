@@ -12,92 +12,27 @@ const nav = loadTypescript(file('src/lib/navigation.ts'))
 const roles = loadTypescript(file('src/lib/auth/roles.ts'))
 
 // -----------------------------------------------------------------------------
-// 1. Module Registration in src/lib/modules.ts
+// 1-3. Assignments were removed in Phase 0: no submodule, navigation entry or teacher route remains.
+// The tables stay (no migrations in Phase 0), so the schema checks below still apply.
 // -----------------------------------------------------------------------------
-test('curriculum.assignments is registered in SUBMODULE_DEFINITIONS', () => {
-  const def = modules.SUBMODULE_DEFINITIONS.find((s) => s.key === 'curriculum.assignments')
-  assert.ok(def, 'curriculum.assignments definition must exist')
-  assert.equal(def.module, 'curriculum_pedagogy')
-  assert.equal(def.name, 'Assignments & Activities')
-  assert.match(def.description, /Assignments/i)
+test('curriculum.assignments is no longer a submodule', () => {
+  assert.equal(modules.SUBMODULE_DEFINITIONS.some((s) => s.key === 'curriculum.assignments'), false)
+  assert.equal(modules.LEGACY_MODULE_SUBMODULES.curriculum.includes('curriculum.assignments'), false)
+  // A stored legacy flag is accepted and dropped.
+  assert.equal('curriculum.assignments' in modules.normalizeModuleVisibility({ 'curriculum.assignments': true }), false)
 })
 
-test('curriculum.assignments is in LEGACY_MODULE_SUBMODULES under curriculum', () => {
-  const subs = modules.LEGACY_MODULE_SUBMODULES.curriculum
-  assert.ok(Array.isArray(subs))
-  assert.ok(subs.includes('curriculum.assignments'))
-})
-
-// -----------------------------------------------------------------------------
-// 2. Navigation Routing in src/lib/navigation.ts
-// -----------------------------------------------------------------------------
-test('navigationSection returns assignments for /assignments path', () => {
-  assert.equal(nav.navigationSection('operator', '/assignments'), 'assignments')
-  assert.equal(nav.navigationSection('teacher_guide', '/assignments'), 'assignments')
-  assert.equal(nav.navigationSection('student', '/assignments'), 'assignments')
-})
-
-test('primaryNavigation includes /assignments for operator archetypes', () => {
-  for (const archetype of ['microschool', 'hybrid_microschool', 'elementary', 'childcare', undefined]) {
-    const groups = nav.primaryNavigation('operator', archetype)
-    const learningGroup = groups.find((g) => g.groupTitle === 'Learning & Studios')
-    assert.ok(learningGroup, `Learning & Studios group must exist for operator archetype ${archetype}`)
-    const link = learningGroup.links.find((l) => l.href === '/assignments')
-    assert.ok(link, `Assignments link must exist in operator navigation for ${archetype}`)
-    assert.equal(link.label, 'Assignments')
-    assert.equal(link.section, 'assignments')
-    assert.equal(link.module, 'curriculum')
-    assert.equal(link.submodule, 'curriculum.assignments')
+test('no role or archetype navigation links to /assignments', () => {
+  for (const role of ['operator', 'teacher_guide', 'parent']) {
+    for (const archetype of ['microschool', 'hybrid_microschool', 'elementary', 'childcare', 'custom', undefined]) {
+      const hrefs = nav.primaryNavigation(role, archetype).flatMap((g) => g.links.map((l) => l.href))
+      assert.ok(!hrefs.some((h) => h.startsWith('/assignments')), `${role}/${archetype}`)
+    }
   }
 })
 
-test('primaryNavigation includes /assignments for teacher_guide', () => {
-  const groups = nav.primaryNavigation('teacher_guide')
-  const links = groups.flatMap((g) => g.links)
-  const link = links.find((l) => l.href === '/assignments')
-  assert.ok(link, 'Assignments link must exist for teacher_guide')
-  assert.equal(link.label, 'Assignments')
-  assert.equal(link.section, 'assignments')
-})
-
-test('primaryNavigation includes /assignments for student', () => {
-  const groups = nav.primaryNavigation('student')
-  const links = groups.flatMap((g) => g.links)
-  const link = links.find((l) => l.href === '/assignments')
-  assert.ok(link, 'Assignments link must exist for student')
-  assert.equal(link.label, 'Assignments')
-  assert.equal(link.section, 'assignments')
-})
-
-test('filterNavigationByModules respects curriculum and curriculum.assignments visibility', () => {
-  const groups = nav.primaryNavigation('operator', 'microschool')
-  const hasLink = (vis) =>
-    nav
-      .filterNavigationByModules(groups, vis)
-      .flatMap((g) => g.links)
-      .some((l) => l.href === '/assignments')
-
-  // When curriculum is active and assignments submodule is enabled
-  assert.equal(hasLink({ curriculum: true, 'curriculum.assignments': true }), true)
-
-  // When curriculum module is explicitly false
-  assert.equal(hasLink({ curriculum: false }), false)
-
-  // When curriculum is true but submodule is explicitly false
-  assert.equal(hasLink({ curriculum: true, 'curriculum.assignments': false }), false)
-})
-
-// -----------------------------------------------------------------------------
-// 3. Role Access in src/lib/auth/roles.ts
-// -----------------------------------------------------------------------------
-test('canAccessPath allows operator and teacher_guide to access /assignments', () => {
-  assert.equal(roles.canAccessPath('operator', '/assignments'), true)
-  assert.equal(roles.canAccessPath('super_admin', '/assignments'), true)
-  assert.equal(roles.canAccessPath('admin', '/assignments'), true)
-  assert.equal(roles.canAccessPath('teacher_guide', '/assignments'), true)
-})
-
-test('canAccessPath denies parent from accessing /assignments', () => {
+test('teacher_guide and parent can no longer open /assignments', () => {
+  assert.equal(roles.canAccessPath('teacher_guide', '/assignments'), false)
   assert.equal(roles.canAccessPath('parent', '/assignments'), false)
 })
 

@@ -1,6 +1,6 @@
 /**
  * Shared helpers for the Copilot configure tools (create_class, add_students_to_class,
- * add_child_to_family, list_staff, list_curriculum_plans) and the schedule_session preview.
+ * add_child_to_family, list_staff).
  *
  * SECURITY: every query is scoped by `ctx.schoolId`. Ids always come from the database, never from
  * the model's say-so: a helper returns only the rows that belong to this school.

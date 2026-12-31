@@ -27,8 +27,8 @@ const FINANCE = {
 } as const
 
 const CURRICULUM = {
-  '/curriculum': 'curriculum.activity_library',
-  '/weekly-theme': 'curriculum.weekly_themes',
+  '/montessori': 'curriculum.montessori',
+  '/courses': 'curriculum.parent_education',
 } as const
 
 test('curriculum links are bound to their specific submodules', () => {
@@ -38,23 +38,23 @@ test('curriculum links are bound to their specific submodules', () => {
       const link = links.find((l) => l.href === href)
       if (link) assert.equal(link.submodule, key, `${arch} ${href}`)
     }
+    assert.ok(links.some((l) => l.href === '/montessori'), `${arch} links to /montessori`)
   }
-
-  const teacherLink = primaryNavigation('teacher_guide', 'microschool')
+  const parentEducation = primaryNavigation('parent')
     .flatMap((g: Group) => g.links)
-    .find((l: Link) => l.href === '/weekly-theme') as Link & { submodule?: string }
-  assert.equal(teacherLink.submodule, 'curriculum.weekly_themes')
+    .find((l: Link) => l.href === '/parents/education') as Link & { submodule?: string }
+  assert.equal(parentEducation.submodule, 'curriculum.parent_education')
 })
 
 test('curriculum submodule toggles hide only their matching links', () => {
-  const base = { ...ARCHETYPE_PRESETS.microschool }
-  const weeklyOff = hrefs(visible('microschool', { ...base, 'curriculum.weekly_themes': false }))
-  assert.ok(weeklyOff.includes('/curriculum'))
-  assert.ok(!weeklyOff.includes('/weekly-theme'))
+  const base = { ...ARCHETYPE_PRESETS.microschool, 'curriculum.montessori': true }
+  const educationOff = hrefs(visible('microschool', { ...base, 'curriculum.parent_education': false }))
+  assert.ok(educationOff.includes('/montessori'))
+  assert.ok(!educationOff.includes('/courses'))
 
-  const libraryOff = hrefs(visible('microschool', { ...base, 'curriculum.activity_library': false }))
-  assert.ok(!libraryOff.includes('/curriculum'))
-  assert.ok(libraryOff.includes('/weekly-theme'))
+  const montessoriOff = hrefs(visible('microschool', { ...base, 'curriculum.montessori': false }))
+  assert.ok(!montessoriOff.includes('/montessori'))
+  assert.ok(montessoriOff.includes('/courses'))
 })
 
 test('finance links are bound to real submodule keys in every archetype', () => {
@@ -95,10 +95,12 @@ for (const arch of ARCHETYPES) {
     assert.deepEqual(hrefs(visible(arch, ARCHETYPE_PRESETS[arch])), all.filter((h) => hrefs(visible(arch, ARCHETYPE_PRESETS[arch])).includes(h)))
     for (const h of ['/billing', '/staff', '/payroll']) assert.ok(hrefs(visible(arch, ARCHETYPE_PRESETS[arch])).includes(h), h)
     // Legacy-only DB record (no submodule keys), raw and normalized.
+    // It still carries the removed portfolios / gradebook booleans; they must not hide or break anything.
     const legacy = { portfolios: true, curriculum: true, gradebook: true, daily_care: true, health_safety: true, attendance: true, scheduling: true, billing: true, vouchers_esa: true, feed: true, communication: true, forms: true }
     const rawOut = hrefs(visible(arch, legacy))
     assert.deepEqual(rawOut, all)
-    assert.deepEqual(hrefs(visible(arch, normalizeModuleVisibility(legacy))), all)
+    // Montessori records are opt-in, so a normalized legacy record (no submodule keys) leaves them off.
+    assert.deepEqual(hrefs(visible(arch, normalizeModuleVisibility(legacy))), all.filter((h) => h !== '/montessori'))
   })
 }
 
@@ -160,27 +162,10 @@ test('audit: operator, teacher, and parent navigation links are correctly bound 
     assert.equal(attendance.submodule, 'attendance.daily_roster', `${arch} /attendance submodule`)
     assert.equal(attendance.alternateSubmodule, 'daily_care.infant_toddler_routines', `${arch} /attendance alternateSubmodule`)
 
-    const learning = opLinks.find((l) => l.href === '/learning-progress')
-    if (learning) {
-      assert.equal(learning.submodule, 'portfolios.milestones_evidence', `${arch} /learning-progress submodule`)
-      assert.equal(learning.alternateSubmodule, 'gradebook.report_cards', `${arch} /learning-progress alternateSubmodule`)
-    }
-
     const classes = opLinks.find((l) => l.href === '/classes')!
-    assert.equal(classes.submodule, 'scheduling.timetables_routines', `${arch} /classes submodule`)
-    assert.equal(classes.alternateSubmodule, 'scheduling.recurring_rooms', `${arch} /classes alternateSubmodule`)
-
-    const sessions = opLinks.find((l) => l.href === '/sessions')
-    if (sessions) {
-      assert.equal(sessions.submodule, 'scheduling.timetables_routines', `${arch} /sessions submodule`)
-      assert.equal(sessions.alternateSubmodule, 'scheduling.recurring_rooms', `${arch} /sessions alternateSubmodule`)
-    }
-
-    if (arch === 'hybrid_microschool') {
-      const gradebook = opLinks.find((l) => l.href === '/gradebook')!
-      assert.equal(gradebook.submodule, 'gradebook.academic_grading', `${arch} /gradebook submodule`)
-      assert.equal(gradebook.alternateSubmodule, 'gradebook.report_cards', `${arch} /gradebook alternateSubmodule`)
-    }
+    assert.equal(classes.module, 'scheduling', `${arch} /classes module`)
+    assert.equal(classes.submodule, 'classes.rosters_cohorts', `${arch} /classes submodule`)
+    assert.equal(classes.alternateSubmodule, undefined, `${arch} /classes alternateSubmodule`)
   }
 
   // 2. Teacher links
@@ -188,19 +173,11 @@ test('audit: operator, teacher, and parent navigation links are correctly bound 
   const roomLog = teacherChildcare.find((l) => l.href === '/classes/room-log')!
   assert.equal(roomLog.submodule, 'daily_care.infant_toddler_routines')
 
-  const teacherMicro = primaryNavigation('teacher_guide', 'microschool').flatMap((g: Group) => g.links) as Array<Link & { submodule?: string; alternateSubmodule?: string }>
-  const teacherClasses = teacherMicro.find((l) => l.href === '/teacher-classes' || l.href === '/classes')!
-  assert.equal(teacherClasses.submodule, 'scheduling.timetables_routines')
-  assert.equal(teacherClasses.alternateSubmodule, 'scheduling.recurring_rooms')
-
-  const teacherSessions = teacherMicro.find((l) => l.href === '/sessions')!
-  assert.equal(teacherSessions.submodule, 'scheduling.timetables_routines')
-  assert.equal(teacherSessions.alternateSubmodule, 'scheduling.recurring_rooms')
-
-  const teacherHybrid = primaryNavigation('teacher_guide', 'hybrid_microschool').flatMap((g: Group) => g.links) as Array<Link & { submodule?: string; alternateSubmodule?: string }>
-  const teacherGradebook = teacherHybrid.find((l) => l.href === '/gradebook')!
-  assert.equal(teacherGradebook.submodule, 'gradebook.academic_grading')
-  assert.equal(teacherGradebook.alternateSubmodule, 'gradebook.report_cards')
+  for (const arch of ARCHETYPES) {
+    const teacherLinks = primaryNavigation('teacher_guide', arch).flatMap((g: Group) => g.links) as Array<Link & { submodule?: string }>
+    const feed = teacherLinks.find((l) => l.section === 'feed' && l.href === '/classes') as (Link & { submodule?: string }) | undefined
+    assert.equal(feed?.submodule, 'feed.classroom_moments', `${arch} teacher Classroom Moments`)
+  }
 
   // 3. Parent links
   const parentLinks = primaryNavigation('parent').flatMap((g: Group) => g.links) as Array<Link & { submodule?: string; alternateSubmodule?: string }>
@@ -248,26 +225,18 @@ test('audit: toggling submodules dynamically shows or hides links across roles',
   const attOn = hrefs(filterNavigationByModules(primaryNavigation('operator', 'microschool'), { ...baseOp, 'attendance.daily_roster': true, 'daily_care.infant_toddler_routines': false }))
   assert.ok(attOn.includes('/attendance'), '/attendance visible when daily_roster on')
 
-  // /learning-progress: hidden when milestones_evidence (and living_portfolios) and report_cards are false
-  const learnOff = hrefs(filterNavigationByModules(primaryNavigation('operator', 'microschool'), { ...baseOp, 'portfolios.milestones_evidence': false, 'portfolios.living_portfolios': false, 'gradebook.report_cards': false }))
-  assert.ok(!learnOff.includes('/learning-progress'), '/learning-progress hidden when portfolios and report cards off')
-  const learnOn = hrefs(filterNavigationByModules(primaryNavigation('operator', 'microschool'), { ...baseOp, 'portfolios.milestones_evidence': true, 'gradebook.report_cards': false }))
-  assert.ok(learnOn.includes('/learning-progress'), '/learning-progress visible when milestones_evidence on')
+  // /classes: gated on classroom rosters
+  const classesOff = hrefs(filterNavigationByModules(primaryNavigation('operator', 'microschool'), { ...baseOp, 'classes.rosters_cohorts': false }))
+  assert.ok(!classesOff.includes('/classes'), '/classes hidden when rosters off')
+  const classesOn = hrefs(filterNavigationByModules(primaryNavigation('operator', 'microschool'), { ...baseOp, 'classes.rosters_cohorts': true }))
+  assert.ok(classesOn.includes('/classes'), '/classes visible when rosters on')
+  // Stored keys of the removed session scheduling no longer affect it.
+  const legacySched = hrefs(filterNavigationByModules(primaryNavigation('operator', 'microschool'), normalizeModuleVisibility({ ...baseOp, 'scheduling.daily_sessions': false, 'scheduling.recurring_rooms': false })))
+  assert.ok(legacySched.includes('/classes'), '/classes ignores removed scheduling keys')
 
-  // /classes and /sessions: hidden when timetables_routines (and daily_sessions) and recurring_rooms are false
-  const schedOff = hrefs(filterNavigationByModules(primaryNavigation('operator', 'microschool'), { ...baseOp, 'scheduling.timetables_routines': false, 'scheduling.daily_sessions': false, 'scheduling.recurring_rooms': false }))
-  assert.ok(!schedOff.includes('/classes'), '/classes hidden when scheduling submodules off')
-  assert.ok(!schedOff.includes('/sessions'), '/sessions hidden when scheduling submodules off')
-  const schedOn = hrefs(filterNavigationByModules(primaryNavigation('operator', 'microschool'), { ...baseOp, 'scheduling.timetables_routines': true, 'scheduling.recurring_rooms': false }))
-  assert.ok(schedOn.includes('/classes'), '/classes visible when timetables_routines on')
-  assert.ok(schedOn.includes('/sessions'), '/sessions visible when timetables_routines on')
-
-  // /gradebook in hybrid microschool
-  const baseHybrid = { ...ARCHETYPE_PRESETS.hybrid_microschool }
-  const gradeOff = hrefs(filterNavigationByModules(primaryNavigation('operator', 'hybrid_microschool'), { ...baseHybrid, 'gradebook.academic_grading': false, 'gradebook.report_cards': false }))
-  assert.ok(!gradeOff.includes('/gradebook'), '/gradebook hidden when both gradebook submodules off')
-  const gradeOn = hrefs(filterNavigationByModules(primaryNavigation('operator', 'hybrid_microschool'), { ...baseHybrid, 'gradebook.academic_grading': false, 'gradebook.report_cards': true }))
-  assert.ok(gradeOn.includes('/gradebook'), '/gradebook visible when report_cards on')
+  // /montessori: opt-in
+  assert.ok(!hrefs(filterNavigationByModules(primaryNavigation('operator', 'microschool'), baseOp)).includes('/montessori'))
+  assert.ok(hrefs(filterNavigationByModules(primaryNavigation('operator', 'microschool'), { ...baseOp, 'curriculum.montessori': true })).includes('/montessori'))
 
   // Teacher guide childcare: /classes/room-log
   const baseCare = { ...ARCHETYPE_PRESETS.childcare }

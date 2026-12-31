@@ -348,7 +348,7 @@ test('operator nav: Newsletters appears for every operator layout and needs the 
   for (const archetype of ['microschool', 'hybrid_microschool', 'elementary', 'childcare', undefined]) {
     const link = flat('operator', archetype).find((l) => l.href === '/newsletters')
     assert.ok(link, String(archetype))
-    assert.equal(link.label, 'Broadcasts')
+    assert.equal(link.label, 'Newsletters & Outreach')
     assert.equal(link.module, 'communication')
     const hidden = nav.filterNavigationByModules(nav.primaryNavigation('operator', archetype), vis({ communication: false }), archetype).flatMap((g) => g.links)
     assert.equal(hidden.some((l) => l.href === '/newsletters'), false)
@@ -356,15 +356,14 @@ test('operator nav: Newsletters appears for every operator layout and needs the 
   assert.equal(nav.navigationSection('operator', '/newsletters'), 'newsletters')
 })
 
-test('parent nav: Newsletters entry is gated on communication; staff and students do not get it', () => {
+test('parent nav: Newsletters entry is gated on communication; staff do not get it', () => {
   const link = flat('parent').find((l) => l.href === '/parents/newsletters')
   assert.ok(link)
   assert.equal(link.module, 'communication')
   assert.equal(nav.filterNavigationByModules(nav.primaryNavigation('parent'), vis({ communication: false })).flatMap((g) => g.links).some((l) => l.href === '/parents/newsletters'), false)
   assert.equal(nav.navigationSection('parent', '/parents/newsletters'), 'newsletters')
   assert.equal(nav.navigationSection('parent', `/parents/newsletters/${ID}`), 'newsletters')
-  for (const role of ['teacher_guide', 'student'])
-    assert.equal(flat(role).some((l) => /newsletters/.test(l.href)), false, role)
+  assert.equal(flat('teacher_guide').some((l) => /newsletters/.test(l.href)), false)
 })
 
 test('route guard: /parents/newsletters is for parents (and operators), teachers bounce', () => {

@@ -16,7 +16,6 @@ import {
   Bell,
   Settings,
   LayoutDashboard,
-  Calendar,
   GraduationCap,
   BookOpen,
   Keyboard,
@@ -61,11 +60,9 @@ function getItemIcon(id: string) {
       return LayoutDashboard
     case 'nav-classes':
       return Users
-    case 'nav-schedule':
-      return Calendar
     case 'nav-teacher-workspace':
       return GraduationCap
-    case 'nav-student-portals':
+    case 'nav-children':
       return BookOpen
     case 'keyboard-shortcuts':
       return Keyboard
