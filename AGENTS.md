@@ -17,7 +17,7 @@
 ## Multi-Tenant Client Isolation & Human Approval Protocol (Blast Radius Check)
 
 > **Product Scope Notice**: This codebase (`doodlepad-montessori`) powers **`montessori.doodlepad.ai`** exclusively for **Montessori schools serving ages 0-6** (e.g., Sage Montessori). It is a B2B product for running a Montessori school, not a curriculum tool.
-> - Uses Montessori-aligned terminology: **"Environment"** / **"Age Range"** / **"Plane of Development"** with three environments: **Nido** (Infant), **Toddler**, and **Primary (3-6)**. Never use "Grade", "Program", or Elementary (6-12) concepts.
+> - Uses Montessori-aligned terminology: **"Environment"** / **"Age Range"** / **"Plane of Development"** with three environments: **Nido** (Infant), **Toddler**, and **Primary (3-6)**. Never use "Grade" or Elementary (6-12) concepts, or outdoor/campus-style "Program" concepts (program hubs, cohorts, drop-ins); tuition/schedule programs such as Half Day, Full Day, and Extended Day (plus before/after care) are valid Montessori concepts and fine to use.
 > - This repo was cloned from the microschool/campus products. **Microschool and campus features are being removed from this codebase entirely**; do not extend them, and treat any remaining microschool/campus code as legacy pending removal.
 > - Sister products live in separate repos (context only): **`school.doodlepad.ai`** (`doodlepad-microschool`), **`campus.doodlepad.ai`** (`doodlepad-campus`), **`care.doodlepad.ai`** (`doodlepad-childcare`).
 
