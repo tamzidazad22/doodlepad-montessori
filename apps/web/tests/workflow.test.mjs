@@ -46,13 +46,10 @@ function fileRoute(role) {
  state.db.storage={from:()=>({createSignedUrl:async()=>({data:{signedUrl:'https://storage.example.test/authorized'},error:null})})}
  state.tables.learning_files=[{id:id(80),school_id:id(10),uploaded_by:id(90),session_id:null,path:'private/material.pdf',name:'material.pdf'},{id:id(81),school_id:id(10),uploaded_by:id(91),session_id:id(21),path:'private/peer.pdf',name:'peer.pdf'}]
  state.tables.learning_sessions[0].activity_snapshot={...activity,resources:[{title:'Material',file_id:id(80)}]}
- const gb=load('src/lib/gradebook.ts'),gbAccess=load('src/lib/gradebook-access.ts',{'@/lib/gradebook':gb})
- state.tables.gradebook_scores=[]
- const gbServer={listScoresWithEvidenceFile:async(school,fileId)=>state.tables.gradebook_scores.filter(s=>s.school_id===school&&s.evidence.some(e=>e.file_id===fileId))}
- state.route=load('src/app/api/learning-files/[id]/route.ts',{...state.deps,'@/lib/gradebook-access':gbAccess,'@/lib/gradebook-server':gbServer,'next/server':{NextResponse:{json:(body,o={})=>({body,status:o.status||200}),redirect:url=>({status:307,url})}}})
+ state.route=load('src/app/api/learning-files/[id]/route.ts',{...state.deps,'next/server':{NextResponse:{json:(body,o={})=>({body,status:o.status||200}),redirect:url=>({status:307,url})}}})
  return state
 }
-test('private file downloads are denied to parents without evidence',async()=>{
+test('private file downloads are denied to parents',async()=>{
  const parent=fileRoute('parent')
  assert.equal((await parent.route.GET({}, {params:Promise.resolve({id:id(80)})})).status,403)
 })
@@ -63,15 +60,4 @@ test('teacher file downloads allow assigned session work but deny files from una
  teacher.tables.learning_work[0].resources=[]
  teacher.tables.learning_work[2].resources=[{title:'Unassigned evidence',file_id:id(81)}]
  assert.equal((await teacher.route.GET({}, {params:Promise.resolve({id:id(81)})})).status,403)
-})
-
-test('parents open a file only when it is evidence on their linked child score',async()=>{
- const parent=fileRoute('parent')
- const get=fid=>parent.route.GET({}, {params:Promise.resolve({id:fid})})
- assert.equal((await get(id(81))).status,403)
- parent.tables.gradebook_scores=[{school_id:id(10),student_id:id(4),class_id:id(12),evidence:[{file_id:id(81),title:'Work'}]}]
- assert.equal((await get(id(81))).status,307)
- assert.equal((await get(id(80))).status,403)
- parent.tables.gradebook_scores[0].student_id=id(5)
- assert.equal((await get(id(81))).status,403)
 })

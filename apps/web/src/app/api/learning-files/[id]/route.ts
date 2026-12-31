@@ -1,7 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { workflowAccess } from '@/lib/workflow-access'
-import { canAccessEvidenceFile } from '@/lib/gradebook-access'
-import { listScoresWithEvidenceFile } from '@/lib/gradebook-server'
 import type { LearningSession, LearningWork } from '@/lib/learning-workflow'
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -15,7 +13,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
       .in('school_id', a.schoolIds)
       .maybeSingle()
     if (!file) return NextResponse.json({ error: 'File not found.' }, { status: 404 })
-    // Families only ever open a file attached as evidence to their own child's score (GB-4).
+    // Families do not open learning files directly.
     let allowed =
       a.role !== 'parent' &&
       (a.role === 'operator' ||
@@ -47,19 +45,6 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
           w.resources.some((r) => r.file_id === id),
         )
       }
-    }
-    if (!allowed) {
-      const scores = await listScoresWithEvidenceFile(file.school_id as string, id)
-      allowed = canAccessEvidenceFile(
-        {
-          role: a.role,
-          classIds: a.classes.map((c) => c.id),
-          studentIds: a.studentIds,
-          schoolIds: a.schoolIds,
-        },
-        { id, school_id: file.school_id as string },
-        scores,
-      )
     }
     if (!allowed)
       return NextResponse.json(

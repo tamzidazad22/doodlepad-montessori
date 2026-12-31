@@ -13,8 +13,6 @@ import { DisclosureChevron } from '@/components/ui/disclosure-chevron'
 import { summarizeObjectives } from '@/lib/activity-summary'
 import { ResourceEditor, ResourceLinks, isImageResource } from '@/components/LearningResources'
 import { GoogleIcon } from '@/components/icons/GoogleIcon'
-import MasteryRubricView from '@/components/mastery/MasteryRubricView'
-import { buildMasteryByStudent } from '@/lib/mastery-progress'
 import { Video, Info, Calendar, Clock, BookOpen, Presentation, LayoutGrid, ExternalLink, RotateCcw, Plus, Layers, Search, Check, X, Upload, Maximize2, Download, Paperclip, ChevronDown, ChevronRight, FileText, Pencil, Trash2, Copy, Loader2 } from 'lucide-react'
 import { useConfirm } from '@/components/ui/ConfirmProvider'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog'
@@ -249,7 +247,7 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
   const [picked, setPicked] = useState<{ from: string; id: string } | null>(null),
     [showPast, setShowPast] = useState(false),
     [progressClass, setProgressClass] = useState(classParam),
-    [progressView, setProgressView] = useState<'progress' | 'mastery' | 'family'>('family'),
+    [progressView, setProgressView] = useState<'progress' | 'family'>('family'),
     [progressQueue, setProgressQueue] = useState('Ready to share'),
     [activityQuery, setActivityQuery] = useState(''),
     [activityPlan, setActivityPlan] = useState(''),
@@ -4171,11 +4169,6 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
                   <p className="text-sm text-slate-500">Private: {r.private_note}</p>
                 )}
                 {r.family_update && <p className="text-sm">Family draft: {r.family_update}</p>}
-                {progressView === 'mastery' && (
-                  <ResourceLinks items={data.work.find((item) =>
-                    item.session_id === r.session_id && item.student_id === r.student_id,
-                  )?.resources || []} />
-                )}
                 {shared && (
                   <div className="rounded-lg bg-[var(--emerald-tint)] p-3 text-sm">
                     <p className="font-medium">Shared with family</p>
@@ -4237,16 +4230,6 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
           const groups = useQueue
             ? queues.filter((queue) => queue.title === progressQueue)
             : [{ title: 'Learning observations', items: shown }]
-          const masteryRecords = mode === 'progress' && progressView === 'mastery'
-            ? shown.filter((item) => item.understanding !== 'not_observed' || item.goal_refs.length > 0)
-            : []
-          const masteryStudentIds = [...new Set(masteryRecords.map((item) => item.student_id))]
-          const mastery = buildMasteryByStudent(masteryStudentIds, masteryRecords,
-            new Map(data.sessions.map((item) => [item.id, { startsAt: item.starts_at, title: item.activity_snapshot?.title || (item as any).title || (item as any).custom_topic || 'Class Session' }])),
-            new Map(data.work.map((item) => [`${item.student_id}:${item.session_id}`,
-              item.resources.filter((resource) => /\.(png|jpe?g|webp|gif|svg)$/i.test(resource.title) || /screenshot|photo|drawing/i.test(resource.title))
-                .map((resource) => resource.title)])),
-          )
           return (
             <section className="space-y-5">
               {mode === 'progress' && (
@@ -4273,7 +4256,6 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
                     <select className={select} value={progressView}
                       onChange={(event) => setProgressView(event.target.value as typeof progressView)}>
                       <option value="progress">Progress</option>
-                      <option value="mastery">Mastery</option>
                       <option value="family">Family updates</option>
                     </select>
                   </label>
@@ -4291,20 +4273,6 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
                 </div>
               )}
               {mode === 'progress' && progressView === 'progress' && classSummaries?.[progressClass]}
-              {mode === 'progress' && progressView === 'mastery' && (
-                <div className="space-y-3">
-                  {!masteryStudentIds.length && <p className="text-sm text-[var(--slate)]">No mastery observations yet.</p>}
-                  {masteryStudentIds.map((studentId) => {
-                    const studentName = name(data.students.find((person) => person.id === studentId))
-                    return (
-                      <details key={studentId} className={panel}>
-                        <summary className="cursor-pointer font-semibold">{studentName}</summary>
-                        <MasteryRubricView skills={mastery[studentId] || []} studentName={studentName} title="Mastery progress" />
-                      </details>
-                    )
-                  })}
-                </div>
-              )}
               {!data.records.length && (
                 <p className="text-sm text-slate-500">
                   Open a session to record attendance and learning evidence.{' '}
@@ -4321,9 +4289,6 @@ function Workspace({ mode = 'sessions', calendar, classId, heading: headingOverr
                 <p className="text-sm text-[var(--slate)]">No observations in this status.</p>
               )}
               {groups
-                .map((group) => mode === 'progress' && progressView === 'mastery'
-                  ? { ...group, items: masteryRecords }
-                  : group)
                 .filter((g) => g.items.length)
                 .map((g) => (
                   <div key={g.title} className="space-y-3">

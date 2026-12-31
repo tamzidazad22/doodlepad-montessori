@@ -72,7 +72,7 @@ export default async function ParentHome() {
   const showBilling =
     base.moduleVisibility.billing !== false &&
     base.moduleVisibility['billing.tuition_invoicing'] !== false
-  const [weeklyTheme, sessions, attendance, updates, unansweredForms, invoices, announcements, accounts] =
+  const [weeklyTheme, sessions, attendance, updates, unansweredForms, invoices, announcements] =
     await Promise.all([
       themePromise,
       loadSessions(base, { from: now, to: new Date(now.getTime() + 21 * 86_400_000) }),
@@ -81,30 +81,13 @@ export default async function ParentHome() {
       countUnansweredForms(base),
       showBilling || base.awaiting.length > 0 ? loadInvoices(base) : Promise.resolve([]),
       loadAnnouncements(base, 5),
-      base.children.length
-        ? base.admin
-            .from('student_accounts')
-            .select('student_id')
-            .in(
-              'student_id',
-              base.children.map((c) => c.id),
-            )
-        : Promise.resolve({ data: [] as { student_id: string }[] }),
     ])
-  const hasLogin = new Set((accounts.data || []).map((a) => a.student_id as string))
   const todo = attentionItems({ unansweredForms, invoices: showBilling ? invoices : [], today: dayString(now) })
   const note = announcements[0]
 
   const showFeed =
     base.moduleVisibility.feed !== false &&
     base.moduleVisibility['feed.classroom_moments'] !== false
-  const showMastery =
-    (base.moduleVisibility.portfolios !== false &&
-      base.moduleVisibility['portfolios.milestones_evidence'] !== false &&
-      base.moduleVisibility['portfolios.living_portfolios'] !== false) ||
-    (base.moduleVisibility.gradebook !== false &&
-      base.moduleVisibility['gradebook.academic_grading'] !== false &&
-      base.moduleVisibility['gradebook.report_cards'] !== false)
   const showCommunication =
     base.moduleVisibility.communication !== false &&
     base.moduleVisibility['communication.broadcast_alerts'] !== false
@@ -285,7 +268,7 @@ export default async function ParentHome() {
                     </Fact>
                   )}
                 </dl>
-                {(showFeed || showMastery) && (
+                {showFeed && (
                   <div className="mt-5 border-t border-[var(--line)] pt-3.5 flex flex-wrap gap-2.5">
                     {showFeed && (
                       <Link
@@ -296,26 +279,6 @@ export default async function ParentHome() {
                         <span aria-hidden="true">→</span>
                       </Link>
                     )}
-                    {showMastery && (
-                      <Link
-                        href={`/parents/mastery?child=${encodeURIComponent(child.id)}`}
-                        className="inline-flex items-center gap-1.5 rounded-[10px] border border-[var(--line)] bg-white px-3.5 py-2 text-sm font-semibold text-[var(--navy)] hover:bg-[var(--bg-soft)]"
-                      >
-                        {base.moduleVisibility.portfolios ? 'Learning & portfolio' : 'Progress'}
-                        <span aria-hidden="true">→</span>
-                      </Link>
-                    )}
-                  </div>
-                )}
-                {!hasLogin.has(child.id) && (
-                  <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--line)] pt-3.5 text-[13px] text-[var(--slate)]">
-                    <span>{child.first_name} doesn’t have a login yet.</span>
-                    <Link
-                      href="/parents/family"
-                      className="font-semibold hover:text-[var(--navy)] hover:underline"
-                    >
-                      Set up {child.first_name}’s login
-                    </Link>
                   </div>
                 )}
               </article>
