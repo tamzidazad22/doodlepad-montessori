@@ -27,7 +27,7 @@ test('STARTER_FORM_TEMPLATES covers the microschool essentials with fields', () 
     assert.ok(template.fields.length >= 5, `${template.id} has enough fields`)
   }
   const voucher = getStarterTemplateById('state-voucher-consent')
-  assert.ok(voucher.fields.some((f) => /MA EEC|Step Up/.test(f)), 'voucher form references programs')
+  assert.ok(voucher.fields.some((f) => /MA EEC/.test(f)), 'subsidy form references MA EEC')
   const missingInformation = getStarterTemplateById('missing-information')
   assert.equal(missingInformation.category, 'health')
   assert.ok(missingInformation.fields.some((f) => /home address/i.test(f)))

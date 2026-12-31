@@ -423,7 +423,7 @@ export default function FamiliesClient({
                             )}
                             {prof.voucherProgram !== 'none' && (
                               <span className="rounded bg-amber-50 px-1.5 py-0.2 text-[10px] font-semibold text-amber-800 border border-amber-200">
-                                {VOUCHER_PROGRAMS[prof.voucherProgram]?.defaultCode || 'Voucher'}
+                                {VOUCHER_PROGRAMS[prof.voucherProgram]?.defaultCode || 'Subsidy'}
                               </span>
                             )}
                           </>

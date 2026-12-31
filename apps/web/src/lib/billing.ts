@@ -169,6 +169,19 @@ export function searchInvoices<
   })
 }
 
+/**
+ * Third-party payer programs that cover part of a child's tuition (split-pay).
+ * The parent pays the remaining copay. Other strings are accepted so invoices and
+ * profiles saved with retired program keys still bill; they get the generic label.
+ */
+export type SubsidyProgramKey = 'ma_eec' | 'private_scholarship' | 'custom' | (string & {})
+
+export function defaultSubsidyLabel(program: string | null | undefined): string {
+  if (program === 'ma_eec') return 'Massachusetts EEC State Childcare Voucher'
+  if (program === 'private_scholarship') return 'Private Foundation Scholarship'
+  return 'Childcare Subsidy Credit'
+}
+
 export type TuitionCalculationParams = {
   baseTuition: number
   period?: 'monthly' | 'annual' | 'term' | 'one_time'
@@ -183,7 +196,7 @@ export type TuitionCalculationParams = {
   siblingDiscountAmount?: number
 
   enableStateScholarship?: boolean
-  scholarshipProgram?: 'fl_step_up_pep' | 'fl_fes_ua' | 'ma_eec' | 'private_scholarship' | 'custom'
+  scholarshipProgram?: SubsidyProgramKey
   scholarshipName?: string
   scholarshipReference?: string
   scholarshipAmount?: number
@@ -201,7 +214,7 @@ export type TuitionCalculationParams = {
   discountLabel?: string
   discountAmount?: number
   discountPercent?: number
-  voucherProgram?: 'none' | 'ma_eec' | 'fl_step_up_pep' | 'fl_fes_ua' | 'private_scholarship' | 'custom'
+  voucherProgram?: 'none' | SubsidyProgramKey
   voucherName?: string
   voucherReference?: string
   voucherAmount?: number
@@ -321,16 +334,7 @@ export function calculateTuitionBreakdown(params: TuitionCalculationParams): Tui
 
   if (voucherDeduction > 0) {
     const prog = params.scholarshipProgram || params.voucherProgram
-    const defaultVoucherName =
-      prog === 'ma_eec'
-        ? 'Massachusetts EEC State Childcare Voucher'
-        : prog === 'fl_step_up_pep'
-          ? 'Florida Step Up / PEP Scholarship'
-          : prog === 'fl_fes_ua'
-            ? 'Florida FES-UA Unique Abilities Scholarship'
-            : prog === 'private_scholarship'
-              ? 'Private Foundation Scholarship'
-              : 'State / Scholarship Voucher Credit'
+    const defaultVoucherName = defaultSubsidyLabel(prog)
 
     const vName = params.scholarshipName || params.voucherName || defaultVoucherName
     const ref = (params.scholarshipReference || params.voucherReference || '').trim()
@@ -466,16 +470,7 @@ export function buildTuitionRecipe(params: TuitionCalculationParams): InvoiceLin
   )
   if (isScholarship) {
     const prog = params.scholarshipProgram || params.voucherProgram
-    const defaultVoucherName =
-      prog === 'ma_eec'
-        ? 'Massachusetts EEC State Childcare Voucher'
-        : prog === 'fl_step_up_pep'
-          ? 'Florida Step Up / PEP Scholarship'
-          : prog === 'fl_fes_ua'
-            ? 'Florida FES-UA Unique Abilities Scholarship'
-            : prog === 'private_scholarship'
-              ? 'Private Foundation Scholarship'
-              : 'State / Scholarship Voucher Credit'
+    const defaultVoucherName = defaultSubsidyLabel(prog)
 
     const vName = params.scholarshipName || params.voucherName || defaultVoucherName
     const ref = (params.scholarshipReference || params.voucherReference || '').trim()
@@ -800,7 +795,7 @@ export function extractVoucherClaimFromDescription(description: string | null | 
 
   // Pattern: • <Program Label> (Ref: <Reference>): -$<Amount>
   // e.g.: • Massachusetts EEC State Childcare Voucher (Ref: EEC-2026-88): -$650.00
-  // e.g.: • Florida Step Up / PEP Scholarship: -$750.00
+  // e.g.: • Private Foundation Scholarship: -$400.00
   const match = description.match(
     /•\s*([A-Za-z0-9\s/–—-]+?)(?:\s*\((?:Ref:\s*)?([^)]+)\))?:\s*-\$([0-9]+(?:\.[0-9]{2})?)/i,
   )
@@ -817,10 +812,6 @@ export function extractVoucherClaimFromDescription(description: string | null | 
   const lower = rawLabel.toLowerCase()
   if (lower.includes('massachusetts') || lower.includes('eec')) {
     program = 'ma_eec'
-  } else if (lower.includes('step up') || lower.includes('pep')) {
-    program = 'fl_step_up_pep'
-  } else if (lower.includes('fes-ua') || lower.includes('unique abilities')) {
-    program = 'fl_fes_ua'
   } else if (lower.includes('private')) {
     program = 'private_scholarship'
   }
@@ -835,7 +826,7 @@ export function extractVoucherClaimFromDescription(description: string | null | 
 
 /**
  * Calculates dual-sided split-pay metrics: aggregating parent copay balances
- * and parallel state/scholarship remittance claims (e.g. Massachusetts EEC, Florida Step Up).
+ * and parallel third-party payer claims (e.g. Massachusetts EEC childcare subsidy, private scholarships).
  */
 export function calculateSplitPaySummary<
   T extends {
@@ -907,8 +898,8 @@ export function calculateSplitPaySummary<
 }
 
 /**
- * Generates an RFC-4180 CSV export of state voucher remittance claims
- * ready for state agencies (Massachusetts EEC, Florida Step Up / PEP) or accountants.
+ * Generates an RFC-4180 CSV export of childcare subsidy remittance claims
+ * ready for the Massachusetts EEC subsidy office or accountants.
  */
 export function exportVoucherClaimsCsv(claims: VoucherClaimRecord[]): string {
   const headers = [

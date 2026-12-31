@@ -140,13 +140,13 @@ test('calculateFamilyNetTuition deducts state voucher (MA EEC) with reference nu
   assert.match(result.breakdownText, /Massachusetts EEC State Childcare Voucher \(Ref: EEC-MA-9921\): -\$650\.00/)
 })
 
-test('calculateFamilyNetTuition combines sliding-scale aid AND Florida Step Up voucher without going below zero', () => {
+test('calculateFamilyNetTuition combines sliding-scale aid AND MA EEC childcare subsidy without going below zero', () => {
   const profile = {
     ...fbp.getDefaultBillingProfile(),
     tier: 'tier_2',
     discountPercent: 25, // 25% of $1000 = $250
-    voucherProgram: 'fl_step_up_pep',
-    voucherCaseNumber: 'SU-2026-778',
+    voucherProgram: 'ma_eec',
+    voucherCaseNumber: 'EEC-2026-778',
     monthlyVoucherAmount: 700, // $700 voucher
   }
 

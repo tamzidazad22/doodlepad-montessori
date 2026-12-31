@@ -74,16 +74,16 @@ export default function FamilyBillingProfileCard({
       ? `${formatMoney(profile.slidingScaleMonthlyRate, currency)}/mo`
       : SLIDING_SCALE_TIERS[profile.tier]?.label || 'Tier 1 (Full)'
 
-  // Voucher label
+  // Subsidy label
   const childVoucherCount = family.children.filter(
     (c) => c.state_voucher_program && c.state_voucher_program !== 'none',
   ).length
 
   const voucherLabel =
     childVoucherCount > 0
-      ? `${childVoucherCount} State Voucher${childVoucherCount === 1 ? '' : 's'}`
+      ? `${childVoucherCount} Subsid${childVoucherCount === 1 ? 'y' : 'ies'}`
       : profile.voucherProgram !== 'none'
-        ? VOUCHER_PROGRAMS[profile.voucherProgram]?.defaultCode || 'Voucher'
+        ? VOUCHER_PROGRAMS[profile.voucherProgram]?.defaultCode || 'Subsidy'
         : 'Private Pay'
 
   const hasDiscount =
@@ -142,7 +142,7 @@ export default function FamilyBillingProfileCard({
           className="h-7 text-xs flex items-center gap-1.5 text-slate-700 hover:text-[var(--navy)] bg-white"
         >
           <SlidersHorizontal className="h-3 w-3" />
-          Configure Billing & Vouchers
+          Configure Billing & Subsidies
         </Button>
       </div>
 
