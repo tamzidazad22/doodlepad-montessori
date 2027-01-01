@@ -5,6 +5,8 @@ import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getUserRole } from '@/lib/auth/roles'
 import { getSchoolIdsForUser } from '@/lib/school-context'
+import { normalizeModuleVisibility } from '@/lib/modules'
+import { invoiceBalanceDue, literalEmail } from '@/lib/payments'
 import { getSchoolProfile } from '@/lib/school-profile'
 import { parseInvoiceLineItems } from '@/lib/billing'
 import { ReceiptSummary, type ReceiptInvoice } from '../../ReceiptSummary'
@@ -38,6 +40,7 @@ export default async function ParentReceiptPage({ params }: { params: Promise<{ 
       .maybeSingle()
       .overrideTypes<ReceiptInvoice & {
         school_id: string | null
+        status: string | null
         parent_email: string | null
         offline_paid_amount?: number
         receipt_url?: string | null
@@ -51,21 +54,31 @@ export default async function ParentReceiptPage({ params }: { params: Promise<{ 
   const invoice = result.data
   if (!invoice) notFound()
 
+  // A receipt is proof of money received. An offline payment row is its own receipt (it may cover
+  // only part of the invoice); otherwise the invoice itself must be fully paid. Draft, sent and
+  // void invoices never render as a receipt.
+  if (!payment && invoice.status !== 'paid') notFound()
+
+  const isPlatformAdmin = role === 'super_admin' || role === 'admin'
+
+  // Email matching only proves identity once the address is confirmed: anyone can sign up with an
+  // address they do not own. Matches by user id need no such check.
+  const confirmedEmail = user.email_confirmed_at ? (user.email ?? '').trim().toLowerCase() : ''
+
   // Authorization
-  if (role === 'super_admin' || role === 'admin') {
+  if (isPlatformAdmin) {
     // platform admins: always allowed
   } else if (role === 'parent') {
-    const parentEmail = (invoice.parent_email ?? '').toLowerCase()
-    const userEmail = (user.email ?? '').toLowerCase()
-    if (!userEmail || userEmail !== parentEmail) {
+    const parentEmail = (invoice.parent_email ?? '').trim().toLowerCase()
+    if (!confirmedEmail || confirmedEmail !== parentEmail) {
       notFound()
     }
-  } else {
+  } else if (role === 'operator' || role === 'teacher_guide') {
     // School operator, co-operator, staff member, or teacher guide for this school
     const schoolId = invoice.school_id
     if (!schoolId) notFound()
 
-    const userEmail = (user.email ?? '').trim().toLowerCase()
+    const userEmail = confirmedEmail
 
     // 1. Direct school operator/owner
     const { data: schoolMatch } = await admin
@@ -94,7 +107,7 @@ export default async function ParentReceiptPage({ params }: { params: Promise<{ 
         .from('school_operators')
         .select('id')
         .eq('school_id', schoolId)
-        .ilike('email', userEmail)
+        .ilike('email', literalEmail(userEmail))
         .maybeSingle()
       if (opEmailMatch) authorized = true
     }
@@ -116,7 +129,7 @@ export default async function ParentReceiptPage({ params }: { params: Promise<{ 
         .from('staff_members')
         .select('id')
         .eq('school_id', schoolId)
-        .ilike('email', userEmail)
+        .ilike('email', literalEmail(userEmail))
         .maybeSingle()
       if (staffEmailMatch) authorized = true
     }
@@ -124,7 +137,11 @@ export default async function ParentReceiptPage({ params }: { params: Promise<{ 
     // 6. Active school context or memberships via getSchoolIdsForUser
     if (!authorized) {
       try {
-        const schoolIds = await getSchoolIdsForUser(user, role)
+        // getSchoolIdsForUser also matches staff by email, so hide an unconfirmed address from it.
+        const schoolIds = await getSchoolIdsForUser(
+          user.email_confirmed_at ? user : { ...user, email: undefined },
+          role,
+        )
         if (schoolIds.includes(schoolId)) {
           authorized = true
         }
@@ -134,6 +151,16 @@ export default async function ParentReceiptPage({ params }: { params: Promise<{ 
     }
 
     if (!authorized) notFound()
+  } else {
+    notFound()
+  }
+
+  // Receipts belong to the billing module: a school that has it switched off shows none.
+  if (!isPlatformAdmin) {
+    const { data: invoiceSchool } = invoice.school_id
+      ? await admin.from('schools').select('module_visibility').eq('id', invoice.school_id).maybeSingle()
+      : { data: null }
+    if (!invoiceSchool || !normalizeModuleVisibility(invoiceSchool.module_visibility).billing) notFound()
   }
 
   const receipt: ReceiptInvoice = payment
@@ -149,7 +176,9 @@ export default async function ParentReceiptPage({ params }: { params: Promise<{ 
       }
     : {
         ...invoice,
-        amount: (invoice as { amount_paid?: number }).amount_paid != null ? Number((invoice as { amount_paid?: number }).amount_paid) : Number(invoice.amount || 0),
+        // Stripe collects only what offline payments left outstanding; those payments have their own
+        // receipts. Any other paid invoice was settled in full.
+        amount: invoice.payment_method === 'stripe' ? invoiceBalanceDue(invoice) : Number(invoice.amount || 0),
         receipt_url: invoice.receipt_url,
         line_items: parseInvoiceLineItems(invoice),
       }
