@@ -7,11 +7,21 @@ import { loadTypescript } from '../helpers/load-typescript.mjs'
 type Captured = { text: string; values: unknown[] }
 const executed: Captured[] = []
 let nextRows: Record<string, unknown>[] = []
+// json/jsonb columns per table, answered to the builder's catalog lookup.
+const jsonColumns: Record<string, string[]> = {
+  '"public"."forms"': ['fields'],
+  '"public"."messages"': ['attachments'],
+}
+const catalogLookups: string[] = []
 
 const fakeDb = {
   __esModule: true,
   withDatabaseContext: async (_context: unknown, run: (client: unknown) => Promise<unknown>) => run({
     query: async (text: string, values: unknown[]) => {
+      if (text.includes('pg_catalog.pg_attribute')) {
+        catalogLookups.push(String(values[0]))
+        return { rows: (jsonColumns[String(values[0])] ?? []).map((name) => ({ name })) }
+      }
       executed.push({ text, values })
       return { rows: nextRows }
     },
@@ -129,4 +139,30 @@ test('select and count declare the base alias', async () => {
 test('schema() targets the named schema and still declares the alias', async () => {
   const { text } = await lastSql(client().schema('auth').from('users').insert({ id: 'u1' }).select('id'))
   assert.equal(text, 'INSERT INTO "auth"."users" AS "base" ("id") VALUES ($1) RETURNING "base"."id"')
+})
+
+test('array values bound to jsonb columns are JSON-encoded; other arrays pass through', async () => {
+  const fields = [{ id: 'q1', label: 'Allergies' }]
+  const { values } = await lastSql(
+    client().from('forms').insert({ title: 'Intake', fields, tags: ['a', 'b'] }).select('id').single(),
+    [{ id: 'f1' }],
+  )
+  assert.deepEqual(values, ['Intake', JSON.stringify(fields), ['a', 'b']])
+})
+
+test('empty arrays bound to jsonb stay arrays on update and upsert', async () => {
+  const updated = await lastSql(client().from('messages').update({ attachments: [], body: null }).eq('id', 'm1'))
+  assert.deepEqual(updated.values, ['[]', null, 'm1'])
+  const upserted = await lastSql(client().from('forms').upsert([{ id: 'f1', fields: [] }, { id: 'f2' }], { onConflict: 'id' }))
+  assert.deepEqual(upserted.values, ['f1', '[]', 'f2', null])
+})
+
+test('column types are looked up once per table, and only when the payload has arrays', async () => {
+  catalogLookups.length = 0
+  await lastSql(client().from('forms').insert({ title: 'No arrays' }))
+  await lastSql(client().from('forms').delete().eq('id', 'f1'))
+  assert.deepEqual(catalogLookups, [])
+  await lastSql(client().from('families').insert({ names: ['x'] }))
+  await lastSql(client().from('families').insert({ names: ['y'] }))
+  assert.deepEqual(catalogLookups, ['"public"."families"'])
 })

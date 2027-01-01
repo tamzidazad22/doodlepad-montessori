@@ -197,6 +197,26 @@ function selectProjection(table: string, columns: string): string {
   return projection.join(', ')
 }
 
+// node-postgres sends a JS array as a Postgres array literal ('{}', '{"a","b"}'), which a json/jsonb
+// column rejects or, for [], silently stores as an empty object. Array values bound to json/jsonb
+// columns are JSON-encoded instead; the column types are read from the catalog once per table.
+const jsonColumnCache = new Map<string, Set<string>>()
+
+async function jsonColumnsFor(client: PoolClient, schemaName: string, table: string): Promise<Set<string>> {
+  const key = `${identifier(schemaName)}.${identifier(table)}`
+  const cached = jsonColumnCache.get(key)
+  if (cached) return cached
+  const result = await client.query<{ name: string }>(
+    `SELECT a.attname AS name FROM pg_catalog.pg_attribute AS a
+      WHERE a.attrelid = to_regclass($1) AND a.attnum > 0 AND NOT a.attisdropped
+        AND a.atttypid IN ('json'::regtype, 'jsonb'::regtype)`,
+    [key],
+  )
+  const columns = new Set(result.rows.map((row) => row.name))
+  jsonColumnCache.set(key, columns)
+  return columns
+}
+
 export class PostgresQueryBuilder<T = any> implements PromiseLike<PostgrestResponse<T>> {
   private mode: QueryMode = 'select'
   private selected = '*'
@@ -375,8 +395,14 @@ export class PostgresQueryBuilder<T = any> implements PromiseLike<PostgrestRespo
     }
   }
 
-  private compileMutation(): { text: string; values: unknown[] } {
+  private payloadHasArrays(): boolean {
+    const rows = Array.isArray(this.payload) ? this.payload : this.payload ? [this.payload] : []
+    return rows.some((row) => Object.values(row).some(Array.isArray))
+  }
+
+  private compileMutation(jsonColumns: ReadonlySet<string> = new Set()): { text: string; values: unknown[] } {
     const values: unknown[] = []
+    const bind = (column: string, value: unknown) => values.push(Array.isArray(value) && jsonColumns.has(column) ? JSON.stringify(value) : value)
     const table = `${identifier(this.schemaName)}.${identifier(this.table)}`
     const returning = this.returning ? ` RETURNING ${selectProjection(this.table, this.selected)}` : ''
 
@@ -394,7 +420,7 @@ export class PostgresQueryBuilder<T = any> implements PromiseLike<PostgrestRespo
       const columns = Array.from(new Set(rows.flatMap((row) => Object.keys(row))))
       columns.forEach(identifier)
       const tuples = rows.map((row) => `(${columns.map((column) => {
-        values.push(Object.hasOwn(row, column) ? row[column] : null)
+        bind(column, Object.hasOwn(row, column) ? row[column] : null)
         return `$${values.length}`
       }).join(', ')})`).join(', ')
       let conflict = ''
@@ -418,7 +444,7 @@ export class PostgresQueryBuilder<T = any> implements PromiseLike<PostgrestRespo
 
     const payload = rows[0] || {}
     const assignments = Object.entries(payload).map(([column, value]) => {
-      values.push(value)
+      bind(column, value)
       return `${identifier(column)} = $${values.length}`
     })
     if (!assignments.length) throw new Error('update() requires at least one column.')
@@ -454,7 +480,10 @@ export class PostgresQueryBuilder<T = any> implements PromiseLike<PostgrestRespo
           return { ...this.shape(result.rows), count } as PostgrestResponse<T>
         }
 
-        const compiled = this.compileMutation()
+        const jsonColumns = this.mode !== 'delete' && this.payloadHasArrays()
+          ? await jsonColumnsFor(client, this.schemaName, this.table)
+          : undefined
+        const compiled = this.compileMutation(jsonColumns)
         const result = await client.query(compiled.text, compiled.values)
         if (!this.returning) return { data: null, error: null, count: null, status: 201, statusText: 'Created' } as PostgrestResponse<T>
         return this.shape(result.rows) as PostgrestResponse<T>
