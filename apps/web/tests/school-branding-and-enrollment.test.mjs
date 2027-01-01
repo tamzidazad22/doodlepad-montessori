@@ -147,17 +147,21 @@ test('a public enrollment form uses the school associated with its token', async
 
 test('printable receipts show the invoicing school for the verified parent of a paid invoice', async () => {
   const billingPath = 'app/(dashboard)/parents/billing'
-  const user = { email: 'sage_parent@example.com', email_confirmed_at: '2026-01-01' }
+  const user = { id: 'parent-user', role: 'parent', email: 'sage_parent@example.com', email_confirmed_at: '2026-01-01' }
   const paid = {
     id: 'own-paid', school_id: school.id, status: 'paid', parent_email: 'Sage_Parent@example.com',
     title: 'November tuition', amount: 500, currency: 'USD',
   }
+  const schools = [{ id: school.id, module_visibility: { billing: true } }]
   const database = fakeDatabase({
     invoices: [
       paid,
       { ...paid, id: 'own-unpaid', status: 'sent' },
+      { ...paid, id: 'own-draft', status: 'draft' },
+      { ...paid, id: 'own-void', status: 'void' },
       { ...paid, id: 'other-parent', parent_email: 'sagexparent@example.com' },
     ],
+    schools,
   })
   const admin = {
     from(table) {
@@ -166,18 +170,18 @@ test('printable receipts show the invoicing school for the verified parent of a 
     },
   }
   const notFound = new Error('Receipt not found')
-  const redirectToParents = new Error('Redirect to /parents')
-  const base = { admin, user, school: { name: 'Other school' }, moduleVisibility: { billing: true }, awaiting: [] }
   let schoolLookups = 0
   const { default: ParentReceiptPage } = loadComponent(`${billingPath}/receipt/[id]/page.tsx`, {
     'next/navigation': {
       notFound: () => { throw notFound },
-      redirect(path) {
-        assert.equal(path, '/parents')
-        throw redirectToParents
-      },
+      redirect: (path) => { throw new Error(`Unexpected redirect to ${path}`) },
     },
-    '@/lib/parent-portal-server': { getParentBase: async () => base },
+    '@/lib/supabase/server': {
+      createClient: async () => ({ auth: { getUser: async () => ({ data: { user } }) } }),
+    },
+    '@/lib/supabase/admin': { createAdminClient: () => admin },
+    '@/lib/auth/roles': { getUserRole: (u) => u.role },
+    '@/lib/school-context': { getSchoolIdsForUser: async () => [] },
     '@/lib/school-profile': {
       async getSchoolProfile(client, schoolId) {
         assert.equal(client, admin)
@@ -194,16 +198,19 @@ test('printable receipts show the invoicing school for the verified parent of a 
   const html = renderToStaticMarkup(await openReceipt(paid.id))
   assertSchoolBrand(html)
   assert.match(html, /November tuition/)
-  await assert.rejects(openReceipt('own-unpaid'), (error) => error === notFound)
-  await assert.rejects(openReceipt('other-parent'), (error) => error === notFound)
+  assert.match(html, /\$500\.00/)
+  // Only a paid invoice is a receipt; anything else is indistinguishable from a missing one.
+  for (const id of ['own-unpaid', 'own-draft', 'own-void', 'other-parent', 'missing']) {
+    await assert.rejects(openReceipt(id), (error) => error === notFound, id)
+  }
+  // An unconfirmed address proves nothing about who owns it.
   user.email_confirmed_at = null
   await assert.rejects(openReceipt(paid.id), (error) => error === notFound)
   assert.equal(schoolLookups, 1)
 
+  // Receipts follow the invoicing school's billing module.
   user.email_confirmed_at = '2026-01-01'
-  base.moduleVisibility.billing = false
-  await assert.rejects(openReceipt(paid.id), (error) => error === redirectToParents)
+  schools[0].module_visibility = { billing: false }
+  await assert.rejects(openReceipt(paid.id), (error) => error === notFound)
   assert.equal(schoolLookups, 1)
-  base.awaiting = [{ id: 'pending-admission' }]
-  assertSchoolBrand(renderToStaticMarkup(await openReceipt(paid.id)))
 })

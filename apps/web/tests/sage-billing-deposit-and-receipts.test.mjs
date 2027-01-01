@@ -289,8 +289,14 @@ test('authorizes platform admins, school owners, co-operators, and staff for rec
       payment_method: 'stripe',
       receipt_url: 'https://pay.stripe.com/receipts/test_123',
     },
+    { id: 'inv-unpaid', school_id: schoolId, status: 'sent', amount: 400, currency: 'USD', parent_email: 'parent@example.com', title: 'December tuition', payment_method: null },
+    { id: 'inv-partial', school_id: schoolId, status: 'sent', amount: 1000, offline_paid_amount: 300, currency: 'USD', parent_email: 'parent@example.com', title: 'January tuition', payment_method: null },
+    { id: 'inv-stripe-rest', school_id: schoolId, status: 'paid', amount: 1000, offline_paid_amount: 300, currency: 'USD', parent_email: 'parent@example.com', title: 'February tuition', payment_method: 'stripe' },
   ]
-  const schools = [{ id: schoolId, operator_id: 'owner-operator-id', name: 'Sage Montessori' }]
+  const invoice_offline_payments = [
+    { id: 'pay-partial', invoice_id: 'inv-partial', amount: 300, method: 'check', paid_at: '2026-11-20', check_number: '1042' },
+  ]
+  const schools = [{ id: schoolId, operator_id: 'owner-operator-id', name: 'Sage Montessori', module_visibility: { billing: true } }]
   const school_operators = [
     { id: 'op-mem-1', school_id: schoolId, user_id: 'co-op-user-id', email: 'noop@example.com', status: 'active' },
     { id: 'op-mem-2', school_id: schoolId, user_id: null, email: 'co-op-by-email@example.com', status: 'active' },
@@ -300,7 +306,7 @@ test('authorizes platform admins, school owners, co-operators, and staff for rec
     { id: 'staff-2', school_id: schoolId, user_id: null, email: 'guide@example.com', status: 'active' },
   ]
 
-  const db = fakeDatabase({ invoices, schools, school_operators, staff_members })
+  const db = fakeDatabase({ invoices, invoice_offline_payments, schools, school_operators, staff_members })
   const adminClient = {
     ...db,
     from(table) {
@@ -332,7 +338,8 @@ test('authorizes platform admins, school owners, co-operators, and staff for rec
       getUserRole: (u) => u.role || 'operator',
     },
     '@/lib/school-context': {
-      getSchoolIdsForUser: async (u) => u?.schoolIds || [],
+      // Mirrors the real helper, which also matches teacher guides by email.
+      getSchoolIdsForUser: async (u) => (u?.email === 'fallback-guide@example.com' ? [schoolId] : u?.schoolIds || []),
     },
     '@/lib/school-profile': {
       getSchoolProfile: async () => ({ name: 'Sage Montessori', logoUrl: null }),
@@ -361,7 +368,7 @@ test('authorizes platform admins, school owners, co-operators, and staff for rec
   assert.match(renderToStaticMarkup(coOpUserPage), /Receipt for 950/)
 
   // 3. Co-operator in school_operators by email
-  currentUser = { id: 'random-uuid-1', email: 'co-op-by-email@example.com', role: 'operator' }
+  currentUser = { id: 'random-uuid-1', email: 'co-op-by-email@example.com', email_confirmed_at: '2026-01-01', role: 'operator' }
   const coOpEmailPage = await openReceipt('inv-rec-1')
   assert.match(renderToStaticMarkup(coOpEmailPage), /Receipt for 950/)
 
@@ -371,7 +378,7 @@ test('authorizes platform admins, school owners, co-operators, and staff for rec
   assert.match(renderToStaticMarkup(staffUserPage), /Receipt for 950/)
 
   // 5. Staff member by email
-  currentUser = { id: 'random-uuid-2', email: 'guide@example.com', role: 'teacher_guide' }
+  currentUser = { id: 'random-uuid-2', email: 'guide@example.com', email_confirmed_at: '2026-01-01', role: 'teacher_guide' }
   const staffEmailPage = await openReceipt('inv-rec-1')
   assert.match(renderToStaticMarkup(staffEmailPage), /Receipt for 950/)
 
@@ -381,7 +388,7 @@ test('authorizes platform admins, school owners, co-operators, and staff for rec
   assert.match(renderToStaticMarkup(adminPage), /Receipt for 950/)
 
   // 7. Parent with matching email
-  currentUser = { id: 'parent-uuid', email: 'parent@example.com', role: 'parent' }
+  currentUser = { id: 'parent-uuid', email: 'parent@example.com', email_confirmed_at: '2026-01-01', role: 'parent' }
   const parentPage = await openReceipt('inv-rec-1')
   assert.match(renderToStaticMarkup(parentPage), /Receipt for 950/)
 
@@ -390,7 +397,51 @@ test('authorizes platform admins, school owners, co-operators, and staff for rec
   await assert.rejects(openReceipt('inv-rec-1'), (err) => err === notFoundError)
 
   // 9. Unauthorized parent (different email) throws notFound
-  currentUser = { id: 'other-parent-id', email: 'impostor@example.com', role: 'parent' }
+  currentUser = { id: 'other-parent-id', email: 'impostor@example.com', email_confirmed_at: '2026-01-01', role: 'parent' }
   await assert.rejects(openReceipt('inv-rec-1'), (err) => err === notFoundError)
+
+  const denied = (id = 'inv-rec-1') => assert.rejects(openReceipt(id), (err) => err === notFoundError)
+
+  // 10. Email matches grant nothing until the address is confirmed
+  currentUser = { id: 'parent-uuid', email: 'parent@example.com', email_confirmed_at: null, role: 'parent' }
+  await denied()
+  currentUser = { id: 'random-uuid-1', email: 'co-op-by-email@example.com', email_confirmed_at: null, role: 'operator' }
+  await denied()
+  currentUser = { id: 'random-uuid-2', email: 'guide@example.com', email_confirmed_at: null, role: 'teacher_guide' }
+  await denied()
+  currentUser = { id: 'random-uuid-3', email: 'fallback-guide@example.com', email_confirmed_at: null, role: 'teacher_guide' }
+  await denied()
+  currentUser = { id: 'random-uuid-3', email: 'fallback-guide@example.com', email_confirmed_at: '2026-01-01', role: 'teacher_guide' }
+  assert.match(renderToStaticMarkup(await openReceipt('inv-rec-1')), /Receipt for 950/)
+
+  // 11. Matches by user id need no confirmed email
+  currentUser = { id: 'co-op-user-id', email: 'other@example.com', email_confirmed_at: null, role: 'operator' }
+  assert.match(renderToStaticMarkup(await openReceipt('inv-rec-1')), /Receipt for 950/)
+  currentUser = { id: 'staff-user-id', email: 'other@example.com', email_confirmed_at: null, role: 'teacher_guide' }
+  assert.match(renderToStaticMarkup(await openReceipt('inv-rec-1')), /Receipt for 950/)
+
+  // 12. Other roles never reach the staff checks, even with a school membership
+  currentUser = { id: 'student-uuid', email: 'student@example.com', email_confirmed_at: '2026-01-01', role: 'student', schoolIds: [schoolId] }
+  await denied()
+
+  // 13. An unpaid invoice is not a receipt, for staff or parents
+  currentUser = { id: 'owner-operator-id', email: 'owner@example.com', role: 'operator' }
+  await denied('inv-unpaid')
+  await denied('inv-partial')
+  currentUser = { id: 'parent-uuid', email: 'parent@example.com', email_confirmed_at: '2026-01-01', role: 'parent' }
+  await denied('inv-unpaid')
+
+  // 14. Receipts show what was actually paid: an offline part-payment, or Stripe's share of the rest
+  assert.match(renderToStaticMarkup(await openReceipt('pay-partial')), /Receipt for 300/)
+  assert.match(renderToStaticMarkup(await openReceipt('inv-stripe-rest')), /Receipt for 700/)
+
+  // 15. A school with billing switched off shows no receipts
+  schools[0].module_visibility = { billing: false }
+  await denied()
+  currentUser = { id: 'owner-operator-id', email: 'owner@example.com', role: 'operator' }
+  await denied()
+  currentUser = { id: 'admin-uuid', email: 'admin@doodlepad.ai', role: 'admin' }
+  assert.match(renderToStaticMarkup(await openReceipt('inv-rec-1')), /Receipt for 950/)
+  schools[0].module_visibility = { billing: true }
 })
 
