@@ -49,8 +49,12 @@ test('getUserRole returns super_admin for app_metadata.role = super_admin', () =
   assert(result === 'super_admin', `expected 'super_admin', got '${result}'`)
 })
 
-test('getUserRole returns super_admin for tamzidazad1@gmail.com regardless of metadata', () => {
-  const result = roles.getUserRole({ email: 'tamzidazad1@gmail.com', app_metadata: {} })
+test('getUserRole returns super_admin for the confirmed primary super-admin email regardless of metadata', () => {
+  const result = roles.getUserRole({
+    email: 'tamzidazad1@gmail.com',
+    email_confirmed_at: '2026-01-01T00:00:00Z',
+    app_metadata: {},
+  })
   assert(result === 'super_admin', `expected 'super_admin' for primary super-admin email, got '${result}'`)
 })
 
@@ -59,9 +63,9 @@ test('getUserRole returns admin for app_metadata.role = admin', () => {
   assert(result === 'admin', `expected 'admin', got '${result}'`)
 })
 
-test('getUserRole returns operator as default when no role set', () => {
+test('getUserRole returns least-privileged parent as default when no role set', () => {
   const result = roles.getUserRole({ app_metadata: {} })
-  assert(result === 'operator', `expected 'operator', got '${result}'`)
+  assert(result === 'parent', `expected 'parent', got '${result}'`)
 })
 
 // ---------------------------------------------------------------------------

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
-import { isPlatformAdmin } from '@/lib/admin-access'
+import { isPlatformAdmin, isSuperAdmin } from '@/lib/admin-access'
 
 export async function POST(req: NextRequest) {
   const { email, password } = await req.json()
@@ -23,12 +23,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'This account does not have admin access.' }, { status: 403 })
   }
 
-  const isSuper =
-    data.user.app_metadata?.role === 'super_admin' ||
-    (process.env.SUPER_ADMIN_EMAILS ?? 'tamzidazad1@gmail.com')
-      .split(',')
-      .map((e) => e.trim().toLowerCase())
-      .includes((data.user.email ?? '').toLowerCase())
+  const isSuper = isSuperAdmin(data.user)
 
   const res = NextResponse.json({
     success: true,

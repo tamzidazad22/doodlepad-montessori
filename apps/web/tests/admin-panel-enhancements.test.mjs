@@ -230,12 +230,25 @@ test('resolveUserContext maps operator and teacher_guide roles correctly', () =>
   assert.equal(teacherCtx.role, 'teacher')
   assert.equal(teacherCtx.schoolId, 'school-1')
 
-  // 3. user_metadata fallback for operator
+  // 3. operator in user-editable user_metadata is not trusted on its own...
   const metaOpCtx = resolveUserContext(
     { id: 'op-meta', email: 'op2@school.test', user_metadata: { role: 'operator' } },
     schools, staff, [], [], [], []
   )
-  assert.equal(metaOpCtx.role, 'school_admin')
+  assert.equal(metaOpCtx.role, 'parent')
+  // ...but a verified school ownership still resolves to school_admin.
+  const ownerMetaCtx = resolveUserContext(
+    { id: 'primary-owner', email: 'owner@school.test', user_metadata: { role: 'operator' } },
+    schools, staff, [], [], [], []
+  )
+  assert.equal(ownerMetaCtx.role, 'school_admin')
+  assert.equal(ownerMetaCtx.schoolId, 'school-1')
+  // A self-set admin claim never shows as a platform admin.
+  const metaAdminCtx = resolveUserContext(
+    { id: 'fake-admin', email: 'x@school.test', user_metadata: { role: 'admin' } },
+    schools, staff, [], [], [], []
+  )
+  assert.equal(metaAdminCtx.role, 'parent')
 
   // 4. user_metadata fallback for teacher_guide
   const metaTeacherCtx = resolveUserContext(

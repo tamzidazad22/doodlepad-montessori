@@ -124,10 +124,8 @@ export async function GET() {
         (typeof u.user_metadata?.full_name === 'string' && u.user_metadata.full_name.trim()) ||
         (typeof u.user_metadata?.contactName === 'string' && u.user_metadata.contactName.trim()) ||
         null,
-      role:
-        (typeof u.app_metadata?.role === 'string' && u.app_metadata.role) ||
-        (typeof u.user_metadata?.role === 'string' && u.user_metadata.role) ||
-        'user',
+      // Only server-controlled app_metadata is shown as the role; user_metadata is user-editable.
+      role: (typeof u.app_metadata?.role === 'string' && u.app_metadata.role) || 'user',
     }))
     .filter((u) => Boolean(u.email))
     .sort((a, b) => a.email.localeCompare(b.email))
@@ -218,6 +216,15 @@ export async function POST(req: NextRequest) {
     const { error: updateError } = await adminClient.auth.admin.updateUserById(operatorUserId, {
       password: finalPassword,
       email_confirm: true,
+      // The role that grants access lives in server-controlled app_metadata. A platform admin
+      // keeps their admin role; user_metadata.role is display-only.
+      app_metadata: {
+        ...existingUser.app_metadata,
+        role:
+          existingUser.app_metadata?.role === 'super_admin' || existingUser.app_metadata?.role === 'admin'
+            ? existingUser.app_metadata.role
+            : 'operator',
+      },
       user_metadata: {
         ...existingUser.user_metadata,
         role: 'operator',
@@ -235,6 +242,9 @@ export async function POST(req: NextRequest) {
       email: operatorEmail,
       password: finalPassword,
       email_confirm: true,
+      app_metadata: {
+        role: 'operator',
+      },
       user_metadata: {
         role: 'operator',
         school_name: schoolName,

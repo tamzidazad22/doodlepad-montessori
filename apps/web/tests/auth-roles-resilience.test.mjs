@@ -43,13 +43,13 @@ test('app_metadata.role takes precedence over user_metadata.role when both exist
   )
 })
 
-test("fallback to 'operator' when neither app_metadata nor user_metadata has a role", () => {
-  assert.equal(getUserRole({ app_metadata: {}, user_metadata: {} }), 'operator')
+test("fallback to least-privileged 'parent' when neither app_metadata nor user_metadata has a role", () => {
+  assert.equal(getUserRole({ app_metadata: {}, user_metadata: {} }), 'parent')
 })
 
-test("fallback to 'operator' for null/undefined user", () => {
-  assert.equal(getUserRole(null), 'operator')
-  assert.equal(getUserRole(undefined), 'operator')
+test("fallback to least-privileged 'parent' for null/undefined user", () => {
+  assert.equal(getUserRole(null), 'parent')
+  assert.equal(getUserRole(undefined), 'parent')
 })
 
 test('getRoleHomePath maps each role to its home path', () => {

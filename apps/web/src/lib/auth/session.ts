@@ -40,7 +40,8 @@ function signature(encodedPayload: string): string {
 }
 
 function roleFrom(user: any): string | null {
-  const role = user.app_metadata?.active_role ?? user.app_metadata?.role ?? user.user_metadata?.role ?? user.role
+  // Only server-controlled app_metadata; user_metadata is user-editable and never a trusted role.
+  const role = user.app_metadata?.active_role ?? user.app_metadata?.role
   return typeof role === 'string' ? role : null
 }
 
