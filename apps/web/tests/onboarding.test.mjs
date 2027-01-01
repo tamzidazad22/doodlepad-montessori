@@ -327,26 +327,27 @@ test('confirmation callback exchanges the code and routes operators into setup, 
     assert.deepEqual(tablesRead, role === 'operator' && !fail ? ['schools', 'school_operators'] : [])
   }
 })
-test('first school creation derives its owner from the session, never the submitted body', async () => {
+test('operators cannot self-create a school: creation is admin-only and lookups use the session owner, never the body', async () => {
+  const lookups = []
   let inserted
   const db = {
-    from: () => ({
-      select() {
-        return this
-      },
-      eq() {
-        return this
-      },
-      maybeSingle: async () => ({ data: null, error: null }),
-      insert(row) {
-        inserted = row
-        return {
-          select: () => ({
-            single: async () => ({ data: { id: 'new', ...row }, error: null }),
-          }),
-        }
-      },
-    }),
+    from: (table) => {
+      const query = {
+        select: () => query,
+        eq: (column, value) => {
+          lookups.push([table, column, value])
+          return query
+        },
+        order: () => query,
+        limit: () => query,
+        maybeSingle: async () => ({ data: null, error: null }),
+        insert(row) {
+          inserted = row
+          throw new Error('self-serve school creation must not insert a school')
+        },
+      }
+      return query
+    },
   }
   const route = load('src/app/api/onboarding/school/route.ts', {
     'next/server': {
@@ -367,19 +368,14 @@ test('first school creation derives its owner from the session, never the submit
       }),
     },
   })
-  assert.equal(
-    (
-      await route.POST({
-        json: async () => ({ name: 'New School', operator_id: 'foreign' }),
-      })
-    ).status,
-    200,
-  )
-  assert.deepEqual(inserted, {
-    name: 'New School',
-    operator_id: 'owner',
-    module_visibility: modules.ARCHETYPE_PRESETS.microschool,
+  const result = await route.POST({
+    json: async () => ({ name: 'New School', operator_id: 'foreign' }),
   })
+  assert.equal(result.status, 403)
+  assert.match(result.body.error, /administrator/)
+  assert.equal(inserted, undefined)
+  assert.deepEqual(lookups.find(([table, column]) => table === 'schools' && column === 'operator_id'), ['schools', 'operator_id', 'owner'])
+  assert.ok(!lookups.some(([, , value]) => value === 'foreign'), 'the submitted operator_id is never used')
 })
 test('first student save normalizes optional blank dates rather than failing PostgreSQL date conversion', async () => {
   let added
@@ -405,6 +401,13 @@ test('first student save normalizes optional blank dates rather than failing Pos
       },
     },
     '@/lib/supabase/server': { createClient: async () => db },
+    // The operator's school comes from their session, resolved by one shared helper.
+    '@/lib/auth/operator': {
+      findActiveOperatorSchoolId: async (userId) => {
+        assert.equal(userId, 'owner')
+        return { schoolId: 'own', error: null }
+      },
+    },
     '@/lib/supabase/admin': {
       createAdminClient: () => ({
         from: () => ({

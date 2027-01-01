@@ -77,10 +77,12 @@ test('hybrid navigation matches microschool now that the gradebook is gone', () 
   assert.ok(!teacher.some((l) => l.href === '/gradebook'))
 })
 
-test('hybrid type is offered in admin, settings and setup pickers', () => {
-  for (const rel of ['src/app/admin/schools/page.tsx', 'src/components/SetupSchool.tsx', 'src/app/(dashboard)/settings/SettingsClient.tsx']) {
+test('hybrid type is offered in settings and setup pickers, never in the Montessori admin Create School form', () => {
+  for (const rel of ['src/components/SetupSchool.tsx', 'src/app/(dashboard)/settings/SettingsClient.tsx']) {
     const src = fs.readFileSync(fileURLToPath(new URL(`../${rel}`, import.meta.url)), 'utf8')
     assert.ok(src.includes('hybrid_microschool'), rel)
     assert.ok(src.includes('Hybrid'), rel)
   }
+  const admin = fs.readFileSync(fileURLToPath(new URL('../src/app/admin/schools/page.tsx', import.meta.url)), 'utf8')
+  assert.ok(!admin.includes('hybrid_microschool'), 'admin Create School has no archetype picker')
 })

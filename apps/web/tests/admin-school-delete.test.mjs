@@ -348,7 +348,7 @@ test('Frontend implements high-friction Delete School modal with strict confirma
   // Warning text
   assert.ok(
     pageSource.includes(
-      'This action is permanent and cannot be undone. All classes, student records, invoices, attendance, and school configurations will be permanently removed.',
+      'This action is permanent and cannot be undone. All classrooms, child records, invoices, attendance, and school settings will be permanently removed.',
     ),
     'Modal must display exact required warning message',
   )

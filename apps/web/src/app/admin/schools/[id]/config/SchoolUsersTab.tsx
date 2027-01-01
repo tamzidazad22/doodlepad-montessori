@@ -359,7 +359,7 @@ export default function SchoolUsersTab({
                 </span>
               </div>
               <p className="text-xs text-[var(--slate)] font-medium mt-0.5">
-                Manage school operators, guides, parents, and student rosters for this microschool.
+                Manage operators, guides, staff and parents for this school.
               </p>
             </div>
 
@@ -852,7 +852,7 @@ export default function SchoolUsersTab({
                     Add User to {school.name}
                   </h3>
                   <p className="text-xs text-gray-500">
-                    Provision school operator, guide, parent, or student accounts.
+                    Add an operator, guide or parent account.
                   </p>
                 </div>
               </div>
@@ -885,7 +885,7 @@ export default function SchoolUsersTab({
                       required
                       value={addEmail}
                       onChange={(e) => setAddEmail(e.target.value)}
-                      placeholder="e.g. guide@microschool.org"
+                      placeholder="e.g. guide@maplegrovemontessori.org"
                       className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#10B981]"
                     />
                   </div>

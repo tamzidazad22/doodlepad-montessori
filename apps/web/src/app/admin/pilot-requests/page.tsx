@@ -72,7 +72,7 @@ const MODULE_LABELS: Record<string, string> = {
   progress: 'Progress',
   scheduling: 'Scheduling',
   planning: 'Planning',
-  student_portal: 'Student portal',
+  student_portal: 'Student portal (retired)',
 }
 
 function getInitials(name: string): string {
@@ -463,7 +463,7 @@ export default function PilotRequestsPage() {
                     <div className="inline-flex items-center gap-1.5 rounded-[6px] border border-slate-200/80 bg-slate-50 px-2.5 py-1 text-xs text-slate-600">
                       <GraduationCap className="h-3.5 w-3.5 text-slate-500" />
                       <span>
-                        <strong className="font-bold text-slate-800">{r.student_count ?? '—'}</strong> students
+                        <strong className="font-bold text-slate-800">{r.student_count ?? '—'}</strong> children
                       </span>
                     </div>
 

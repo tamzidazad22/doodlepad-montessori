@@ -77,6 +77,8 @@ export async function POST(req: NextRequest) {
         : ARCHETYPE_PRESETS[archetype && archetype !== 'custom' ? archetype : 'microschool']
     const initialVisibility = archetype ? { ...initialFlags, school_model: archetype } : initialFlags
     delete initialVisibility.onboarding_completed_at
+    // Environments are set by the platform admin; a model change here never clears them.
+    if (!initialVisibility.environments && currentVisibility.environments) initialVisibility.environments = currentVisibility.environments
 
     const details = { name, ...(body.time_zone ? { time_zone: body.time_zone } : {}), ...(archetype ? { module_visibility: { ...initialVisibility, ...(normalizeModuleVisibility(school.module_visibility).onboarding_completed_at ? { onboarding_completed_at: normalizeModuleVisibility(school.module_visibility).onboarding_completed_at } : {}) } } : {}) }
     let query = db.from('schools').update(details).eq('id', school.id)

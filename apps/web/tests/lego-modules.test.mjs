@@ -310,38 +310,39 @@ test('Admin Schools API route handles module_visibility across GET, POST, and PA
   const content = readSource('src/app/api/admin/schools/route.ts')
 
   // Imports
-  assert.ok(content.includes('normalizeModuleVisibility'), 'Imports normalizeModuleVisibility')
-  assert.ok(content.includes('ARCHETYPE_PRESETS'), 'Imports ARCHETYPE_PRESETS')
+  assert.ok(content.includes('preserveSchoolModel'), 'Imports preserveSchoolModel')
+  assert.ok(content.includes('buildMontessoriPreset'), 'Imports the Montessori preset')
 
   // GET handler enriches school objects with module_visibility
   assert.ok(content.includes('module_visibility: (s as { module_visibility?: unknown }).module_visibility'), 'GET returns module_visibility')
 
   // POST handler initializes module_visibility
   assert.ok(content.includes('initialVisibility'), 'POST sets initial module visibility')
-  assert.ok(content.includes('ARCHETYPE_PRESETS.microschool'), 'POST defaults to microschool preset')
+  assert.ok(content.includes('buildMontessoriPreset(environments)'), 'POST applies the Montessori preset for the chosen environments')
+  assert.ok(!content.includes('body.archetype'), 'POST ignores legacy archetype input')
 
   // PATCH handler normalizes and saves module_visibility
   assert.ok(content.includes('body.module_visibility'), 'PATCH inspects module_visibility')
-  assert.ok(content.includes('normalizeModuleVisibility('), 'PATCH normalizes visibility')
+  assert.ok(content.includes('preserveSchoolModel(rawVisibility'), 'PATCH normalizes visibility')
   assert.ok(content.includes('updates.module_visibility ='), 'PATCH updates module_visibility column')
 })
 
-test('Admin Schools page renders archetype badges and module controls in Create and Edit modals', () => {
+test('Admin Schools page renders environment chips and a Montessori Create School form', () => {
   const content = readSource('src/app/admin/schools/page.tsx')
 
   // School interface includes module_visibility
   assert.ok(content.includes('module_visibility?: Record<string, unknown> | null'), 'School interface typed with module_visibility')
 
-  // Archetype Badge rendering on school cards
-  assert.ok(content.includes('archetypeBadge(s.module_visibility)'), 'School card displays tactile archetype pill badge')
-  assert.ok(content.includes('🎒 Microschool'), 'Badge helper supports Microschool')
-  assert.ok(content.includes('🧸 Childcare'), 'Badge helper supports Childcare')
-  assert.ok(content.includes('🏫 Elementary'), 'Badge helper supports Elementary')
-  assert.ok(content.includes('🧩 Custom Stack'), 'Badge helper supports Custom Stack')
+  // Environment chips on school cards; no archetype badges
+  assert.ok(content.includes('<EnvironmentChips visibility={s.module_visibility} />'), 'School card shows the environments offered')
+  assert.ok(!content.includes('archetypeBadge'), 'Archetype badges are gone')
+  assert.ok(!/Microschool|Childcare|Elementary|Custom Stack/.test(content), 'No legacy archetype labels')
 
   // Create School Modal
-  assert.ok(content.includes('selectedArchetype'), 'Create modal maintains selected archetype state')
-  assert.ok(content.includes('ARCHETYPE_PRESETS[selectedArchetype]'), 'Create payload initializes archetype preset')
+  assert.ok(!content.includes('selectedArchetype'), 'Create modal has no archetype picker')
+  assert.ok(!content.includes('PHILOSOPHIES'), 'Create modal has no learning philosophy picker')
+  assert.ok(content.includes('Environments offered'), 'Create modal asks for environments')
+  assert.ok(content.includes('environments,'), 'Create payload sends environments')
 
   // Edit School now routes to the per-school config page (modules tab); the inline modal was retired
   assert.ok(content.includes('/config?tab=modules'), 'Edit School links to the config page modules tab')
@@ -350,7 +351,8 @@ test('Admin Schools page renders archetype badges and module controls in Create 
   const config = readSource('src/app/admin/schools/[id]/config/SchoolConfigClient.tsx')
   assert.ok(config.includes('DOMAINS.map'), 'Config page displays module domains and toggles')
   assert.ok(config.includes('SUBMODULE_DEFINITIONS'), 'Config page toggles submodules')
-  assert.ok(config.includes('handlePreset'), 'Config page supports archetype presets')
+  assert.ok(!config.includes('handlePreset'), 'Config page no longer offers archetype presets')
+  assert.ok(config.includes('setEnvironments(visibility'), 'Config page edits environments')
   assert.ok(config.includes('buildSchoolConfigPayload('), 'Config page saves module visibility via the admin schools API')
 })
 

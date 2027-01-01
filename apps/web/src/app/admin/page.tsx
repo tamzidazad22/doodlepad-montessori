@@ -522,7 +522,7 @@ function AdminContent() {
             <div>
               <h3 className="text-sm font-bold text-[var(--navy)]">Looking for school users?</h3>
               <p className="text-xs text-slate-600 mt-0.5 leading-relaxed">
-                Teachers, parents, students, and school operators are managed within each school&apos;s workspace under Schools &gt; [School Name] &gt; Users.
+                Guides, parents and school operators are managed within each school&apos;s workspace under Schools &gt; [School Name] &gt; Users.
               </p>
             </div>
           </div>
@@ -697,12 +697,9 @@ function AdminContent() {
                                 <School className="h-3.5 w-3.5 text-slate-400 shrink-0" />
                                 <span>{user.school.name}</span>
                               </div>
-                              <p className="text-[11px] text-slate-500 capitalize pl-5 font-medium">
-                                {user.school.philosophy}
-                              </p>
                               {user.studentCount > 0 && (
                                 <p className="text-[11px] text-slate-500 pl-5 font-medium">
-                                  {user.activeStudents} active / {user.studentCount} students
+                                  {user.activeStudents} active / {user.studentCount} children
                                 </p>
                               )}
                             </div>
@@ -945,12 +942,12 @@ function AdminContent() {
                   <option value="">No specific school (Platform level)</option>
                   {schools.map((s) => (
                     <option key={s.id} value={s.id}>
-                      {s.name} ({s.philosophy})
+                      {s.name}
                     </option>
                   ))}
                 </select>
                 <p className="text-[11px] text-gray-400 mt-1">
-                  School Admins, Teachers, Parents, and Students operate within their assigned school.
+                  School admins, guides and parents work within their assigned school.
                 </p>
               </div>
 
@@ -1202,7 +1199,7 @@ function AdminContent() {
                       <option value="">None (Platform-wide)</option>
                       {schools.map((s) => (
                         <option key={s.id} value={s.id}>
-                          {s.name} ({s.philosophy})
+                          {s.name}
                         </option>
                       ))}
                     </select>

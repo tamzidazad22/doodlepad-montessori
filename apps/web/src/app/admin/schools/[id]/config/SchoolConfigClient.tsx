@@ -16,8 +16,6 @@ import {
   Users,
 } from 'lucide-react'
 import {
-  ARCHETYPE_LABELS,
-  ARCHETYPE_PRESETS,
   DOMAINS,
   MODULE_DEFINITIONS,
   normalizeModuleVisibility,
@@ -25,17 +23,20 @@ import {
   type DomainKey,
   type ModuleDefinitionKey,
   type ModuleVisibility,
-  type PresetArchetype,
-  type SchoolArchetype,
   type SubmoduleKey,
 } from '@/lib/modules'
 import {
-  applyPreset,
+  MONTESSORI_ENVIRONMENTS,
+  normalizeEnvironments,
+  type MontessoriEnvironment,
+} from '@/lib/montessori-environments'
+import {
   buildSchoolConfigPayload,
   domainCounts,
   toggleDomain,
   isModuleOn,
   sameCapabilities,
+  setEnvironments,
   submodulesOfModule,
   toggleModule,
   toggleSubmodule,
@@ -48,17 +49,11 @@ import type { PlatformRole } from '@/lib/role-hierarchy'
 import { COMMON_TIME_ZONES, formatTimeZoneLabel } from '@/lib/school-settings'
 
 interface Props {
-  school: { id: string; name: string; philosophy: string | null; archetype: SchoolArchetype; time_zone?: string | null }
+  school: { id: string; name: string; time_zone?: string | null }
   initialVisibility: ModuleVisibility
   actorEmail?: string | null
   actorRole?: string | null
 }
-
-const PRESET_OPTIONS: Array<{ key: PresetArchetype; label: string }> = [
-  { key: 'microschool', label: 'Microschool' },
-  { key: 'hybrid_microschool', label: 'Hybrid Microschool' },
-  { key: 'elementary', label: 'Elementary Academy' },
-]
 
 // Finance mixes money coming in with money going out; show them as two clearly separate groups.
 const FINANCE_GROUPS: Array<{ label: string; hint: string; modules: ModuleDefinitionKey[] }> = [
@@ -101,11 +96,9 @@ export default function SchoolConfigClient({ school, initialVisibility, actorEma
   const [saved, setSaved] = useState<ModuleVisibility>(initialVisibility)
   const [savedDetails, setSavedDetails] = useState({
     name: school.name,
-    philosophy: school.philosophy ?? '',
     time_zone: school.time_zone || 'America/Chicago',
   })
   const [name, setName] = useState(school.name)
-  const [philosophy, setPhilosophy] = useState(school.philosophy ?? '')
   const [timeZone, setTimeZone] = useState(school.time_zone || 'America/Chicago')
   const [editingDetails, setEditingDetails] = useState(false)
   const [visibility, setVisibility] = useState<ModuleVisibility>(initialVisibility)
@@ -147,18 +140,8 @@ export default function SchoolConfigClient({ school, initialVisibility, actorEma
 
   const detailsDirty =
     name.trim() !== savedDetails.name ||
-    philosophy.trim().toLowerCase() !== savedDetails.philosophy.trim().toLowerCase() ||
     timeZone !== savedDetails.time_zone
   const dirty = useMemo(() => !sameCapabilities(saved, visibility), [saved, visibility]) || detailsDirty
-
-  const currentPreset = useMemo(() => {
-    for (const p of PRESET_OPTIONS) {
-      if (sameCapabilities(ARCHETYPE_PRESETS[p.key], visibility)) {
-        return p.key
-      }
-    }
-    return ''
-  }, [visibility])
 
   const showToast = useCallback((message: string, tone: 'success' | 'error') => {
     if (toastTimer.current) clearTimeout(toastTimer.current)
@@ -184,9 +167,12 @@ export default function SchoolConfigClient({ school, initialVisibility, actorEma
     setNotes(change.notes)
   }
 
-  const handlePreset = (key: PresetArchetype) => {
-    commit(applyPreset(key))
-    showToast(`${ARCHETYPE_LABELS[key].name} preset applied. Save to keep it.`, 'success')
+  const environments = normalizeEnvironments(visibility.environments ?? [])
+  const savedEnvironments = normalizeEnvironments(saved.environments ?? [])
+
+  const handleEnvironmentToggle = (key: MontessoriEnvironment) => {
+    const next = environments.includes(key) ? environments.filter((env) => env !== key) : [...environments, key]
+    commit(setEnvironments(visibility, next))
   }
 
   const handleSave = async () => {
@@ -194,12 +180,25 @@ export default function SchoolConfigClient({ school, initialVisibility, actorEma
       showToast('School name is required.', 'error')
       return
     }
+    if (environments.length === 0 && savedEnvironments.length > 0) {
+      showToast('Choose at least one environment: Nido, Toddler or Primary.', 'error')
+      return
+    }
     setSaving(true)
     try {
       const res = await fetch('/api/admin/schools', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(buildSchoolConfigPayload({ schoolId: school.id, name, philosophy, visibility, time_zone: timeZone })),
+        body: JSON.stringify(
+          buildSchoolConfigPayload({
+            schoolId: school.id,
+            name,
+            visibility,
+            time_zone: timeZone,
+            // Schools set up before environments existed stay unset until an admin picks some.
+            ...(environments.length > 0 ? { environments } : {}),
+          }),
+        ),
       })
       const data = await res.json().catch(() => ({}))
       if (!res.ok) throw new Error(data.error || 'Could not save the configuration.')
@@ -209,12 +208,10 @@ export default function SchoolConfigClient({ school, initialVisibility, actorEma
       setNotes([])
       const nextDetails = {
         name: data.school?.name ?? name.trim(),
-        philosophy: data.school?.philosophy ?? philosophy.trim(),
         time_zone: data.school?.time_zone ?? timeZone,
       }
       setSavedDetails(nextDetails)
       setName(nextDetails.name)
-      setPhilosophy(nextDetails.philosophy)
       setTimeZone(nextDetails.time_zone)
       setEditingDetails(false)
       showToast('School changes saved.', 'success')
@@ -228,7 +225,6 @@ export default function SchoolConfigClient({ school, initialVisibility, actorEma
   const handleDiscard = () => {
     setVisibility(saved)
     setName(savedDetails.name)
-    setPhilosophy(savedDetails.philosophy)
     setTimeZone(savedDetails.time_zone)
     setEditingDetails(false)
     setNotes([])
@@ -239,8 +235,6 @@ export default function SchoolConfigClient({ school, initialVisibility, actorEma
     window.location.href = '/login'
   }
 
-  const archetype = visibility.school_model ?? school.archetype
-  const matchesPreset = archetype !== 'custom' && sameCapabilities(visibility, ARCHETYPE_PRESETS[archetype])
   const enabledCount = SUBMODULE_DEFINITIONS.filter((s) => visibility[s.key]).length
 
   const renderModule = (moduleKey: ModuleDefinitionKey) => {
@@ -318,10 +312,20 @@ export default function SchoolConfigClient({ school, initialVisibility, actorEma
               <div>
                 <div className="flex flex-wrap items-center gap-2">
                   <h1 className="text-xl font-extrabold text-[var(--navy)]">{savedDetails.name}</h1>
-                  <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-bold text-[var(--emerald-dark,#047857)]">
-                    {ARCHETYPE_LABELS[archetype].name}
-                    {archetype !== 'custom' && !matchesPreset ? ' (customized)' : ''}
-                  </span>
+                  {savedEnvironments.length > 0 ? (
+                    MONTESSORI_ENVIRONMENTS.filter((env) => savedEnvironments.includes(env.key)).map((env) => (
+                      <span
+                        key={env.key}
+                        className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-xs font-bold text-slate-700"
+                      >
+                        {env.label}
+                      </span>
+                    ))
+                  ) : (
+                    <span className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-xs font-bold text-slate-500">
+                      Environments not set
+                    </span>
+                  )}
                 </div>
                 <p className="mt-0.5 text-xs font-medium text-slate-500">
                   {activeTab === 'modules'
@@ -333,22 +337,6 @@ export default function SchoolConfigClient({ school, initialVisibility, actorEma
               </div>
             </div>
 
-            {activeTab === 'modules' && (
-              <div className="flex flex-col gap-1">
-                <label htmlFor="preset-select" className="text-xs font-bold text-slate-600">Apply a preset</label>
-                <select
-                  id="preset-select"
-                  value={currentPreset}
-                  onChange={(e) => e.target.value && handlePreset(e.target.value as PresetArchetype)}
-                  className="rounded-[7px] border border-[var(--line)] bg-white px-3 py-2 text-sm font-semibold text-[var(--navy)] focus:border-[var(--navy)] focus:outline-none"
-                >
-                  <option value="">Choose a preset...</option>
-                  {PRESET_OPTIONS.map((p) => (
-                    <option key={p.key} value={p.key}>{p.label}</option>
-                  ))}
-                </select>
-              </div>
-            )}
           </div>
 
           {/* Decentralized School Workspace Tabs: Modules & Users */}
@@ -412,7 +400,6 @@ export default function SchoolConfigClient({ school, initialVisibility, actorEma
             school={{
               id: school.id,
               name: savedDetails.name,
-              philosophy: savedDetails.philosophy,
             }}
             actorRole={actorRole as PlatformRole | null}
             actorEmail={actorEmail}
@@ -458,15 +445,6 @@ export default function SchoolConfigClient({ school, initialVisibility, actorEma
                     />
                   </div>
                   <div className="flex flex-col gap-1">
-                    <label htmlFor="school-philosophy" className="text-xs font-bold text-slate-600">Philosophy</label>
-                    <input
-                      id="school-philosophy"
-                      value={philosophy}
-                      onChange={(e) => setPhilosophy(e.target.value)}
-                      className="rounded-[7px] border border-[var(--line)] bg-white px-3 py-2 text-sm font-semibold text-[var(--navy)] focus:border-[var(--navy)] focus:outline-none"
-                    />
-                  </div>
-                  <div className="flex flex-col gap-1 sm:col-span-2">
                     <label htmlFor="school-timezone" className="text-xs font-bold text-slate-600">Time zone</label>
                     <select
                       id="school-timezone"
@@ -486,11 +464,46 @@ export default function SchoolConfigClient({ school, initialVisibility, actorEma
                   </div>
                 </div>
               ) : (
-                <dl className="mt-3 grid gap-3 text-sm sm:grid-cols-3">
+                <dl className="mt-3 grid gap-3 text-sm sm:grid-cols-2">
                   <div><dt className="text-xs font-bold text-slate-500">School name</dt><dd className="font-semibold text-[var(--navy)]">{name}</dd></div>
-                  <div><dt className="text-xs font-bold text-slate-500">Philosophy</dt><dd className="font-semibold capitalize text-[var(--navy)]">{philosophy || 'Not set'}</dd></div>
                   <div><dt className="text-xs font-bold text-slate-500">Time zone</dt><dd className="font-semibold text-[var(--navy)]">{formatTimeZoneLabel(timeZone)}</dd></div>
                 </dl>
+              )}
+            </section>
+
+            <section aria-labelledby="school-environments" className="rounded-2xl border border-[var(--line)] bg-white p-4 shadow-xs sm:p-5">
+              <h2 id="school-environments" className="text-base font-extrabold text-[var(--navy)]">Environments offered</h2>
+              <p className="mt-0.5 text-xs text-slate-500">
+                Choose every environment this school runs. Infant and toddler care logs follow Nido and Toddler.
+              </p>
+              <div className="mt-3 grid gap-2 sm:grid-cols-3" role="group" aria-label="Environments offered">
+                {MONTESSORI_ENVIRONMENTS.map((env) => {
+                  const selected = environments.includes(env.key)
+                  return (
+                    <button
+                      key={env.key}
+                      type="button"
+                      aria-pressed={selected}
+                      onClick={() => handleEnvironmentToggle(env.key)}
+                      className={`flex cursor-pointer items-start justify-between gap-2 rounded-xl border px-3 py-2.5 text-left transition-all ${
+                        selected
+                          ? 'border-[var(--emerald)] bg-[var(--emerald-tint,rgba(16,185,129,0.13))]'
+                          : 'border-[var(--line)] bg-white hover:border-slate-400'
+                      }`}
+                    >
+                      <span>
+                        <span className="block text-sm font-bold text-[var(--navy)]">{env.label}</span>
+                        <span className="block text-xs text-slate-500">{env.ageRange}</span>
+                      </span>
+                      {selected && <Check className="mt-0.5 h-4 w-4 shrink-0 text-[var(--emerald-dark,#0E9E72)]" aria-hidden="true" />}
+                    </button>
+                  )
+                })}
+              </div>
+              {environments.length === 0 && (
+                <p className="mt-2 text-xs font-medium text-amber-700">
+                  {savedEnvironments.length > 0 ? 'Choose at least one environment before saving.' : 'No environments set yet for this school.'}
+                </p>
               )}
             </section>
 

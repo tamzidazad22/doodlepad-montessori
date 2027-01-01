@@ -231,3 +231,59 @@ export async function deleteAuthUser(id: string): Promise<boolean> {
   const result = await query('DELETE FROM auth.users WHERE id = $1', [id])
   return Boolean(result.rowCount)
 }
+
+export type MirrorAuthUserInput = {
+  id: string
+  email: string
+  password?: string
+  email_confirm?: boolean
+  app_metadata?: Record<string, unknown>
+  user_metadata?: Record<string, unknown>
+}
+
+export class AuthUserEmailConflictError extends Error {
+  code = 'email_conflict' as const
+  constructor(email: string) {
+    super(`The school database already has a different account for ${email}.`)
+  }
+}
+
+/**
+ * Make sure the database's auth.users has this account under the same id. Accounts created in
+ * Supabase Auth are otherwise missing from the database, so rows that reference auth.users(id)
+ * (schools.operator_id, school_operators.user_id) fail their foreign key and the operator cannot
+ * sign in. Existing rows are updated in place; a password is only replaced when one is given.
+ */
+export async function upsertAuthUserMirror(input: MirrorAuthUserInput): Promise<User> {
+  const email = input.email.trim()
+  const clash = await query<{ id: string }>(
+    'SELECT id FROM auth.users WHERE lower(email) = lower($1) AND id <> $2 LIMIT 1',
+    [email, input.id],
+  )
+  if (clash.rows[0]) throw new AuthUserEmailConflictError(email.toLowerCase())
+  const result = await query<AuthUserRow>(
+    `INSERT INTO auth.users (
+       id, email, encrypted_password, email_confirmed_at, raw_app_meta_data, raw_user_meta_data
+     ) VALUES (
+       $1, lower($2), CASE WHEN $3::text IS NULL THEN NULL ELSE crypt($3, gen_salt('bf')) END,
+       CASE WHEN $4 THEN now() ELSE NULL END, $5::jsonb, $6::jsonb
+     )
+     ON CONFLICT (id) DO UPDATE SET
+       email = EXCLUDED.email,
+       encrypted_password = COALESCE(EXCLUDED.encrypted_password, auth.users.encrypted_password),
+       email_confirmed_at = COALESCE(auth.users.email_confirmed_at, EXCLUDED.email_confirmed_at),
+       raw_app_meta_data = EXCLUDED.raw_app_meta_data,
+       raw_user_meta_data = EXCLUDED.raw_user_meta_data,
+       updated_at = now()
+     RETURNING ${USER_COLUMNS}`,
+    [
+      input.id,
+      email,
+      input.password ?? null,
+      Boolean(input.email_confirm),
+      JSON.stringify(input.app_metadata ?? {}),
+      JSON.stringify(input.user_metadata ?? {}),
+    ],
+  )
+  return rowToUser(result.rows[0])
+}
