@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url'
 
 import { readFileSync } from 'fs'
 import { resolve } from 'path'
+import { loadTypescript } from './helpers/load-typescript.mjs'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 
@@ -78,16 +79,20 @@ test('requirePlatformAdmin returns 403 only when token present but user is not p
 
 console.log('\n── Platform Admin Role Routing ──')
 
+const rolesModule = loadTypescript(resolve(ROOT, 'src', 'lib/auth/roles.ts'))
+
 test('getUserRole returns super_admin for super_admin app_metadata role', () => {
-  const src = readSrc('lib/auth/roles.ts')
-  assert(src.includes("rawRole === 'super_admin'") && src.includes("return 'super_admin'"),
+  assert(rolesModule.getUserRole({ app_metadata: { role: 'super_admin' } }) === 'super_admin',
     'getUserRole must return super_admin for super_admin role')
+  assert(rolesModule.getUserRole({ user_metadata: { role: 'super_admin' } }) !== 'super_admin',
+    'a super_admin role in user-editable user_metadata must not be trusted')
 })
 
 test('getUserRole returns admin for admin app_metadata role', () => {
-  const src = readSrc('lib/auth/roles.ts')
-  assert(src.includes("rawRole === 'admin'") && src.includes("return 'admin'"),
+  assert(rolesModule.getUserRole({ app_metadata: { role: 'admin' } }) === 'admin',
     'getUserRole must return admin for admin role')
+  assert(rolesModule.getUserRole({ user_metadata: { role: 'admin' } }) !== 'admin',
+    'an admin role in user-editable user_metadata must not be trusted')
 })
 
 test('getRoleHomePath routes super_admin to /admin/schools', () => {

@@ -145,5 +145,5 @@ test('getUserRole bridges teacher and school_admin to appropriate app routes', (
   assert.equal(roles.getUserRole({ app_metadata: { role: 'school_admin' } }), 'operator')
   assert.equal(roles.getUserRole({ app_metadata: { role: 'parent' } }), 'parent')
   assert.equal(roles.getUserRole({ app_metadata: { role: 'student' } }), 'parent')
-  assert.equal(roles.getUserRole(null), 'operator')
+  assert.equal(roles.getUserRole(null), 'parent')
 })

@@ -18,25 +18,42 @@ export function platformAdminEmails(): string[] {
   return list.map((email) => email.trim().toLowerCase()).filter(Boolean)
 }
 
-export function isSuperAdmin(user: {
+type AdminCandidate = {
   email?: string | null
+  email_confirmed_at?: string | null
   app_metadata?: Record<string, unknown>
-}): boolean {
-  const email = (user.email || '').toLowerCase()
-  if (superAdminEmails().includes(email)) return true
-  if (user.app_metadata?.role === 'super_admin') return true
-  return false
 }
 
-export function isPlatformAdmin(user: {
-  email?: string | null
-  app_metadata?: Record<string, unknown>
-}): boolean {
+// Env-listed admin emails only count once the address is confirmed; otherwise anyone who
+// registers an unconfirmed account with that address would be treated as an admin.
+function confirmedEmail(user: AdminCandidate): string {
+  const confirmed = user.email_confirmed_at ?? (user as { confirmed_at?: unknown }).confirmed_at
+  return confirmed ? (user.email || '').trim().toLowerCase() : ''
+}
+
+/** Email-only check for the login school picker. Never use it to grant access. */
+export function isSuperAdminEmail(email: string | null | undefined): boolean {
+  const value = (email || '').trim().toLowerCase()
+  return Boolean(value) && superAdminEmails().includes(value)
+}
+
+/** Email-only check for the login school picker. Never use it to grant access. */
+export function isPlatformAdminEmail(email: string | null | undefined): boolean {
+  const value = (email || '').trim().toLowerCase()
+  return Boolean(value) && (isSuperAdminEmail(value) || platformAdminEmails().includes(value))
+}
+
+export function isSuperAdmin(user: AdminCandidate): boolean {
+  if (user.app_metadata?.role === 'super_admin') return true
+  const email = confirmedEmail(user)
+  return Boolean(email) && superAdminEmails().includes(email)
+}
+
+export function isPlatformAdmin(user: AdminCandidate): boolean {
   if (isSuperAdmin(user)) return true
-  const email = (user.email || '').toLowerCase()
-  if (platformAdminEmails().includes(email)) return true
   if (user.app_metadata?.role === 'admin') return true
-  return false
+  const email = confirmedEmail(user)
+  return Boolean(email) && platformAdminEmails().includes(email)
 }
 
 async function getUserFromAdminToken(token: string) {

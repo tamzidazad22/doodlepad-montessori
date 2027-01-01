@@ -1,6 +1,6 @@
 import 'server-only'
 import type { SupabaseClient, User } from '@supabase/supabase-js'
-import { isPlatformAdmin, isSuperAdmin } from '@/lib/admin-access'
+import { isPlatformAdminEmail, isSuperAdminEmail } from '@/lib/admin-access'
 
 export const SCHOOL_MEMBERSHIP_ROLES = [
   'operator',
@@ -87,12 +87,13 @@ export async function getSchoolMembershipsForIdentity(
 }
 
 export function getPlatformAdminMembership(emailValue: string): PlatformAdminMembership | null {
-  const user = { email: emailValue.trim().toLowerCase() }
-  if (!isPlatformAdmin(user)) return null
+  // The picker only lists the option; select-context re-checks the signed-in user (confirmed email).
+  const email = emailValue.trim().toLowerCase()
+  if (!isPlatformAdminEmail(email)) return null
   return {
     id: PLATFORM_ADMIN_MEMBERSHIP_ID,
     name: 'Doodlepad Admin Panel',
-    role: isSuperAdmin(user) ? 'super_admin' : 'admin',
+    role: isSuperAdminEmail(email) ? 'super_admin' : 'admin',
     roleLabel: 'Platform Administrator',
   }
 }

@@ -41,10 +41,16 @@ export function resolveUserContext(
   const email = u.email?.toLowerCase() ?? ''
   const isPrimary = email === PRIMARY_SUPER_ADMIN_EMAIL.toLowerCase()
 
-  // 1. Check explicit app_metadata / user_metadata role and normalize
+  // 1. Check the explicit role and normalize. Privileged roles come only from server-controlled
+  //    app_metadata; user-editable user_metadata may only supply a legacy non-privileged role.
+  //    Anything else falls through to the verified DB memberships below.
+  const appRole = typeof u.app_metadata?.role === 'string' ? u.app_metadata.role : undefined
+  const legacyUserRole = typeof u.user_metadata?.role === 'string' ? u.user_metadata.role : undefined
   const rawRole =
-    (u.app_metadata?.role as string | undefined) ??
-    (u.user_metadata?.role as string | undefined)
+    appRole ??
+    (legacyUserRole === 'parent' || legacyUserRole === 'teacher_guide' || legacyUserRole === 'teacher'
+      ? legacyUserRole
+      : undefined)
 
   let explicitRole: PlatformRole | undefined
   if (rawRole === 'operator') {

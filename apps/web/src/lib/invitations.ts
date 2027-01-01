@@ -14,16 +14,28 @@ export const ROLE_PRIORITY: Record<string, number> = {
   parent: 20,
 }
 
+/** Roles a legacy account may carry in user_metadata without being trusted for privilege. */
+const USER_METADATA_SAFE_ROLES = new Set(['parent', 'teacher_guide', 'teacher'])
+
 export function resolveMergedAuthClaims(
   user: User | { id?: string; email?: string | null; app_metadata?: Record<string, unknown>; user_metadata?: Record<string, unknown>; [key: string]: unknown },
   newRole: 'teacher_guide' | 'parent' | 'operator',
   newSchoolId: string,
   operatorName?: string | null,
 ) {
-  const existingRole = (user.app_metadata?.role as string) || (user.user_metadata?.role as string) || ''
+  // user_metadata is user-editable: it may only contribute non-privileged legacy roles, never a
+  // privileged one that would then be copied into server-controlled app_metadata.
+  const appRole = typeof user.app_metadata?.role === 'string' ? user.app_metadata.role : ''
+  const legacyUserRole = typeof user.user_metadata?.role === 'string' ? user.user_metadata.role : ''
+  const existingRole =
+    appRole || (USER_METADATA_SAFE_ROLES.has(legacyUserRole) ? legacyUserRole : '')
   const rawExisting = [
     ...(Array.isArray(user.app_metadata?.roles) ? (user.app_metadata.roles as string[]) : []),
-    ...(Array.isArray(user.user_metadata?.roles) ? (user.user_metadata.roles as string[]) : []),
+    ...(Array.isArray(user.user_metadata?.roles)
+      ? (user.user_metadata.roles as unknown[]).filter(
+          (role): role is string => typeof role === 'string' && USER_METADATA_SAFE_ROLES.has(role),
+        )
+      : []),
     ...(existingRole ? [existingRole] : []),
   ]
   const existingRoles = Array.from(new Set(rawExisting.filter(Boolean)))
