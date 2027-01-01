@@ -40,7 +40,7 @@ import {
   type NewsletterSection,
 } from '@/lib/newsletter'
 import { CAMPAIGN_TEMPLATES, type CampaignTemplate } from '@/lib/newsletter-templates'
-import { formatRange } from '@/lib/week-calendar'
+import { formatRange } from '@/lib/time-zone'
 import {
   formatScheduledFor,
   MAX_SCHEDULE_DAYS,
@@ -49,23 +49,19 @@ import {
   validateSchedule,
   zoneLabel,
 } from '@/lib/newsletter-schedule'
-import type { NewsletterSettings } from '@/lib/newsletter-settings'
 import {
   AUDIENCE_TAG_LABELS,
   TARGET_AUDIENCE_OPTIONS,
   type AudienceGroup,
   type ExternalAudienceTag,
   type ExternalContact,
-  type ProgramMember,
   type TargetAudienceKey,
 } from '@/lib/external-audience'
-import type { Program } from '@/lib/classes'
-import NewsletterSectionSettings from './NewsletterSectionSettings'
 import SubscribersAndSegmentsPanel, { type DatabaseContact, type SubscriberCounts } from './SubscribersAndSegmentsPanel'
 import { RichContentEditor } from '@/components/ui/RichContentEditor'
 import { RichContentRenderer } from '@/components/ui/RichContentRenderer'
 
-type ClassOption = { id: string; name: string; program_id?: string | null }
+type ClassOption = { id: string; name: string }
 type Editing = {
   id: string | null
   version: number
@@ -221,26 +217,21 @@ function Counter({ value, max }: { value: number; max: number }) {
 
 export default function NewslettersClient({
   classes,
-  programs = [],
   today,
   schoolId = '',
   schoolName,
-  initialSettings,
   timeZone,
   scheduleAvailable,
 }: {
   classes: ClassOption[]
-  programs?: Program[]
   today: string
   schoolId?: string
   schoolName: string
-  initialSettings: NewsletterSettings
   /** The school's time zone: scheduled times are read and shown in it. */
   timeZone: string
   /** False until the schedule migration is applied; the Schedule send option is then hidden. */
   scheduleAvailable: boolean
 }) {
-  const [sectionSettings, setSectionSettings] = useState(initialSettings)
   const uid = useId()
   const [screen, setScreen] = useState<Screen>({ kind: 'list' })
   const [listTab, setListTab] = useState<ListTab>('newsletters')
@@ -259,11 +250,6 @@ export default function NewslettersClient({
   const [loadingGroups, setLoadingGroups] = useState(true)
   const [targetAudiences, setTargetAudiences] = useState<TargetAudienceKey[]>(['enrolled'])
   const [targetGroupIds, setTargetGroupIds] = useState<string[]>([])
-  const [targetProgramIds, setTargetProgramIds] = useState<string[]>([])
-  const [selectedProgramMemberKeys, setSelectedProgramMemberKeys] = useState<Record<string, string[]>>({})
-  const [programMembers, setProgramMembers] = useState<Record<string, ProgramMember[]>>({})
-  const [loadingProgramMembers, setLoadingProgramMembers] = useState(false)
-  const [openProgramPickerId, setOpenProgramPickerId] = useState<string | null>(null)
   const [copiedLink, setCopiedLink] = useState(false)
   const [confirming, setConfirming] = useState(false)
   const [scheduling, setScheduling] = useState(false)
@@ -343,20 +329,6 @@ export default function NewslettersClient({
     }
   }, [])
 
-  const loadProgramMembers = useCallback(async () => {
-    setLoadingProgramMembers(true)
-    const res = await request<{ members: ProgramMember[] }>('/api/newsletters/program-members')
-    setLoadingProgramMembers(false)
-    if (res.ok && Array.isArray(res.data.members)) {
-      const grouped: Record<string, ProgramMember[]> = {}
-      for (const m of res.data.members) {
-        if (!grouped[m.programId]) grouped[m.programId] = []
-        grouped[m.programId].push(m)
-      }
-      setProgramMembers(grouped)
-    }
-  }, [])
-
   const loadList = useCallback(async () => {
     const res = await request<{ newsletters: NewsletterSummary[] }>('/api/newsletters')
     if (res.ok) {
@@ -375,76 +347,9 @@ export default function NewslettersClient({
     void loadList()
     void loadSubscribers()
     void loadAudienceGroups()
-    void loadProgramMembers()
-  }, [loadList, loadSubscribers, loadAudienceGroups, loadProgramMembers])
+  }, [loadList, loadSubscribers, loadAudienceGroups])
 
   // How many families/subscribers a saved draft would reach. Only a count comes back, never an address.
-  const getProgramAllAddresses = useCallback(
-    (programId: string): string[] => {
-      const members = programMembers[programId] || []
-      return Array.from(new Set(members.map((m) => m.address.trim().toLowerCase()).filter(Boolean)))
-    },
-    [programMembers],
-  )
-
-  const isProgramMemberSelected = useCallback(
-    (programId: string, address: string): boolean => {
-      const selected = selectedProgramMemberKeys[programId]
-      if (selected === undefined) return true
-      return selected.includes(address.trim().toLowerCase())
-    },
-    [selectedProgramMemberKeys],
-  )
-
-  const toggleProgramMemberAddress = useCallback(
-    (programId: string, address: string) => {
-      const norm = address.trim().toLowerCase()
-      setSelectedProgramMemberKeys((curr) => {
-        const existing = curr[programId] ?? getProgramAllAddresses(programId)
-        const next = existing.includes(norm)
-          ? existing.filter((e) => e !== norm)
-          : [...existing, norm]
-        return { ...curr, [programId]: next }
-      })
-    },
-    [getProgramAllAddresses],
-  )
-
-  const selectAllProgramMembers = useCallback(
-    (programId: string) => {
-      const all = getProgramAllAddresses(programId)
-      setSelectedProgramMemberKeys((curr) => ({ ...curr, [programId]: all }))
-    },
-    [getProgramAllAddresses],
-  )
-
-  const deselectAllProgramMembers = useCallback((programId: string) => {
-    setSelectedProgramMemberKeys((curr) => ({ ...curr, [programId]: [] }))
-  }, [])
-
-  function toggleTargetProgram(id: string) {
-    setTargetProgramIds((prev) => {
-      if (prev.includes(id)) {
-        if (prev.length === 1 && targetAudiences.length === 0 && targetGroupIds.length === 0) return prev
-        if (openProgramPickerId === id) setOpenProgramPickerId(null)
-        return prev.filter((pid) => pid !== id)
-      }
-      return [...prev, id]
-    })
-  }
-
-  const resolvedTargetMemberAddresses = useMemo(() => {
-    if (targetProgramIds.length === 0) return []
-    const hasCustom = targetProgramIds.some((pid) => selectedProgramMemberKeys[pid] !== undefined)
-    if (!hasCustom) return []
-    const allSelected = new Set<string>()
-    for (const pid of targetProgramIds) {
-      const addresses = selectedProgramMemberKeys[pid] ?? getProgramAllAddresses(pid)
-      for (const a of addresses) allSelected.add(a)
-    }
-    return allSelected.size === 0 ? ['__none__'] : Array.from(allSelected)
-  }, [targetProgramIds, selectedProgramMemberKeys, getProgramAllAddresses])
-
   const draftId =
     screen.kind === 'edit' && (editing?.status === 'draft' || editing?.status === 'scheduled' || editing?.status === 'failed')
       ? (editing.id ?? null)
@@ -454,8 +359,6 @@ export default function NewslettersClient({
         id: draftId,
         target_audiences: targetAudiences.join(','),
         target_group_ids: targetGroupIds.join(','),
-        target_program_ids: targetProgramIds.join(','),
-        target_member_addresses: resolvedTargetMemberAddresses.join(','),
       })}`
     : null
   useEffect(() => {
@@ -556,7 +459,7 @@ export default function NewslettersClient({
   function toggleTargetGroup(id: string) {
     setTargetGroupIds((prev) => {
       if (prev.includes(id)) {
-        if (prev.length === 1 && targetAudiences.length === 0 && targetProgramIds.length === 0) return prev
+        if (prev.length === 1 && targetAudiences.length === 0) return prev
         return prev.filter((g) => g !== id)
       }
       return [...prev, id]
@@ -578,7 +481,7 @@ export default function NewslettersClient({
   function toggleTargetAudience(key: TargetAudienceKey) {
     setTargetAudiences((prev) => {
       if (prev.includes(key)) {
-        if (prev.length === 1 && targetGroupIds.length === 0 && targetProgramIds.length === 0) return prev
+        if (prev.length === 1 && targetGroupIds.length === 0) return prev
         return prev.filter((k) => k !== key)
       }
       return [...prev, key]
@@ -587,10 +490,7 @@ export default function NewslettersClient({
 
   function resetTargets(audiences: TargetAudienceKey[]) {
     setTargetAudiences(audiences)
-    setTargetProgramIds([])
     setTargetGroupIds([])
-    setSelectedProgramMemberKeys({})
-    setOpenProgramPickerId(null)
     setAudienceInfo(null)
   }
 
@@ -913,8 +813,6 @@ export default function NewslettersClient({
         confirm: true,
         target_audiences: targetAudiences,
         target_group_ids: targetGroupIds,
-        target_program_ids: targetProgramIds,
-        target_member_addresses: resolvedTargetMemberAddresses,
       }),
     })
     setBusy(false)
@@ -1001,15 +899,13 @@ export default function NewslettersClient({
           : known.count === 0
             ? 'There are no families to send this to yet.'
             : ''
-  const selectedAudienceCount = targetAudiences.length + targetGroupIds.length + targetProgramIds.length
+  const selectedAudienceCount = targetAudiences.length + targetGroupIds.length
   const selectedAudienceSummary = (() => {
     if (selectedAudienceCount === 1) {
       const audienceKey = targetAudiences[0]
       if (audienceKey) return TARGET_AUDIENCE_OPTIONS.find((option) => option.key === audienceKey)?.label ?? 'Target audience'
       const groupId = targetGroupIds[0]
-      if (groupId) return audienceGroups.find((group) => group.id === groupId)?.name ?? 'Custom group'
-      const programId = targetProgramIds[0]
-      return programs.find((program) => program.id === programId)?.name ?? 'Program'
+      return audienceGroups.find((group) => group.id === groupId)?.name ?? 'Custom group'
     }
     if (targetAudiences.includes('enrolled')) return `Active Enrolled Families + ${selectedAudienceCount - 1} more`
     return `${selectedAudienceCount} audiences selected`
@@ -1488,7 +1384,7 @@ export default function NewslettersClient({
               />
               <span className="block text-sm font-bold text-[var(--navy)]">Fetch from available information</span>
               <span className="mt-1 block text-xs text-[var(--slate)]">
-                Auto-fill classroom highlights, weekly themes, and skills recorded in your school data.
+                Start from the dates you choose, with a titled issue and a section for your note to families.
               </span>
             </button>
           </div>
@@ -1594,11 +1490,8 @@ export default function NewslettersClient({
                 </p>
               )}
               <p className="mt-3 text-xs text-[var(--slate)]">
-                Drafts only use whole-class facts, such as activity titles
-                {sectionSettings.weeklyThemeEnabled ? ', the weekly theme' : ''}
-                {sectionSettings.skillsEnabled ? ' and skills practised' : ''}. No child names, notes or attendance.
+                Drafts never include child names, notes or attendance.
               </p>
-              <NewsletterSectionSettings settings={sectionSettings} onSaved={setSectionSettings} />
               <button type="button" className={`${btnPrimary} mt-4`} onClick={() => void buildDraft()} disabled={busy}>
                 {busy ? 'Fetching...' : 'Fetch & build draft'}
               </button>
@@ -1738,90 +1631,6 @@ export default function NewslettersClient({
                                 <span className="text-xs text-[var(--slate)]">{group.members.length}</span>
                               </label>
                             ))}
-                          </div>
-                        </div>
-                      )}
-
-                      {programs.length > 0 && (
-                        <div className="mt-2 border-t border-[var(--line)] pt-2">
-                          <p className="px-2 pb-1.5 text-xs font-bold uppercase tracking-wider text-[var(--slate)]">Programs</p>
-                          <div className="space-y-1">
-                            {programs.map((program) => {
-                              const checked = targetProgramIds.includes(program.id)
-                              const members = programMembers[program.id] || []
-                              const selectedAddresses = selectedProgramMemberKeys[program.id] ?? getProgramAllAddresses(program.id)
-                              const isPickerOpen = openProgramPickerId === program.id
-                              return (
-                                <div key={program.id} className="rounded-lg hover:bg-[var(--bg-soft)]">
-                                  <div className="flex items-center gap-2 px-2 py-2">
-                                    <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 text-sm">
-                                      <input
-                                        type="checkbox"
-                                        checked={checked}
-                                        onChange={() => toggleTargetProgram(program.id)}
-                                        className="h-4 w-4 rounded border-[#CBD5E1] text-[#0E9E72] focus:ring-[var(--emerald)]"
-                                      />
-                                      <span className="truncate font-medium text-[var(--navy)]">{program.name}</span>
-                                    </label>
-                                    {checked && (
-                                      <button
-                                        type="button"
-                                        aria-expanded={isPickerOpen}
-                                        onClick={() => setOpenProgramPickerId(isPickerOpen ? null : program.id)}
-                                        className="shrink-0 rounded-md px-1.5 py-1 text-xs font-semibold text-[#0E7F5C] hover:bg-[var(--emerald-tint)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--emerald)]"
-                                      >
-                                        {isPickerOpen ? 'Done' : `${selectedAddresses.length}/${members.length} people`}
-                                      </button>
-                                    )}
-                                  </div>
-
-                                  {checked && isPickerOpen && (
-                                    <div className="mx-2 mb-2 rounded-lg border border-[var(--line)] bg-white p-2">
-                                      <div className="flex items-center justify-between gap-2 px-1 pb-1.5 text-xs">
-                                        <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--navy)]">
-                                          <Users className="h-3.5 w-3.5" aria-hidden="true" /> Specific people
-                                        </span>
-                                        {members.length > 0 && (
-                                          <span className="flex gap-2">
-                                            <button type="button" onClick={() => selectAllProgramMembers(program.id)} className="font-semibold text-[#0E7F5C] hover:underline">
-                                              All
-                                            </button>
-                                            <button type="button" onClick={() => deselectAllProgramMembers(program.id)} className="font-semibold text-[var(--slate)] hover:underline">
-                                              None
-                                            </button>
-                                          </span>
-                                        )}
-                                      </div>
-                                      {loadingProgramMembers ? (
-                                        <p className="px-1 py-2 text-xs text-[var(--slate)]">Loading people…</p>
-                                      ) : members.length === 0 ? (
-                                        <p className="px-1 py-2 text-xs text-[var(--slate)]">No active families found.</p>
-                                      ) : (
-                                        <div className="max-h-48 space-y-0.5 overflow-y-auto">
-                                          {members.map((member) => (
-                                            <label
-                                              key={`${member.id}-${member.address}`}
-                                              className="flex cursor-pointer items-center gap-2 rounded-md px-1.5 py-1.5 text-xs hover:bg-[var(--bg-soft)]"
-                                            >
-                                              <input
-                                                type="checkbox"
-                                                checked={isProgramMemberSelected(program.id, member.address)}
-                                                onChange={() => toggleProgramMemberAddress(program.id, member.address)}
-                                                className="h-3.5 w-3.5 rounded border-[#CBD5E1] text-[#0E9E72] focus:ring-[var(--emerald)]"
-                                              />
-                                              <span className="min-w-0 flex-1 truncate font-semibold text-[var(--navy)]">
-                                                {member.studentName}{member.familyName ? ` (${member.familyName})` : ''}
-                                              </span>
-                                              <span className="shrink-0 text-[var(--slate)]">{member.className}</span>
-                                            </label>
-                                          ))}
-                                        </div>
-                                      )}
-                                    </div>
-                                  )}
-                                </div>
-                              )
-                            })}
                           </div>
                         </div>
                       )}

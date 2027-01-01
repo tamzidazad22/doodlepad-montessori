@@ -4,25 +4,13 @@ import { fileURLToPath } from 'node:url'
 import { loadTypescript } from './helpers/load-typescript.mjs'
 
 const file = (p) => fileURLToPath(new URL(`../${p}`, import.meta.url))
-const calendar = loadTypescript(file('src/lib/week-calendar.ts'))
-const settings = loadTypescript(file('src/lib/newsletter-settings.ts'))
-const nl = loadTypescript(file('src/lib/newsletter.ts'), { '@/lib/week-calendar': calendar, '@/lib/newsletter-settings': settings })
+const calendar = loadTypescript(file('src/lib/time-zone.ts'))
+const nl = loadTypescript(file('src/lib/newsletter.ts'), { '@/lib/time-zone': calendar })
 const access = loadTypescript(file('src/lib/newsletter-access.ts'), { '@/lib/newsletter': nl })
 
 const C1 = '22222222-2222-4222-8222-222222222221'
 const C2 = '22222222-2222-4222-8222-222222222222'
 const range = { from: '2026-11-16', to: '2026-11-22' }
-const theme = (over = {}) => ({
-  week_start: '2026-11-16',
-  class_id: null,
-  question: 'How does energy shape power?',
-  summary: 'We explored power in many forms.',
-  subject_focus: [
-    { subject: 'Science', focus: 'Circuits' },
-    { subject: 'History', focus: '' },
-  ],
-  ...over,
-})
 const section = (over = {}) => ({ id: 's1', kind: 'text', heading: 'Hello', body: 'Body', ...over })
 const valid = (over = {}) => ({
   title: 'Week 12',
@@ -39,8 +27,6 @@ test('limits match the spec', () => {
   assert.equal(nl.MAX_BODY_LENGTH, 5000)
   assert.equal(nl.MAX_SECTIONS, 12)
   assert.equal(nl.MAX_RANGE_DAYS, 93)
-  assert.equal(nl.MAX_SESSION_LINES, 20)
-  assert.equal(nl.MAX_SKILL_LINES, 12)
 })
 
 test('newslettersEnabled needs communication strictly true', () => {
@@ -137,155 +123,35 @@ test('dates and class on the newsletter', () => {
 })
 
 // ---- draft building -------------------------------------------------------------------------
-const sessions = [
-  { date: '2026-11-17', className: 'Oaks', title: 'Build a circuit' },
-  { date: '2026-11-16', className: 'Oaks', title: 'Read aloud' },
-  { date: '2026-11-16', className: 'Birch', title: 'Fractions with Lego' },
-]
-const skills = [
-  { name: 'Fractions', count: 3 },
-  { name: 'Reading fluency', count: 5 },
-]
-
-test('full draft: theme, sessions, skills, teacher; deterministic ids and order', () => {
-  const d = nl.buildNewsletterDraft({ range, theme: theme(), sessions, skills, schoolName: 'Everroot' })
-  assert.deepEqual(d.sections.map((s) => s.kind), ['theme', 'sessions', 'skills', 'text'])
-  assert.deepEqual(d.sections.map((s) => s.id), ['theme-1', 'sessions', 'skills', 'teacher'])
+// ---- draft building -------------------------------------------------------------------------
+// Weekly themes, session scheduling and the gradebook were removed, so a draft is a title for the
+// dates and an empty "From the teacher" section.
+test('draft: title for the range and an empty teacher section; deterministic', () => {
+  const d = nl.buildNewsletterDraft({ range, schoolName: 'Everroot' })
+  assert.deepEqual(d.sections.map((s) => s.id), ['teacher'])
+  assert.equal(d.sections[0].kind, 'text')
+  assert.equal(d.sections[0].heading, 'From the teacher')
+  assert.equal(d.sections[0].body, '')
   assert.equal(d.title, 'Everroot: Nov 16 – 22, 2026')
   assert.deepEqual(d.notes, [])
-  const [t, s, k, teacher] = d.sections
-  assert.equal(t.heading, 'Our weekly theme')
-  assert.match(t.body, /^How does energy shape power\?/)
-  assert.match(t.body, /We explored power in many forms\./)
-  assert.match(t.body, /- Science: Circuits/)
-  assert.match(t.body, /- History$/m)
-  assert.equal(s.heading, 'What we worked on')
-  assert.equal(k.heading, 'Skills we practised')
-  assert.equal(teacher.body, '')
-  assert.equal(teacher.heading, 'From the teacher')
-  assert.deepEqual(nl.buildNewsletterDraft({ range, theme: theme(), sessions, skills, schoolName: 'Everroot' }), d)
-  assert.deepEqual(nl.buildNewsletterDraft({ range, theme: theme(), sessions: [...sessions].reverse(), skills: [...skills].reverse(), schoolName: 'Everroot' }), d)
+  assert.deepEqual(nl.buildNewsletterDraft({ range, schoolName: 'Everroot' }), d)
+  assert.equal(nl.buildNewsletterDraft({ range, schoolName: '   ' }).title, 'Family newsletter: Nov 16 – 22, 2026')
 })
 
 test('draft passes its own validation', () => {
-  const d = nl.buildNewsletterDraft({ range, theme: theme(), sessions, skills, schoolName: 'Everroot' })
+  const d = nl.buildNewsletterDraft({ range, schoolName: 'Everroot' })
   const v = nl.validateNewsletterInput({ title: d.title, date_from: range.from, date_to: range.to, sections: d.sections })
   assert.equal(v.ok, true)
 })
 
-test('sessions grouped by class when several, ordered by class then date', () => {
-  const body = nl.buildNewsletterDraft({ range, sessions }).sections.find((s) => s.kind === 'sessions').body
-  assert.equal(body, ['Birch', '- Nov 16: Fractions with Lego', '', 'Oaks', '- Nov 16: Read aloud', '- Nov 17: Build a circuit'].join('\n'))
-})
-
-test('sessions from one class have no group header', () => {
-  const body = nl.buildNewsletterDraft({ range, sessions: sessions.filter((s) => s.className === 'Oaks') }).sections[0].body
-  assert.equal(body, ['- Nov 16: Read aloud', '- Nov 17: Build a circuit'].join('\n'))
-})
-
-test('sessions are de-duplicated (case and spacing) and capped at 20 lines with a note', () => {
-  const dup = [
-    { date: '2026-11-16', className: 'Oaks', title: 'Read aloud' },
-    { date: '2026-11-16', className: 'oaks', title: '  read   ALOUD ' },
-  ]
-  const one = nl.buildNewsletterDraft({ range, sessions: dup }).sections[0]
-  assert.equal(one.body, '- Nov 16: Read aloud')
-  const lots = Array.from({ length: 25 }, (_, i) => ({ date: '2026-11-17', className: 'Oaks', title: `Activity ${String(i).padStart(2, '0')}` }))
-  const body = nl.buildNewsletterDraft({ range, sessions: lots }).sections[0].body
-  assert.equal(body.split('\n').filter((l) => l.startsWith('- ')).length, 20)
-  assert.match(body, /And 5 more activities\./)
-  const exactly = nl.buildNewsletterDraft({ range, sessions: lots.slice(0, 20) }).sections[0].body
-  assert.doesNotMatch(exactly, /more/)
-  const oneMore = nl.buildNewsletterDraft({ range, sessions: lots.slice(0, 21) }).sections[0].body
-  assert.match(oneMore, /And 1 more activity\./)
-})
-
-test('skills merged, counted, sorted by count then name, capped at 12', () => {
-  const body = nl.buildNewsletterDraft({
-    range,
-    skills: [{ name: 'Fractions', count: 2 }, { name: ' fractions ', count: 1 }, { name: 'Adding', count: 3 }, { name: 'Zebra', count: 1 }, { name: 'Once', count: 1 }],
-  }).sections.find((s) => s.kind === 'skills').body
-  assert.equal(body, ['- Adding (3 times)', '- Fractions (3 times)', '- Once (1 time)', '- Zebra (1 time)'].join('\n'))
-  const many = Array.from({ length: 15 }, (_, i) => ({ name: `Skill ${String(i).padStart(2, '0')}`, count: 1 }))
-  const capped = nl.buildNewsletterDraft({ range, skills: many }).sections.find((s) => s.kind === 'skills').body
-  assert.equal(capped.split('\n').length, 12)
-})
-
-test('bad skill and session entries are skipped', () => {
-  const d = nl.buildNewsletterDraft({
-    range,
-    sessions: [null, {}, { date: 'x', title: 'T' }, { date: '2026-11-16', title: '   ' }, { date: '2026-11-16', title: 5 }],
-    skills: [null, { name: '', count: 1 }, { name: 'A', count: 0 }, { name: 'B', count: -1 }, { name: 'C', count: NaN }, { name: 'D', count: '4' }],
-  })
-  assert.deepEqual(d.sections.map((s) => s.kind), ['text'])
-})
-
-test('no theme, sessions or skills: only the teacher section plus notes', () => {
-  const d = nl.buildNewsletterDraft({ range })
-  assert.deepEqual(d.sections.map((s) => s.id), ['teacher'])
-  assert.equal(d.notes.length, 3)
-  assert.equal(d.title, 'Family newsletter: Nov 16 – 22, 2026')
-  const empty = nl.buildNewsletterDraft({ range, theme: null, sessions: [], skills: [], schoolName: '   ' })
-  assert.equal(empty.sections.length, 1)
-})
-
-test('missing pieces are omitted one at a time', () => {
-  assert.deepEqual(nl.buildNewsletterDraft({ range, sessions }).sections.map((s) => s.kind), ['sessions', 'text'])
-  assert.deepEqual(nl.buildNewsletterDraft({ range, skills }).sections.map((s) => s.kind), ['skills', 'text'])
-  assert.deepEqual(nl.buildNewsletterDraft({ range, theme: theme() }).sections.map((s) => s.kind), ['theme', 'text'])
-})
-
-test('several themes: one section per week in date order, class beats school-wide', () => {
-  const themes = [
-    theme({ week_start: '2026-11-23', question: 'Q3' }),
-    theme({ week_start: '2026-11-09', question: 'Q1' }),
-    theme({ week_start: '2026-11-16', question: 'Q2 school' }),
-    theme({ week_start: '2026-11-16', question: 'Q2 class', class_id: C1 }),
-  ]
-  const d = nl.buildNewsletterDraft({ range: { from: '2026-11-09', to: '2026-11-29' }, theme: themes, classId: C1 })
-  const t = d.sections.filter((s) => s.kind === 'theme')
-  assert.deepEqual(t.map((s) => s.body.split('\n')[0]), ['Q1', 'Q2 class', 'Q3'])
-  assert.deepEqual(t.map((s) => s.heading), ['Weekly theme: week of Nov 9', 'Weekly theme: week of Nov 16', 'Weekly theme: week of Nov 23'])
-  assert.deepEqual(t.map((s) => s.id), ['theme-1', 'theme-2', 'theme-3'])
-})
-
-test('all-families audience ignores class themes; other class themes never leak', () => {
-  const themes = [theme({ question: 'Only Oaks', class_id: C1 })]
-  assert.equal(nl.buildNewsletterDraft({ range, theme: themes }).sections.some((s) => s.kind === 'theme'), false)
-  assert.equal(nl.buildNewsletterDraft({ range, theme: themes, classId: C2 }).sections.some((s) => s.kind === 'theme'), false)
-  assert.equal(nl.buildNewsletterDraft({ range, theme: themes, classId: C1 }).sections.some((s) => s.kind === 'theme'), true)
-})
-
-test('themes outside the range are skipped; a week overlapping the range counts', () => {
-  const r = { from: '2026-11-18', to: '2026-11-19' } // Wed-Thu, inside the week of Nov 16
-  assert.equal(nl.pickThemes([theme()], r).length, 1)
-  assert.equal(nl.pickThemes([theme({ week_start: '2026-11-23' })], r).length, 0)
-  assert.equal(nl.pickThemes([theme({ week_start: '2026-11-09' })], r).length, 0)
-  assert.equal(nl.pickThemes([theme({ week_start: 'bad' })], r).length, 0)
-  assert.equal(nl.pickThemes([theme()], { from: 'x', to: 'y' }).length, 0)
-  assert.equal(nl.pickThemes(null, r).length, 0)
-})
-
-test('single theme can be passed without an array; huge theme text is clamped to 5000', () => {
-  assert.equal(nl.buildNewsletterDraft({ range, theme: theme() }).sections[0].kind, 'theme')
-  const huge = theme({ summary: 'x'.repeat(9000) })
-  assert.ok(nl.buildNewsletterDraft({ range, theme: huge }).sections[0].body.length <= 5000)
-})
-
 test('range spanning months and years', () => {
-  const d = nl.buildNewsletterDraft({
-    range: { from: '2026-12-28', to: '2027-01-03' },
-    sessions: [{ date: '2027-01-02', className: 'Oaks', title: 'Winter walk' }, { date: '2026-12-29', className: 'Oaks', title: 'Snow maths' }],
-    theme: [theme({ week_start: '2026-12-28', question: 'Q' })],
-  })
+  const d = nl.buildNewsletterDraft({ range: { from: '2026-12-28', to: '2027-01-03' } })
   assert.equal(d.title, 'Family newsletter: Dec 28, 2026 – Jan 3, 2027')
-  assert.equal(d.sections.find((s) => s.kind === 'sessions').body, '- Dec 29: Snow maths\n- Jan 2: Winter walk')
-  assert.equal(d.sections[0].kind, 'theme')
 })
 
 test('invalid or too long ranges never throw and fill nothing', () => {
   for (const r of [{ from: 'x', to: 'y' }, { from: '2026-11-22', to: '2026-11-16' }, { from: '2026-01-01', to: '2026-12-31' }, null, undefined]) {
-    const d = nl.buildNewsletterDraft({ range: r, theme: theme(), sessions, skills })
+    const d = nl.buildNewsletterDraft({ range: r })
     assert.deepEqual(d.sections.map((s) => s.id), ['teacher'])
     assert.equal(d.title, 'Family newsletter')
     assert.equal(d.notes.length, 1)
@@ -296,44 +162,24 @@ test('long school name keeps the title within 160', () => {
   assert.ok(nl.buildNewsletterDraft({ range, schoolName: 'S'.repeat(400) }).title.length <= 160)
 })
 
-// ---- privacy --------------------------------------------------------------------------------
-test('PRIVACY: hostile extra fields on inputs never reach the draft', () => {
+test('PRIVACY: hostile extra fields on the input never reach the draft', () => {
   const hostile = {
     range,
-    theme: theme({ private_notes: 'SECRET-THEME-NOTE', student_names: ['Zainab Rahman'] }),
-    sessions: [
-      {
-        date: '2026-11-16',
-        className: 'Oaks',
-        title: 'Build a circuit',
-        studentName: 'Zainab Rahman',
-        student_ids: ['stu-1'],
-        private_notes: 'PRIVATE-NOTE: struggled today',
-        privateNote: 'PRIVATE-NOTE 2',
-        attendance: 'absent',
-        family_update: 'FAMILY-UPDATE-TEXT',
-        adaptations: { 'stu-1': 'ADAPTATION' },
-      },
-    ],
-    skills: [{ name: 'Fractions', count: 2, student_id: 'stu-1', studentName: 'Zainab Rahman', attendance: 'late', private_note: 'PN' }],
     schoolName: 'Everroot',
+    sessions: [{ date: '2026-11-16', title: 'Build a circuit', studentName: 'Zainab Rahman', private_notes: 'PRIVATE-NOTE' }],
+    skills: [{ name: 'Fractions', count: 2, student_id: 'stu-1' }],
   }
   const d = nl.buildNewsletterDraft(hostile)
   const all = JSON.stringify(d) + nl.renderNewsletterText({ ...d, date_from: range.from, date_to: range.to })
-  for (const leak of ['Zainab', 'Rahman', 'stu-1', 'PRIVATE-NOTE', 'SECRET', 'struggled', 'absent', 'late', 'FAMILY-UPDATE', 'ADAPTATION', 'attendance', 'PN'])
+  for (const leak of ['Zainab', 'Rahman', 'stu-1', 'PRIVATE-NOTE', 'Fractions', 'circuit'])
     assert.ok(!all.includes(leak), `leaked: ${leak}`)
+  assert.deepEqual(Object.keys(d).sort(), ['notes', 'sections', 'title'])
 })
 
-test('PRIVACY: the builder output contains only whitelisted facts (class names, dates, titles, counts)', () => {
-  const d = nl.buildNewsletterDraft({
-    range,
-    sessions: [{ date: '2026-11-16', className: 'Oaks', title: 'Circuits', studentName: 'Ali Khan', attendance: 'present' }],
-    skills: [{ name: 'Fractions', count: 2, studentName: 'Ali Khan' }],
-  })
-  assert.equal(d.sections[0].body, '- Nov 16: Circuits')
-  assert.equal(d.sections[1].body, '- Fractions (2 times)')
-  assert.deepEqual(Object.keys(d).sort(), ['notes', 'sections', 'title'])
-  for (const s of d.sections) assert.deepEqual(Object.keys(s).sort(), ['body', 'heading', 'id', 'kind'])
+test('saved theme, sessions and skills sections from older newsletters still validate', () => {
+  for (const kind of ['theme', 'sessions', 'skills']) {
+    assert.equal(nl.validateNewsletterInput(valid({ sections: [section({ id: kind, kind })] })).ok, true, kind)
+  }
 })
 
 // ---- rendering ------------------------------------------------------------------------------
@@ -472,39 +318,4 @@ test('isNewsletterId', () => {
   assert.equal(access.isNewsletterId(C1), true)
   assert.equal(access.isNewsletterId('x'), false)
   assert.equal(access.isNewsletterId(5), false)
-})
-
-test('section settings default to everything on with the original title', () => {
-  const d = nl.buildNewsletterDraft({ range, theme: theme(), sessions, skills })
-  assert.deepEqual(d.sections.map((s) => s.kind), ['theme', 'sessions', 'skills', 'text'])
-  assert.equal(d.sections[0].heading, 'Our weekly theme')
-  assert.deepEqual(settings.parseNewsletterSettings(undefined), { weeklyThemeEnabled: true, skillsEnabled: true, weeklyThemeLabel: 'Our weekly theme' })
-  assert.equal(settings.serializeNewsletterSettings(settings.parseNewsletterSettings({})), undefined)
-})
-
-test('turning sections off removes them and their empty-state notes', () => {
-  const off = { weeklyThemeEnabled: false, skillsEnabled: false }
-  const d = nl.buildNewsletterDraft({ range, theme: theme(), sessions, skills, settings: off })
-  assert.deepEqual(d.sections.map((s) => s.kind), ['sessions', 'text'])
-  const empty = nl.buildNewsletterDraft({ range, settings: off })
-  assert.deepEqual(empty.notes, ['No sessions were recorded for these dates.'])
-})
-
-test('custom weekly theme label is the heading of new drafts', () => {
-  const settingsIn = { weeklyThemeLabel: 'Cooking' }
-  assert.equal(nl.buildNewsletterDraft({ range, theme: theme(), settings: settingsIn }).sections[0].heading, 'Cooking')
-  const two = [theme(), theme({ week_start: '2026-11-23', question: 'Q2' })]
-  const d = nl.buildNewsletterDraft({ range: { from: '2026-11-16', to: '2026-11-29' }, theme: two, settings: settingsIn })
-  assert.equal(d.sections[0].heading, 'Cooking: week of Nov 16')
-})
-
-test('settings request validation', () => {
-  assert.equal(settings.parseSettingsRequest(null).ok, false)
-  assert.equal(settings.parseSettingsRequest({ weeklyThemeEnabled: 'no', skillsEnabled: true }).ok, false)
-  assert.equal(settings.parseSettingsRequest({ weeklyThemeEnabled: true, skillsEnabled: true, weeklyThemeLabel: 'x'.repeat(61) }).ok, false)
-  const blank = settings.parseSettingsRequest({ weeklyThemeEnabled: false, skillsEnabled: true, weeklyThemeLabel: '   ' })
-  assert.deepEqual(blank.value, { weeklyThemeEnabled: false, skillsEnabled: true, weeklyThemeLabel: 'Our weekly theme' })
-  const custom = settings.parseSettingsRequest({ weeklyThemeEnabled: true, skillsEnabled: false, weeklyThemeLabel: '  Field   trip ' })
-  assert.deepEqual(settings.serializeNewsletterSettings(custom.value), { skills_enabled: false, weekly_theme_label: 'Field trip' })
-  assert.deepEqual(settings.parseNewsletterSettings({ skills_enabled: false, weekly_theme_label: 'Field trip' }), { weeklyThemeEnabled: true, skillsEnabled: false, weeklyThemeLabel: 'Field trip' })
 })

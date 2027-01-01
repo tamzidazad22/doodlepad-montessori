@@ -44,7 +44,7 @@ test('card.tsx implements Tactile Editorial card radius and shadow tokens', () =
 test('badge.tsx implements micro-badge style and required variants', () => {
   const badge = readSource('src/components/ui/badge.tsx')
 
-  assert.ok(badge.includes('min-h-[24px] rounded-full border px-2.5 py-0.5 text-[11px] font-extrabold'), 'Badge micro-badge base styles')
+  assert.ok(badge.includes('min-h-[24px] rounded-[6px] border px-2.5 py-0.5 text-[11px] font-extrabold'), 'Badge micro-badge base styles')
   assert.ok(badge.includes('navy:'), 'Badge must support navy variant')
   assert.ok(badge.includes('success:'), 'Badge must support success variant')
   assert.ok(badge.includes('secondary:'), 'Badge must support secondary variant')

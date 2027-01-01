@@ -36,7 +36,7 @@ test('new migrations never raise 40001 and raise PT409 for every version conflic
 })
 
 test('servers map version conflicts through the shared helper', () => {
-  for (const p of ['src/lib/gradebook-server.ts', 'src/lib/weekly-theme-server.ts', 'src/lib/newsletter-server.ts']) {
+  for (const p of ['src/lib/newsletter-server.ts']) {
     const s = read(p)
     assert.match(s, /from '@\/lib\/db-errors'/, p)
     assert.doesNotMatch(s, /'40001'/, p)

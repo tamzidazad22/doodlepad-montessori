@@ -33,6 +33,13 @@ const SHARED_SURFACE_PATTERNS = [
   /^(apps\/web\/)?src\/middleware\.(ts|js)$/,
   /src\/lib\/auth\.(ts|js)$/,
   /lib\/auth[^/]*\.(ts|js)$/,
+  /lib\/auth\//,
+  /src\/lib\/role-hierarchy\.(ts|js)$/,
+  /src\/lib\/(admin-access|screen-capabilities|workflow-access)\.(ts|js)$/,
+  /(^|\/)src\/proxy\.(ts|js)$/,
+  // Routing & build config
+  /(^|\/)next\.config\.(ts|js|mjs)$/,
+  /src\/lib\/removed-routes\.(ts|js)$/,
 ]
 
 /** Returns true if the file path matches a known shared/multi-tenant surface. */
@@ -64,33 +71,15 @@ const MODULE_MAP = [
     legacy: 'health_safety',
   },
   {
-    patterns: [/portfolio/i, /mastery/i, /progress.report/i],
-    domain: 'academics',
-    module: 'progress_portfolios',
-    legacy: 'portfolios',
-  },
-  {
-    patterns: [/gradebook/i, /grade/i, /report.card/i, /standard/i],
-    domain: 'academics',
-    module: 'gradebook_evaluation',
-    legacy: 'gradebook',
-  },
-  {
-    patterns: [/curriculum/i, /weekly.theme/i, /whiteboard/i, /assignment/i, /activity.library/i, /parent.education/i],
+    patterns: [/montessori/i, /lesson.record/i, /child.plan/i, /curriculum/i, /parent.education/i],
     domain: 'academics',
     module: 'curriculum_pedagogy',
     legacy: 'curriculum',
   },
   {
-    patterns: [/session/i, /class(?!room)/i, /cohort/i, /timetable/i, /studio/i],
+    patterns: [/class(?!room)/i, /cohort/i, /roster/i, /environment/i],
     domain: 'academics',
     module: 'classes_cohorts',
-    legacy: 'scheduling',
-  },
-  {
-    patterns: [/schedul/i, /calendar/i],
-    domain: 'operations',
-    module: 'schedule_timetables',
     legacy: 'scheduling',
   },
   {
@@ -100,7 +89,7 @@ const MODULE_MAP = [
     legacy: 'billing',
   },
   {
-    patterns: [/voucher/i, /esa/i, /school.choice/i],
+    patterns: [/voucher/i, /subsid/i, /split.pay/i],
     domain: 'finance',
     module: 'vouchers_esa',
     legacy: 'vouchers_esa',
@@ -274,10 +263,10 @@ function renderReport({ files, sharedFiles, moduleHits, riskRating }) {
   }
   lines.push('')
   lines.push('3. CROSS-CLIENT IMPACT & RISK ASSESSMENT')
-  lines.push('   childcare         : [assess impact]')
-  lines.push('   elementary        : [assess impact]')
-  lines.push('   hybrid_microschool: [assess impact]')
-  lines.push('   microschool       : [assess impact]')
+  lines.push('   Nido (0-18 months)        : [assess impact]')
+  lines.push('   Toddler (18 months-3)     : [assess impact]')
+  lines.push('   Primary (3-6)             : [assess impact]')
+  lines.push('   Stored school_model presets (childcare, microschool, elementary records): [assess impact]')
   lines.push(`   Risk: ${riskRating}${sharedFiles.length > 0 ? ' — shared surface altered, human approval required' : ''}`)
   lines.push('')
   lines.push('4. BACKWARD COMPATIBILITY & ISOLATION STRATEGY')

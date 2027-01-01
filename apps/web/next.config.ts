@@ -1,5 +1,6 @@
 import type { NextConfig } from "next";
 import { APP_VERSION } from "./src/lib/version";
+import { REMOVED_ROUTE_REDIRECTS } from "./src/lib/removed-routes";
 
 const PRIVATE_PREFIXES = [
   '/admin',
@@ -13,10 +14,8 @@ const PRIVATE_PREFIXES = [
   '/students',
   '/attendance',
   '/billing',
-  '/schedule',
   '/settings',
-  '/messages',
-  '/curriculum',
+  '/montessori',
   '/classes',
   '/families',
 ]
@@ -33,6 +32,7 @@ const nextConfig: NextConfig = {
         destination: '/pilot',
         permanent: true,
       },
+      ...REMOVED_ROUTE_REDIRECTS.map((route) => ({ ...route, permanent: false })),
     ];
   },
   async headers() {

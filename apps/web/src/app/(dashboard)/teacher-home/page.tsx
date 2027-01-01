@@ -1,30 +1,14 @@
 import Link from 'next/link'
-import { Phone, ShieldAlert, Users, Clock, ArrowRight, UserCheck, CalendarCheck, BookOpen } from 'lucide-react'
-import WeeklyThemeBanner from '@/components/WeeklyThemeBanner'
-import { loadCurrentTheme } from '@/lib/weekly-theme-server'
-import { weeklyThemesEnabled, type WeeklyTheme } from '@/lib/weekly-theme'
+import { Phone, ShieldAlert, Users, Clock, ArrowRight, UserCheck, CalendarCheck } from 'lucide-react'
 import { redirect } from 'next/navigation'
 import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
 import { getTeacherWorkspace } from '@/lib/portal-server'
 import { getRequestUser } from '@/lib/auth/request-user'
 import { getPrimarySchoolContextForUser } from '@/lib/school-context'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { schoolToday, formatTimeZoneLabel } from '@/lib/attendance-timeclock'
+import { schoolToday } from '@/lib/attendance-timeclock'
 import { detectArchetype } from '@/lib/modules'
 import { loadFieldTripRoster } from '@/lib/field-trip-server'
-
-function windowEdge(hours: number) {
-  return new Date(new Date().getTime() + hours * 3600_000).toISOString()
-}
-
-type TodaySession = {
-  id: string
-  class_id: string
-  starts_at: string
-  ends_at: string
-  timezone: string
-  activity_snapshot: { title?: string } | null
-}
 
 type TeacherStudent = {
   id: string
@@ -68,14 +52,10 @@ export default async function TeacherHomePage() {
   const isChildcare = detectArchetype(moduleVisibility) === 'childcare'
   const showRoomLog = isChildcare && moduleVisibility.daily_care !== false && moduleVisibility['daily_care.infant_toddler_routines'] !== false
   const showAttendance = moduleVisibility.attendance !== false && moduleVisibility['attendance.student_roster'] !== false && moduleVisibility['attendance.daily_roster'] !== false
-  const showSessions = moduleVisibility.scheduling !== false && moduleVisibility['scheduling.daily_sessions'] !== false && moduleVisibility['scheduling.timetables_routines'] !== false
 
-  const hasCaregiverAttendance = Boolean(moduleVisibility['multi_program.caregiver_attendance'])
   const hasTimesheets = moduleVisibility['staff.timeclock_timesheets'] !== false
-  const showAttendanceCard = showAttendance || hasCaregiverAttendance || hasTimesheets
+  const showAttendanceCard = showAttendance || hasTimesheets
 
-  let todaySessions: TodaySession[] = []
-  let sessionsFailed = false
   let teacherStudents: TeacherStudent[] = []
   let timeZone = 'America/New_York'
   let today = ''
@@ -90,21 +70,6 @@ export default async function TeacherHomePage() {
 
     if (school?.time_zone) timeZone = school.time_zone
     today = schoolToday(timeZone)
-    if (showSessions && workspace.classes.length) {
-      const { data, error } = await admin
-        .from('learning_sessions')
-        .select('id,class_id,starts_at,ends_at,timezone,activity_snapshot')
-        .eq('school_id', workspace.schoolId)
-        .in('class_id', workspace.classes.map((c) => c.id))
-        .neq('status', 'cancelled')
-        .gte('starts_at', windowEdge(-36))
-        .lte('starts_at', windowEdge(36))
-        .order('starts_at')
-      if (error) sessionsFailed = true
-      todaySessions = ((data || []) as TodaySession[]).filter(
-        (s) => schoolToday(timeZone, new Date(s.starts_at)) === today,
-      )
-    }
   }
 
   let todayAttendanceCount = 0
@@ -152,17 +117,6 @@ export default async function TeacherHomePage() {
   )
   const studentMap = new Map(teacherStudents.map((s) => [s.id, s]))
 
-  // This week's theme: a theme for one of this teacher's own classes, else the school-wide one.
-  // Any failure (including the table not existing yet) just means no banner.
-  let weeklyTheme: WeeklyTheme | null = null
-  if (!isChildcare && weeklyThemesEnabled(moduleVisibility)) {
-    try {
-      weeklyTheme = await loadCurrentTheme(workspace.schoolId, { classIds: workspace.classes.map((c) => c.id), timeZone })
-    } catch {
-      weeklyTheme = null
-    }
-  }
-
   return (
     <div className="mx-auto max-w-4xl space-y-8 p-4 sm:p-6 md:p-8">
       <header className="flex flex-wrap items-center justify-between gap-4">
@@ -199,7 +153,6 @@ export default async function TeacherHomePage() {
         </div>
       </header>
 
-      {weeklyTheme && <WeeklyThemeBanner theme={weeklyTheme} />}
 
       {showAttendanceCard && (
         <section aria-labelledby="attendance-overview-heading" className="rounded-xl border border-[var(--line)] bg-white p-5 shadow-xs">
@@ -242,91 +195,17 @@ export default async function TeacherHomePage() {
               )}
             </div>
           </div>
-          {(hasTimesheets || hasCaregiverAttendance) && (
+          {hasTimesheets && (
             <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-[var(--line)] pt-3">
-              {hasTimesheets && (
-                <Link
-                  href="/staff?tab=timesheets"
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--line)] bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
-                >
-                  <Clock className="h-3.5 w-3.5 text-slate-500" />
-                  Clock in / out
-                </Link>
-              )}
-              {hasCaregiverAttendance && (
-                <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700">
-                  <UserCheck className="h-3.5 w-3.5" />
-                  Caregiver attendance active
-                </span>
-              )}
+              <Link
+                href="/staff?tab=timesheets"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--line)] bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+              >
+                <Clock className="h-3.5 w-3.5 text-slate-500" />
+                Clock in / out
+              </Link>
             </div>
           )}
-        </section>
-      )}
-
-      {showSessions && (
-        <section aria-labelledby="today-sessions" className="rounded-xl border border-[var(--line)] bg-white p-5 shadow-xs">
-          <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[var(--line)]">
-            <div className="flex items-center gap-2">
-              <BookOpen className="h-5 w-5 text-[var(--navy)]" />
-              <h2 id="today-sessions" className="font-semibold text-base text-[var(--navy)]">What&apos;s Planned for Today</h2>
-            </div>
-            <Link
-              href="/sessions"
-              className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 hover:underline"
-            >
-              Schedule a session
-              <ArrowRight className="h-3 w-3" />
-            </Link>
-          </div>
-          {sessionsFailed ? (
-            <p role="alert" className="mt-3 text-sm text-red-700">
-              Today&apos;s sessions could not be loaded. Refresh to try again.
-            </p>
-          ) : todaySessions.length ? (
-            <ul className="mt-3 divide-y divide-[var(--line)]">
-              {todaySessions.map((s) => {
-                const fmt = new Intl.DateTimeFormat('en-CA', { timeZone, timeStyle: 'short' })
-                const cls = workspace.classes.find((c) => c.id === s.class_id)
-                return (
-                  <li key={s.id}>
-                    <Link
-                      href={`/sessions?class=${encodeURIComponent(s.class_id)}`}
-                      className="flex flex-wrap justify-between gap-2 py-3 text-sm hover:bg-slate-50 -mx-2 px-2 rounded-md transition-colors"
-                    >
-                      <span className="font-medium text-[var(--navy)]">{s.activity_snapshot?.title || 'Session'}</span>
-                      <span className="text-slate-500">
-                        {cls?.name ? `${cls.name} · ` : ''}
-                        {fmt.format(new Date(s.starts_at))} – {fmt.format(new Date(s.ends_at))}
-                      </span>
-                    </Link>
-                  </li>
-                )
-              })}
-            </ul>
-          ) : (
-            <div className="mt-4 text-center py-4">
-              <BookOpen className="mx-auto h-8 w-8 text-slate-300" />
-              <p className="mt-2 text-sm text-slate-500">No sessions scheduled for today.</p>
-              <div className="mt-3 flex flex-wrap justify-center gap-2">
-                <Link
-                  href="/programs/content"
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--line)] bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-                >
-                  Cohort Content
-                  <ArrowRight className="h-3 w-3" />
-                </Link>
-                <Link
-                  href="/sessions"
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--line)] bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-                >
-                  View Sessions
-                  <ArrowRight className="h-3 w-3" />
-                </Link>
-              </div>
-            </div>
-          )}
-          <p className="mt-2 text-xs text-slate-400">Times shown in {formatTimeZoneLabel(timeZone)}.</p>
         </section>
       )}
 

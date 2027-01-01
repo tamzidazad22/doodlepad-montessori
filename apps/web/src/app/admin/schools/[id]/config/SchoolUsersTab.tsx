@@ -48,9 +48,9 @@ interface UserRecord {
   canDelete: boolean
 }
 
-type SchoolRoleFilter = 'all' | 'school_admin' | 'teacher' | 'parent' | 'student'
+type SchoolRoleFilter = 'all' | 'school_admin' | 'teacher' | 'parent'
 
-const SCHOOL_ROLES: PlatformRole[] = ['school_admin', 'teacher', 'parent', 'student']
+const SCHOOL_ROLES: PlatformRole[] = ['school_admin', 'teacher', 'parent']
 
 const ROLE_DOTS: Record<PlatformRole, string> = {
   super_admin: 'bg-purple-500',
@@ -58,7 +58,6 @@ const ROLE_DOTS: Record<PlatformRole, string> = {
   school_admin: 'bg-emerald-500',
   teacher: 'bg-teal-500',
   parent: 'bg-amber-500',
-  student: 'bg-indigo-500',
 }
 
 const ROLE_BADGE_STYLE: Record<PlatformRole, string> = {
@@ -67,7 +66,6 @@ const ROLE_BADGE_STYLE: Record<PlatformRole, string> = {
   school_admin: 'border-emerald-200 bg-emerald-50 text-emerald-800',
   teacher: 'border-teal-200 bg-teal-50 text-teal-800',
   parent: 'border-amber-200 bg-amber-50 text-amber-800',
-  student: 'border-indigo-200 bg-indigo-50 text-indigo-800',
 }
 
 function generateSecurePassword() {
@@ -186,8 +184,7 @@ export default function SchoolUsersTab({
     const schoolAdmins = schoolUsers.filter((u) => u.role === 'school_admin').length
     const teachers = schoolUsers.filter((u) => u.role === 'teacher').length
     const parents = schoolUsers.filter((u) => u.role === 'parent').length
-    const students = schoolUsers.filter((u) => u.role === 'student').length
-    const parentsAndStudents = parents + students
+    const parentsAndStudents = parents
     const active = schoolUsers.filter(
       (u) => !!u.email_confirmed_at && (!u.banned_until || new Date(u.banned_until) <= new Date()),
     ).length
@@ -196,7 +193,6 @@ export default function SchoolUsersTab({
       schoolAdmins,
       teachers,
       parents,
-      students,
       parentsAndStudents,
       active,
     }
@@ -380,7 +376,6 @@ export default function SchoolUsersTab({
                   <option value="school_admin">School Admin ({stats.schoolAdmins})</option>
                   <option value="teacher">Teacher / Guide ({stats.teachers})</option>
                   <option value="parent">Parent / Guardian ({stats.parents})</option>
-                  <option value="student">Student ({stats.students})</option>
                 </select>
                 <ChevronDown className="h-3.5 w-3.5 text-[var(--slate)] pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2" />
               </div>

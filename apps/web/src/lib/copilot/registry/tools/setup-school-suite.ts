@@ -1,5 +1,4 @@
-// Write tool: conversational school setup (name, tuition, lead guide, starter
-// curriculum, studio cohorts). Ported from the execute route's
+// Write tool: conversational school setup (name, tuition, lead guide, studio cohorts). Ported from the execute route's
 // `setup_school_suite` case. Operator only.
 //
 // Cohorts are written through getClassesContext (the user-scoped client the classes API
@@ -41,7 +40,6 @@ const inputSchema = z.object({
   leadTeacherName: z.string().max(MAX_SHORT).optional().describe('Name of the lead guide to invite.'),
   leadTeacherEmail: z.string().email().max(254).optional().describe('Email of the lead guide to invite.'),
   monthlyTuition: z.number().positive().max(MAX_TUITION).optional().describe('Monthly tuition rate in the school currency.'),
-  curriculumTrack: z.string().max(MAX_NAME).optional().describe('Title of the starter curriculum plan.'),
 })
 
 export type SetupSchoolSuiteInput = z.infer<typeof inputSchema>
@@ -55,7 +53,7 @@ type Cohort = { name: string; ageRange?: string }
 export const setupSchoolSuiteTool = defineTool<SetupSchoolSuiteInput, ReturnType<typeof buildSetupSchoolSuiteCard>, ToolRunResult, ToolContext>({
   name: 'setup_school_suite',
   description:
-    'Propose a full school setup: rename the school, set monthly tuition, invite a lead guide, create a starter curriculum, and create studio cohorts. Shows a confirmation card; nothing changes until the operator confirms.',
+    'Propose a full school setup: rename the school, set monthly tuition, invite a lead guide, and create studio cohorts. Shows a confirmation card; nothing changes until the operator confirms.',
   input: inputSchema,
   roles: ['operator'],
   risk: 'high',
@@ -78,8 +76,7 @@ export const setupSchoolSuiteTool = defineTool<SetupSchoolSuiteInput, ReturnType
     const philosophyRaw = optStr(input.philosophy, MAX_SHORT)
     const leadNameRaw = optStr(input.leadTeacherName, MAX_SHORT)
     const emailRaw = optStr(input.leadTeacherEmail, 254)
-    const trackRaw = optStr(input.curriculumTrack, MAX_NAME)
-    if ([schoolNameRaw, philosophyRaw, leadNameRaw, emailRaw, trackRaw].some((v) => v === null)) {
+    if ([schoolNameRaw, philosophyRaw, leadNameRaw, emailRaw].some((v) => v === null)) {
       return fail('One of the setup fields is not valid text.')
     }
 
@@ -88,7 +85,6 @@ export const setupSchoolSuiteTool = defineTool<SetupSchoolSuiteInput, ReturnType
     const leadTeacherName = leadNameRaw || ''
     const leadTeacherEmail = (emailRaw || '').toLowerCase()
     if (leadTeacherEmail && !EMAIL_RE.test(leadTeacherEmail)) return fail('The lead guide email address is not valid.')
-    const curriculumTrack = trackRaw || `${philosophy} Core Framework`
 
     let monthlyTuition: number | undefined
     if (input.monthlyTuition !== undefined && input.monthlyTuition !== null) {
@@ -194,100 +190,8 @@ export const setupSchoolSuiteTool = defineTool<SetupSchoolSuiteInput, ReturnType
       }
     }
 
-    // 3. Initialize starter curriculum plan
-    let subjectId = ''
-    const { data: existingSubject } = await admin
-      .from('curriculum_subjects')
-      .select('id')
-      .eq('school_id', schoolId)
-      .eq('name', philosophy)
-      .maybeSingle()
-
-    if (existingSubject) {
-      subjectId = existingSubject.id
-    } else {
-      const { data: newSubject } = await admin
-        .from('curriculum_subjects')
-        .insert({ school_id: schoolId, name: philosophy })
-        .select('id')
-        .maybeSingle()
-      if (newSubject) subjectId = newSubject.id
-    }
-
-    let planId = ''
-    let activityWarning = ''
-    const { data: existingPlan } = await admin
-      .from('curriculum_plans')
-      .select('id')
-      .eq('school_id', schoolId)
-      .eq('title', curriculumTrack)
-      .maybeSingle()
-
-    if (existingPlan) {
-      planId = existingPlan.id
-    } else {
-      const units = [
-        {
-          title: 'Unit 1: Thematic Foundations & Inquiry',
-          goals: ['Develop foundational inquiry methods', 'Collaborate and reflect on findings'],
-          resources: [{ title: 'Overview & Rubric', url: 'https://docs.doodlepad.ai' }],
-        },
-        {
-          title: 'Unit 2: Hands-On Studio Projects & Discovery',
-          goals: ['Apply inquiry principles to real-world challenges', 'Peer critique and iterative design'],
-          resources: [{ title: 'Studio Project Framework', url: 'https://docs.doodlepad.ai' }],
-        },
-        {
-          title: 'Unit 3: Community Exhibition & Mastery Review',
-          goals: ['Demonstrate mastery on 0-4 rubric', 'Document and present portfolio achievements'],
-          resources: [{ title: 'Exhibition Guide', url: 'https://docs.doodlepad.ai' }],
-        },
-      ]
-
-      const { data: newPlan } = await admin
-        .from('curriculum_plans')
-        .insert({
-          school_id: schoolId,
-          subject_id: subjectId,
-          title: curriculumTrack,
-          source_type: 'school_created',
-          source_name: `${philosophy} Framework`,
-          source_url: '',
-          overview: `Interdisciplinary ${philosophy} curriculum designed for multi-age microschool studios.`,
-          goals: ['Empower curiosity', 'Mastery learning on 0-4 rubric', 'Community-based inquiry'],
-          units,
-          version: 1,
-        })
-        .select('id')
-        .maybeSingle()
-
-      if (newPlan) planId = newPlan.id
-
-      if (planId) {
-        const { error: actError } = await admin.from('learning_activities').insert({
-          school_id: schoolId,
-          plan_id: planId,
-          unit_index: 0,
-          unit_title: units[0].title,
-          title: 'Studio Launch: Inquiry Exploration',
-          instructions: 'Learners investigate real-world phenomena through observational sketching and guided experimentation.',
-          goals: ['Develop foundational inquiry methods'],
-          resources: [{ title: 'Inquiry Guide', url: 'https://docs.doodlepad.ai' }],
-          materials: 'Notebooks, sketch paper, inquiry tools',
-          created_by: ctx.userId,
-          archived: false,
-          version: 1,
-        })
-        if (actError) {
-          console.warn('Initial activity warning:', actError.message)
-          activityWarning = actError.message
-        }
-      }
-    }
-
-    // 4. Create classes/cohorts in school_classes (skip names that already exist)
+    // 3. Create classes/cohorts in school_classes (skip names that already exist)
     const guideIds = leadGuideId ? [leadGuideId] : []
-    const assignments = planId ? [{ plan_id: planId, approach: 'together' as const, overrides: [] }] : []
 
     for (const cohort of cohortList) {
       const { data: existingClass, error: lookupErr } = await classes.db
@@ -308,7 +212,6 @@ export const setupSchoolSuiteTool = defineTool<SetupSchoolSuiteInput, ReturnType
           archived: false,
           student_ids: [],
           guide_ids: guideIds,
-          assignments,
         })
       } catch (e) {
         return fail(e instanceof Error ? e.message : 'Check the cohort details.')
@@ -328,7 +231,7 @@ export const setupSchoolSuiteTool = defineTool<SetupSchoolSuiteInput, ReturnType
 
     return {
       ok: true,
-      message: `School "${schoolName || 'Microschool'}" successfully configured with ${cohortList.length} studio cohorts, ${philosophy} curriculum, and lead guide!${activityWarning ? ` The starter activity could not be added (${activityWarning}).` : ''}`,
+      message: `School "${schoolName || 'Microschool'}" successfully configured with ${cohortList.length} studio cohorts and lead guide!`,
       href: '/getting-started',
       label: 'View Setup Progress →',
     }

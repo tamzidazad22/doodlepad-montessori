@@ -12,7 +12,6 @@ export const ROLE_PRIORITY: Record<string, number> = {
   teacher_guide: 50,
   teacher: 50,
   parent: 20,
-  student: 10,
 }
 
 export function resolveMergedAuthClaims(
@@ -232,7 +231,7 @@ export async function acceptInvite(
   if (!user.email || user.email.toLowerCase() !== invite.email.toLowerCase())
     return { ok: false, error: `This invitation is for ${invite.email}.`, status: 403 }
 
-  // Same-school constraint: never convert an operator or student of this same school.
+  // Same-school constraint: never convert an operator or a kiosk PIN identity of this same school.
   const [owned, activeOperator, studentAccount] = await Promise.all([
     admin.from('schools').select('id').eq('id', invite.school_id).eq('operator_id', user.id).limit(1),
     admin.from('school_operators').select('id')

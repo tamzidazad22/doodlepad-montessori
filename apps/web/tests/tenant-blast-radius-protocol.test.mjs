@@ -2,13 +2,15 @@ import { describe, it, before } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import path from 'node:path'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const ROOT = path.resolve(__dirname, '..', '..', '..')
 const AGENTS_MD = path.join(ROOT, 'AGENTS.md')
 const SCRIPT = path.join(ROOT, 'scripts', 'check-tenant-blast-radius.mjs')
+// import() needs a file URL: a bare Windows path such as E:\\... is read as an unknown URL scheme.
+const SCRIPT_URL = pathToFileURL(SCRIPT).href
 
 // ---------------------------------------------------------------------------
 // Helpers loaded lazily (top-level await before describe() breaks test runner)
@@ -99,6 +101,9 @@ describe('check-tenant-blast-radius.mjs — CLI execution', () => {
 
   it('output contains the briefing template sections', () => {
     const stdout = execFileSync('node', [SCRIPT, 'src/lib/modules.ts'], { encoding: 'utf8' })
+    assert.ok(stdout.includes('Nido (0-18 months)'), 'Expected Montessori environment impact lines')
+    assert.ok(stdout.includes('Toddler (18 months-3)'))
+    assert.ok(stdout.includes('Primary (3-6)'))
     assert.ok(stdout.includes('CLIENT ORIGIN & TARGET SCOPE'))
     assert.ok(stdout.includes('TOUCHED MODULES & SUBMODULES'))
     assert.ok(stdout.includes('CROSS-CLIENT IMPACT & RISK ASSESSMENT'))
@@ -111,7 +116,7 @@ describe('check-tenant-blast-radius.mjs — CLI execution', () => {
 // ---------------------------------------------------------------------------
 describe('isSharedSurface()', () => {
   before(async () => {
-    const mod = await import(SCRIPT)
+    const mod = await import(SCRIPT_URL)
     isSharedSurface = mod.isSharedSurface
   })
 
@@ -145,16 +150,30 @@ describe('isSharedSurface()', () => {
     assert.ok(isSharedSurface('src/lib/auth.ts'))
   })
 
+  it('flags auth, role and route-access surfaces as shared', () => {
+    assert.ok(isSharedSurface('apps/web/src/lib/auth/roles.ts'))
+    assert.ok(isSharedSurface('src/lib/auth/route-guard.ts'))
+    assert.ok(isSharedSurface('src/lib/role-hierarchy.ts'))
+    assert.ok(isSharedSurface('apps/web/src/proxy.ts'))
+    assert.ok(isSharedSurface('src/lib/screen-capabilities.ts'))
+  })
+
+  it('flags next.config and removed-route redirects as shared', () => {
+    assert.ok(isSharedSurface('apps/web/next.config.ts'))
+    assert.ok(isSharedSurface('next.config.mjs'))
+    assert.ok(isSharedSurface('apps/web/src/lib/removed-routes.ts'))
+  })
+
   it('does NOT flag isolated module screens as shared', () => {
     assert.equal(isSharedSurface('src/app/(school)/attendance/page.tsx'), false)
-    assert.equal(isSharedSurface('src/app/(school)/gradebook/page.tsx'), false)
+    assert.equal(isSharedSurface('src/app/(dashboard)/montessori/page.tsx'), false)
     assert.equal(isSharedSurface('src/components/attendance/AttendanceRow.tsx'), false)
   })
 })
 
 describe('mapFileToModule()', () => {
   before(async () => {
-    const mod = await import(SCRIPT)
+    const mod = await import(SCRIPT_URL)
     mapFileToModule = mod.mapFileToModule
   })
 
@@ -173,17 +192,19 @@ describe('mapFileToModule()', () => {
     assert.equal(result.domain, 'finance')
   })
 
-  it('maps gradebook files correctly', () => {
-    const result = mapFileToModule('src/app/(school)/gradebook/page.tsx')
-    assert.ok(result, 'Expected a module match')
-    assert.equal(result.module, 'gradebook_evaluation')
-    assert.equal(result.domain, 'academics')
-  })
-
-  it('maps curriculum/whiteboard files correctly', () => {
-    const result = mapFileToModule('src/app/(school)/whiteboard/page.tsx')
+  it('maps Montessori records files correctly', () => {
+    const result = mapFileToModule('src/app/(dashboard)/montessori/page.tsx')
     assert.ok(result, 'Expected a module match')
     assert.equal(result.module, 'curriculum_pedagogy')
+    assert.equal(result.domain, 'academics')
+    assert.equal(result.legacy, 'curriculum')
+  })
+
+  it('maps class / environment roster files correctly', () => {
+    const result = mapFileToModule('src/app/(dashboard)/classes/page.tsx')
+    assert.ok(result, 'Expected a module match')
+    assert.equal(result.module, 'classes_cohorts')
+    assert.equal(result.legacy, 'scheduling')
   })
 
   it('maps daily-care files correctly', () => {
@@ -205,8 +226,8 @@ describe('mapFileToModule()', () => {
     assert.equal(result.domain, 'admissions')
   })
 
-  it('maps voucher/ESA files correctly', () => {
-    const result = mapFileToModule('src/app/(school)/vouchers/esa/page.tsx')
+  it('maps childcare subsidy / voucher files correctly', () => {
+    const result = mapFileToModule('src/app/(dashboard)/vouchers/page.tsx')
     assert.ok(result, 'Expected a module match')
     assert.equal(result.module, 'vouchers_esa')
     assert.equal(result.domain, 'finance')
@@ -220,7 +241,7 @@ describe('mapFileToModule()', () => {
 
 describe('assessBlastRadius()', () => {
   before(async () => {
-    const mod = await import(SCRIPT)
+    const mod = await import(SCRIPT_URL)
     assessBlastRadius = mod.assessBlastRadius
   })
 

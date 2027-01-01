@@ -3,19 +3,25 @@
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
-import { BookOpen, Building2, Eye, EyeOff, GraduationCap, ShieldCheck, Users } from 'lucide-react'
+import { Building2, Eye, EyeOff, GraduationCap, ShieldCheck, Users } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Logo } from '@/components/brand/Logo'
-import { getRoleHomePath, getUserRole } from '@/lib/auth/roles'
-import { loginIdentifierToEmail, isStudentLoginEmail, studentSecretToPassword } from '@/lib/auth/student-login'
-import YoungLearnerLogin from '@/components/auth/YoungLearnerLogin'
+import {
+  STUDENT_ACCOUNTS_RETIRED_MESSAGE,
+  STUDENT_ACCOUNTS_RETIRED_NOTICE,
+  getRoleHomePath,
+  getUserRole,
+  isRetiredStudentAccount,
+} from '@/lib/auth/roles'
+
+const normalizeLoginEmail = (value: string) => value.trim().toLowerCase()
 
 type SchoolMembership = {
   id: string
   name: string
-  role: 'operator' | 'teacher_guide' | 'parent' | 'student' | 'admin' | 'super_admin'
+  role: 'operator' | 'teacher_guide' | 'parent' | 'admin' | 'super_admin'
   roleLabel: string
 }
 
@@ -26,7 +32,6 @@ const roleIcons = {
   operator: Building2,
   teacher_guide: GraduationCap,
   parent: Users,
-  student: BookOpen,
   admin: ShieldCheck,
   super_admin: ShieldCheck,
 } satisfies Record<SchoolMembership['role'], typeof Building2>
@@ -36,6 +41,7 @@ function LoginContent() {
   const params = useSearchParams()
   const emailParam = params.get('email')?.trim() ?? ''
   const confirmationFailed = params.get('confirmation') === 'failed'
+  const studentAccountsRetired = params.get('notice') === STUDENT_ACCOUNTS_RETIRED_NOTICE
   // Only follow same-site paths, so a crafted link cannot send people elsewhere after sign-in.
   const nextParam = params.get('next')
   const next = nextParam && /^\/(?![/\\])/.test(nextParam) ? nextParam : null
@@ -52,7 +58,7 @@ function LoginContent() {
   const lookupRequest = useRef(0)
 
   const findSchools = useCallback(async (identifier: string) => {
-    const normalizedEmail = loginIdentifierToEmail(identifier).trim().toLowerCase()
+    const normalizedEmail = normalizeLoginEmail(identifier)
     if (!normalizedEmail) return []
 
     const requestId = ++lookupRequest.current
@@ -102,7 +108,7 @@ function LoginContent() {
     setEmail(value)
     setError('')
 
-    const normalizedEmail = loginIdentifierToEmail(value).trim().toLowerCase()
+    const normalizedEmail = normalizeLoginEmail(value)
     if (normalizedEmail !== checkedEmail) {
       lookupRequest.current += 1
       setSchools([])
@@ -114,7 +120,7 @@ function LoginContent() {
 
   const handleEmailBlur = async () => {
     if (!email.trim()) return
-    const normalizedEmail = loginIdentifierToEmail(email).trim().toLowerCase()
+    const normalizedEmail = normalizeLoginEmail(email)
     if (checkedEmail === normalizedEmail) return
     try {
       await findSchools(email)
@@ -128,7 +134,7 @@ function LoginContent() {
     setLoading(true)
     setError('')
 
-    const normalizedEmail = loginIdentifierToEmail(email).trim().toLowerCase()
+    const normalizedEmail = normalizeLoginEmail(email)
     let availableSchools = schools
 
     if (checkedEmail !== normalizedEmail) {
@@ -159,14 +165,21 @@ function LoginContent() {
     }
 
     const supabase = createClient()
-    const finalPassword = isStudentLoginEmail(normalizedEmail) ? studentSecretToPassword(password) : password
     const { data, error: signInError } = await supabase.auth.signInWithPassword({
       email: normalizedEmail,
-      password: finalPassword,
+      password,
     })
 
     if (signInError) {
       setError(signInError.message)
+      setLoading(false)
+      return
+    }
+
+    // Children no longer sign in. Refuse retired student accounts with a clear message.
+    if (isRetiredStudentAccount(data.user)) {
+      await supabase.auth.signOut()
+      setError(STUDENT_ACCOUNTS_RETIRED_MESSAGE)
       setLoading(false)
       return
     }
@@ -236,16 +249,21 @@ function LoginContent() {
               up, or sign in if your email is already verified.
             </p>
           )}
+          {studentAccountsRetired && (
+            <p role="alert" className="mb-4 rounded-lg bg-amber-50 p-3 text-sm">
+              {STUDENT_ACCOUNTS_RETIRED_MESSAGE}
+            </p>
+          )}
           <form onSubmit={handleLogin} className="space-y-4">
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">
-                Email or username
+                Email
               </label>
               <Input
-                type="text"
+                type="email"
                 autoComplete="username"
                 autoCapitalize="none"
-                placeholder="Email or username"
+                placeholder="you@example.com"
                 value={email}
                 onChange={(e) => handleEmailChange(e.target.value)}
                 onBlur={() => void handleEmailBlur()}
@@ -350,11 +368,6 @@ function LoginContent() {
               {loading ? 'Signing in...' : 'Sign In'}
             </Button>
           </form>
-
-          <YoungLearnerLogin
-            initialOpen={Boolean(params.get('kiosk'))}
-            initialLearner={params.get('learner') || ''}
-          />
 
           <div className="mt-4 flex items-center justify-center gap-4 text-xs text-slate-400">
             <Link href="/privacy" className="hover:text-slate-600 transition">

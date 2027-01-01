@@ -12,8 +12,6 @@ export const file = (p) => fileURLToPath(new URL(`../../${p}`, import.meta.url))
 const TOOL_FILES = [
   'draft-invoices',
   'quick-enroll',
-  'schedule-session',
-  'setup-curriculum',
   'draft-form-template',
   'setup-school-suite',
   'summarize-payroll-hours',
@@ -22,14 +20,11 @@ const TOOL_FILES = [
   'generate-image',
   'find-student-or-family',
   'list-classes',
-  'list-activities',
   'list-staff',
-  'list-curriculum-plans',
   'create-class',
   'add-students-to-class',
   'add-child-to-family',
   'get-child-report',
-  'summarize-schedule',
 ]
 
 /** Real pure libs shared by every loader. */
@@ -49,23 +44,19 @@ export function loadPureLibs() {
     '@/lib/invoice-coverage': invoiceCoverage,
     '@/lib/recurring-billing': recurringBilling,
   })
-  const curriculum = loadTypescript(file('src/lib/curriculum.ts'))
-  const learningWorkflow = loadTypescript(file('src/lib/learning-workflow.ts'), { './curriculum': curriculum })
   const staffHours = loadTypescript(file('src/lib/copilot/staff-hours.ts'))
   const imageGeneration = loadTypescript(file('src/lib/copilot/image-generation.ts'))
   const sanitize = loadTypescript(file('src/lib/copilot/sanitize.ts'))
   const lookup = loadTypescript(file('src/lib/copilot/lookup.ts'), { '@/lib/copilot/sanitize': sanitize })
-  const weekCalendar = loadTypescript(file('src/lib/week-calendar.ts'))
+  const timeZone = loadTypescript(file('src/lib/time-zone.ts'))
   const learnerProfile = loadTypescript(file('src/lib/learner-profile.ts'))
-  const masteryProgress = loadTypescript(file('src/lib/mastery-progress.ts'))
   const reportData = loadTypescript(file('src/lib/copilot/report-data.ts'), {
-    '@/lib/week-calendar': weekCalendar,
+    '@/lib/time-zone': timeZone,
     '@/lib/learner-profile': learnerProfile,
-    '@/lib/mastery-progress': masteryProgress,
     '@/lib/copilot/lookup': lookup,
     '@/lib/copilot/sanitize': sanitize,
   })
-  return { billing, formTemplates, enrollment, tools, curriculum, learningWorkflow, staffHours, imageGeneration, sanitize, lookup, weekCalendar, learnerProfile, masteryProgress, reportData }
+  return { billing, formTemplates, enrollment, tools, staffHours, imageGeneration, sanitize, lookup, timeZone, learnerProfile, reportData }
 }
 
 const configureCache = new WeakMap()
@@ -79,11 +70,10 @@ export function getConfigureLibs(libs) {
     const grades = loadTypescript(file('src/lib/grades.ts'))
     const configure = loadTypescript(file('src/lib/copilot/configure.ts'), {
       '@/lib/copilot/lookup': libs.lookup,
-      '@/lib/curriculum': libs.curriculum,
     })
     configureCache.set(libs, {
       configure,
-      classes: loadTypescript(file('src/lib/classes.ts'), { './curriculum': libs.curriculum }),
+      classes: loadTypescript(file('src/lib/classes.ts')),
       familyInput: loadTypescript(file('src/lib/family-input.ts'), { '@/lib/families': families }),
       admission: loadTypescript(file('src/lib/admission.ts'), { './grades': grades }),
       siteOrigin: loadTypescript(file('src/lib/site-origin.ts')),
@@ -110,8 +100,8 @@ function configureDeps(libs) {
 
 /**
  * Loads all thirteen tools and createDefaultRegistry.
- * `mocks` overrides app-level modules: '@/lib/portal-server', '@/lib/school-week',
- * '@/lib/staff', '@/lib/curriculum', '@/lib/learning-workflow'.
+ * `mocks` overrides app-level modules: '@/lib/portal-server', '@/lib/school-time-zone',
+ * '@/lib/staff'.
  */
 export function loadCopilotRegistry(mocks = {}, libs = loadPureLibs()) {
   const deps = {
@@ -126,10 +116,8 @@ export function loadCopilotRegistry(mocks = {}, libs = loadPureLibs()) {
     '@/lib/copilot/sanitize': libs.sanitize,
     '@/lib/copilot/lookup': libs.lookup,
     '@/lib/copilot/report-data': libs.reportData,
-    '@/lib/week-calendar': libs.weekCalendar,
-    '@/lib/curriculum': libs.curriculum,
-    '@/lib/learning-workflow': libs.learningWorkflow,
-    '@/lib/school-week': { getSchoolTimeZone: async () => 'America/Toronto' },
+    '@/lib/time-zone': libs.timeZone,
+    '@/lib/school-time-zone': { getSchoolTimeZone: async () => 'America/Toronto' },
     '@/lib/portal-server': { getTeacherWorkspace: async () => null },
     '@/lib/staff': {},
     ...configureDeps(libs),

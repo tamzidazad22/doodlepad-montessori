@@ -1,13 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getClassesContext } from '@/lib/classes-server'
 import { validateClass } from '@/lib/classes'
-import { isUuid } from '@/lib/curriculum'
+import { isUuid } from '@/lib/uuid'
 import { isMissingColumn } from '@/lib/admission-access'
 
 const FULL_COLUMNS =
-  'id, name, grouping, grade_notes, archived, student_ids, guide_ids, assignments, custom_subjects, materials, program_id, version, updated_at'
+  'id, name, grouping, grade_notes, archived, student_ids, guide_ids, program_id, version, updated_at'
 const FALLBACK_COLUMNS =
-  'id, name, grouping, grade_notes, archived, student_ids, guide_ids, assignments, version, updated_at'
+  'id, name, grouping, grade_notes, archived, student_ids, guide_ids, version, updated_at'
 
 async function save(req: NextRequest, editing: boolean) {
   const context = await getClassesContext()
@@ -44,7 +44,7 @@ async function save(req: NextRequest, editing: boolean) {
         .maybeSingle())
 
   if (result.error && isMissingColumn(result.error)) {
-    const { custom_subjects, materials, program_id, ...fallbackPayload } = payload
+    const { program_id, ...fallbackPayload } = payload
     result = await (editing
       ? context.admin
           .from('school_classes')
@@ -65,17 +65,12 @@ async function save(req: NextRequest, editing: boolean) {
   if (error) {
     console.error('[save class error]', error)
     const message = error.code === '23505' ? 'A class with that name already exists. Choose another name.'
-      : error.code === '23514' ? 'Check students, teachers and subject assignments. Choose people and curricula from your school, with one curriculum per subject and valid starting units.'
+      : error.code === '23514' ? 'Check students and teachers. Choose people from your school.'
       : ['42P01', 'PGRST205'].includes(error.code) ? 'Classes are not available yet. Please contact your school administrator.' : 'Your class could not be saved. Please try again.'
     return NextResponse.json({ error: message }, { status: error.code === '23505' ? 409 : error.code === '23514' ? 400 : 503 })
   }
   if (!data) return NextResponse.json({ error: 'This class changed in another window. Copy your edits before refreshing.' }, { status: 409 })
-  const finalClass = {
-    ...data,
-    custom_subjects: data.custom_subjects || payload.custom_subjects || [],
-    materials: data.materials || payload.materials || [],
-  }
-  return NextResponse.json({ schoolClass: finalClass }, { status: editing ? 200 : 201 })
+  return NextResponse.json({ schoolClass: data }, { status: editing ? 200 : 201 })
 }
 export const POST = (req: NextRequest) => save(req, false)
 export const PATCH = (req: NextRequest) => save(req, true)

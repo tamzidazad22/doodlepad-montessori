@@ -17,15 +17,9 @@ test('teacher navigation has Messages, and Messages and Account are inside their
     teacherLinks.map((l) => l.label),
     [
       "Today's Hub",
-      'Cohort Content',
-      'Sessions Calendar',
-      'Weekly Theme',
-      'Whiteboard',
-      'Assignments',
       'Timesheets',
       'My Classes',
       'Classroom Moments',
-      'Student Progress',
       'Messages',
     ],
   )
@@ -34,14 +28,11 @@ test('teacher navigation has Messages, and Messages and Account are inside their
   for (const p of [
     '/teacher-messages',
     '/teacher-account',
-    '/sessions',
-    '/assignments',
-    '/programs/content',
     '/attendance',
     '/staff',
   ])
     assert.equal(roles.canAccessPath('teacher_guide', p), true, p)
-  for (const p of ['/billing', '/settings', '/parents', '/families', '/quizzes'])
+  for (const p of ['/billing', '/settings', '/parents', '/families', '/quizzes', '/sessions', '/assignments', '/programs/content', '/gradebook', '/whiteboard'])
     assert.equal(roles.canAccessPath('teacher_guide', p), false, p)
 })
 
@@ -135,7 +126,7 @@ test('an operator is not limited to particular classes', async () => {
 
 test('learner profiles are open to teachers only and sit under My classes', () => {
   assert.equal(roles.canAccessPath('teacher_guide', '/teacher-learners/abc'), true)
-  for (const role of ['parent', 'student'])
+  for (const role of ['parent'])
     assert.equal(roles.canAccessPath(role, '/teacher-learners/abc'), false, role)
   assert.equal(nav.navigationSection('teacher_guide', '/teacher-learners/abc'), 'classes')
 })

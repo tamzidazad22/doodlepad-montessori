@@ -854,7 +854,7 @@ function SchoolsContent() {
                       <User className="absolute left-3 top-2.5 h-4 w-4 text-[#94A3B8]" />
                       <input
                         type="text"
-                        placeholder="e.g. Katelynn Stone"
+                        placeholder="e.g. Jordan Lee"
                         value={contactName}
                         onChange={(e) => setContactName(e.target.value)}
                         className="w-full rounded-lg border border-[#E2E8F0] pl-9 pr-3 py-2 text-sm text-[#0F172A] outline-none focus:border-[#10B981]"

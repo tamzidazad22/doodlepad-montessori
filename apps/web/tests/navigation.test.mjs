@@ -20,7 +20,7 @@ test('operator has grouped navigation sections', () => {
   const groups = n.primaryNavigation('operator')
   assert.deepEqual(
     groups.map((g) => g.groupTitle),
-    ['Overview', 'Communication', 'Students & Admissions', 'Campus Management', 'Learning & Studios', 'Finance', 'Administration'],
+    ['Overview', 'Communication', 'Students & Admissions', 'Classrooms & Learning', 'Finance', 'Administration'],
   )
   assert.deepEqual(
     groups.flatMap((g) => g.links).map((l) => l.label),
@@ -34,18 +34,9 @@ test('operator has grouped navigation sections', () => {
       'Students',
       'Enrollment',
       'Forms',
-      'Programs & Cohorts',
-      'Admissions & Registration',
-      'Tuition, Aid & Grants',
-      'Content Studio',
       'Classes',
-      'Schedule',
-      'Curriculum',
-      'Weekly Theme',
-      'Whiteboard',
-      'Assignments',
+      'Montessori Records',
       'Daily Log & Attendance',
-      'Progress Reports',
       'Parent Education',
       'Tuition & Invoices',
       'Timesheets',
@@ -60,14 +51,12 @@ test('operator has grouped navigation sections', () => {
 
 test('operator routes map accurately to active section indicators', () => {
   assert.equal(n.navigationSection('operator', '/classes'), 'classes')
-  assert.equal(n.navigationSection('operator', '/curriculum'), 'curriculum')
-  assert.equal(n.navigationSection('operator', '/teaching'), 'curriculum')
-  assert.equal(n.navigationSection('operator', '/lesson-planning'), 'curriculum')
+  assert.equal(n.navigationSection('operator', '/montessori'), 'curriculum')
   assert.equal(n.navigationSection('operator', '/courses'), 'parent-education')
-  assert.equal(n.navigationSection('operator', '/activities'), 'curriculum')
-  assert.equal(n.navigationSection('operator', '/sessions'), 'schedule')
-  assert.equal(n.navigationSection('operator', '/scheduling'), 'schedule')
-  assert.equal(n.navigationSection('operator', '/learning-progress'), 'progress')
+  // Removed microschool pages no longer have a section of their own.
+  for (const removed of ['/curriculum', '/teaching', '/lesson-planning', '/activities', '/sessions', '/scheduling', '/learning-progress', '/programs']) {
+    assert.equal(n.navigationSection('operator', removed), 'home', removed)
+  }
 
   assert.equal(n.navigationSection('operator', '/attendance'), 'attendance')
   assert.equal(n.navigationSection('operator', '/daily-log'), 'attendance')
@@ -108,7 +97,7 @@ test('teacher navigation excludes school administration', () => {
   )
   assert.deepEqual(
     groups.flatMap((g) => g.links).map((l) => l.label),
-    ["Today's Hub", 'Cohort Content', 'Sessions Calendar', 'Weekly Theme', 'Whiteboard', 'Assignments', 'Timesheets', 'My Classes', 'Classroom Moments', 'Student Progress', 'Messages'],
+    ["Today's Hub", 'Timesheets', 'My Classes', 'Classroom Moments', 'Messages'],
   )
 })
 
@@ -118,28 +107,18 @@ test('operator teaching tabs go straight to each tool, with no planning hub', ()
     n.workspaceNavigation('operator', '/classes', '', v).links.map((l) => [l.label, l.href]),
     [
       ['Classes', '/classes'],
-      ['Curriculum', '/curriculum'],
-      ['Schedule', '/sessions'],
-      ['Progress', '/learning-progress'],
+      ['Montessori Records', '/montessori'],
     ],
   )
-  assert.equal(n.workspaceLinkActive('/curriculum', '/curriculum', ''), true)
-  assert.equal(n.workspaceLinkActive('/curriculum', '/sessions', ''), false)
-  assert.deepEqual(n.workspaceNavigation('teacher_guide', '/activities', '', v).links, [])
+  assert.equal(n.workspaceLinkActive('/montessori', '/montessori', ''), true)
+  assert.equal(n.workspaceLinkActive('/montessori', '/classes', ''), false)
+  assert.deepEqual(n.workspaceNavigation('teacher_guide', '/courses', '', v).links, [])
 })
 
-test('student work belongs under My Learning', () => {
-  const groups = n.primaryNavigation('student')
-  assert.deepEqual(
-    groups.map((g) => g.groupTitle),
-    ['My Learning'],
-  )
-  assert.deepEqual(
-    groups.flatMap((g) => g.links).map((l) => l.label),
-    ['Today', 'My Learning', 'My Work', 'Whiteboard', 'Assignments', 'Messages'],
-  )
-  assert.equal(n.navigationSection('student', '/student-work'), 'work')
-  assert.equal(n.navigationSection('student', '/student-routine'), 'today')
+test('the student portal has no navigation of its own', () => {
+  // `student` is no longer a role; anything unrecognised falls through to the parent navigation.
+  assert.deepEqual(n.primaryNavigation('student'), n.primaryNavigation('parent'))
+  assert.equal(n.navigationSection('student', '/student-work'), 'home')
 })
 
 test('disabled modules disappear from local tabs and planning tools', () => {
@@ -157,9 +136,9 @@ test('disabled modules disappear from local tabs and planning tools', () => {
   )
 })
 
-test('progress is included in operator academics navigation', () =>
+test('Montessori records are included in operator classroom navigation', () =>
   assert.equal(
-    n.primaryNavigation('operator').flatMap((g) => g.links).some((l) => l.section === 'progress'),
+    n.primaryNavigation('operator').flatMap((g) => g.links).some((l) => l.href === '/montessori' && l.section === 'curriculum'),
     true,
   ))
 

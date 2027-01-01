@@ -21,16 +21,13 @@ const tools = loadTypescript(file('src/lib/copilot/tools.ts'), {
   '@/lib/form-templates': formTemplates,
   '@/lib/family-billing-profile': familyBillingProfile,
 })
-const curriculum = loadTypescript(file('src/lib/curriculum.ts'))
-const workflow = loadTypescript(file('src/lib/learning-workflow.ts'), { './curriculum': curriculum })
 const { defineTool } = loadTypescript(file('src/lib/copilot/registry/define-tool.ts'))
 const { createRegistry } = loadTypescript(file('src/lib/copilot/registry/registry.ts'))
 const result = loadTypescript(file('src/lib/copilot/registry/tools/result.ts'))
 
 const sanitizeLib = loadTypescript(file('src/lib/copilot/sanitize.ts'))
 const lookupLib = loadTypescript(file('src/lib/copilot/lookup.ts'), { '@/lib/copilot/sanitize': sanitizeLib })
-const configureLib = loadTypescript(file('src/lib/copilot/configure.ts'), { '@/lib/copilot/lookup': lookupLib, '@/lib/curriculum': curriculum })
-// Fixed clock so the future-dated sessions below stay valid.
+const configureLib = loadTypescript(file('src/lib/copilot/configure.ts'), { '@/lib/copilot/lookup': lookupLib })
 configureLib.clock.now = () => new Date('2029-12-01T12:00:00Z')
 
 const state = { workspace: null, tzCalls: [] }
@@ -42,9 +39,7 @@ const deps = {
   './result': result,
   '@/lib/copilot/tools': tools,
   '@/lib/copilot/enrollment': enrollment,
-  '@/lib/curriculum': curriculum,
-  '@/lib/learning-workflow': workflow,
-  '@/lib/school-week': {
+  '@/lib/school-time-zone': {
     getSchoolTimeZone: async (_admin, schoolId) => (state.tzCalls.push(schoolId), 'America/New_York'),
   },
   '@/lib/portal-server': { getTeacherWorkspace: async () => state.workspace },
@@ -52,8 +47,7 @@ const deps = {
 const dir = 'src/lib/copilot/registry/tools/'
 const { draftInvoicesTool } = loadTypescript(file(dir + 'draft-invoices.ts'), deps)
 const { quickEnrollTool } = loadTypescript(file(dir + 'quick-enroll.ts'), deps)
-const { scheduleSessionTool } = loadTypescript(file(dir + 'schedule-session.ts'), deps)
-const registry = createRegistry([draftInvoicesTool, quickEnrollTool, scheduleSessionTool])
+const registry = createRegistry([draftInvoicesTool, quickEnrollTool])
 
 const FAM = '11111111-1111-4111-8111-111111111111'
 const OTHER_FAM = '22222222-2222-4222-8222-222222222222'
@@ -105,7 +99,6 @@ function school(over = {}) {
     timeZone: 'America/New_York',
     families: [{ id: FAM, name: 'Smith Family', email: 'S@x.com', notes: null }],
     activeClasses: [{ id: CLASS, name: 'Oaks', studentIds: [STU], guideIds: [GUIDE] }],
-    curriculumPlans: [],
     invoicesCount: 0,
     unpaidInvoicesCount: 0,
     unpaidTotal: 0,
@@ -142,16 +135,15 @@ function assertScoped(log) {
 }
 
 // ---- role gates ----
-test('teachers see only schedule_session', () => {
-  assert.deepEqual(registry.forRole('teacher_guide').map((t) => t.name), ['schedule_session'])
-  assert.deepEqual(registry.forRole('operator').map((t) => t.name).sort(), ['draft_invoices', 'quick_enroll', 'schedule_session'])
+test('teachers get no write tools here; operators get invoices and enrollment', () => {
+  assert.deepEqual(registry.forRole('teacher_guide').map((t) => t.name), [])
+  assert.deepEqual(registry.forRole('operator').map((t) => t.name).sort(), ['draft_invoices', 'quick_enroll'])
 })
 
 test('tool metadata', () => {
-  for (const t of [draftInvoicesTool, quickEnrollTool, scheduleSessionTool]) assert.equal(t.kind, 'write')
+  for (const t of [draftInvoicesTool, quickEnrollTool]) assert.equal(t.kind, 'write')
   assert.equal(draftInvoicesTool.risk, 'high')
   assert.equal(quickEnrollTool.risk, 'low')
-  assert.equal(scheduleSessionTool.risk, 'low')
 })
 
 // ---- schemas ----
@@ -162,12 +154,9 @@ test('schemas accept valid and reject invalid input; no identity fields', () => 
   assert.equal(draftInvoicesTool.input.safeParse({ familyId: FAM, discountPercent: 101 }).success, false)
   assert.equal(quickEnrollTool.input.safeParse({ firstName: 'Ada', lastName: 'Lovelace', parentEmail: 'a@b.com' }).success, true)
   assert.equal(quickEnrollTool.input.safeParse({ firstName: 'Ada' }).success, false)
-  const sched = { classId: CLASS, activityId: ACT, startsAt: '2030-01-07T09:00:00Z' }
-  assert.equal(scheduleSessionTool.input.safeParse(sched).success, true)
-  assert.equal(scheduleSessionTool.input.safeParse({ ...sched, durationMinutes: 0 }).success, false)
-  assert.equal(scheduleSessionTool.input.safeParse({ ...sched, durationMinutes: 1441 }).success, false)
-  assert.equal(scheduleSessionTool.input.safeParse({ classId: CLASS }).success, false)
-  for (const t of [draftInvoicesTool, quickEnrollTool, scheduleSessionTool]) {
+  assert.equal(draftInvoicesTool.input.safeParse({ familyId: FAM, voucherProgram: 'fl_step_up_pep' }).success, false, 'Florida ESA vouchers were removed')
+  assert.equal(draftInvoicesTool.input.safeParse({ familyId: FAM, voucherProgram: 'ma_eec' }).success, true)
+  for (const t of [draftInvoicesTool, quickEnrollTool]) {
     assert.ok(!('schoolId' in t.input.shape) && !('userId' in t.input.shape))
   }
 })
@@ -268,104 +257,4 @@ test('quick_enroll run reuses an existing family and rejects bad payloads', asyn
   assert.equal((await quickEnrollTool.run({ firstName: 'Ada' }, ctx)).status, 400)
   assert.equal((await quickEnrollTool.run({ firstName: 'Ada', lastName: 'L', parentEmail: 'a@b.com' }, ctxFor('teacher_guide', admin))).status, 403)
   assertScoped(admin.log)
-})
-
-// ---- schedule_session ----
-const sched = { classId: CLASS, activityId: ACT, startsAt: '2030-01-07T09:00:00Z', durationMinutes: 45, notes: 'bring paint' }
-
-test('schedule_session preview shows names and the school-zone time, payload is UTC', async () => {
-  const ctx = ctxFor('operator', fakeAdmin(tables))
-  const card = await scheduleSessionTool.preview(sched, ctx)
-  assert.equal(card.id, 'schedule_session')
-  assert.equal(card.payload.startsAt, '2030-01-07T09:00:00.000Z')
-  assert.equal(card.payload.endsAt, '2030-01-07T09:45:00.000Z')
-  assert.equal(card.payload.classId, CLASS)
-  assert.equal(card.payload.activityId, ACT)
-  const text = JSON.stringify(card.breakdown)
-  assert.match(text, /Oaks/)
-  assert.match(text, /Rain Gauge/)
-  assert.match(text, /Ms Khan/)
-  assert.match(text, /4:00 AM EST/)
-  assert.doesNotMatch(text, new RegExp(`${ACT}|${CLASS}|${GUIDE}`))
-})
-
-test('schedule_session preview refusals', async () => {
-  const ctx = ctxFor('operator', fakeAdmin(tables))
-  const ask = /Open the Calendar/
-  assert.match((await scheduleSessionTool.preview({ ...sched, classId: OTHER_CLASS }, ctx)).reply, ask)
-  assert.match((await scheduleSessionTool.preview({ ...sched, activityId: 'not-a-uuid' }, ctx)).reply, ask)
-  assert.match((await scheduleSessionTool.preview({ ...sched, startsAt: 'next tuesday-ish' }, ctx)).reply, /could not read that start time/)
-  assert.match((await scheduleSessionTool.preview({ ...sched, durationMinutes: 2000 }, ctx)).reply, /between 1 and 1440/)
-  const teacher = ctxFor('teacher_guide', fakeAdmin(tables), { activeClasses: [] })
-  assert.match((await scheduleSessionTool.preview(sched, teacher)).reply, /assign you to a class/)
-})
-
-test('schedule_session run (operator) saves via rpc, scoped', async () => {
-  const admin = fakeAdmin(tables)
-  const ctx = ctxFor('operator', admin)
-  state.tzCalls.length = 0
-  const payload = (await scheduleSessionTool.preview(sched, ctx)).payload
-  const res = await scheduleSessionTool.run(payload, ctx)
-  assert.equal(res.ok, true)
-  assert.equal(res.href, '/sessions')
-  assert.deepEqual(res.session, { id: 'sess-1' })
-  const rpc = admin.log.find((q) => q.rpc === 'save_learning_session')
-  assert.equal(rpc.args.p_actor, 'u1')
-  assert.equal(rpc.args.p_data.class_id, CLASS)
-  assert.deepEqual(rpc.args.p_data.student_ids, [STU])
-  assert.deepEqual(state.tzCalls, ['school-1'])
-  assertScoped(admin.log)
-})
-
-test('schedule_session run rejects class from another school before rpc', async () => {
-  const admin = fakeAdmin(tables)
-  const res = await scheduleSessionTool.run({ ...sched, classId: OTHER_CLASS, endsAt: '2030-01-07T10:00:00Z' }, ctxFor('operator', admin))
-  assert.deepEqual(res, { ok: false, status: 403, error: 'Choose an active class you manage.' })
-  assert.equal(admin.log.some((q) => q.rpc), false)
-  assertScoped(admin.log)
-})
-
-test('schedule_session run validation failures', async () => {
-  const ctx = ctxFor('operator', fakeAdmin(tables))
-  assert.equal((await scheduleSessionTool.run({ classId: 'x', activityId: ACT }, ctx)).status, 400)
-  assert.equal((await scheduleSessionTool.run({ ...sched, startsAt: 'garbage' }, ctx)).status, 400)
-  assert.equal((await scheduleSessionTool.run({ ...sched, durationMinutes: 5000 }, ctx)).status, 400)
-  // endsAt before start -> validateSession throws -> 400
-  assert.equal((await scheduleSessionTool.run({ ...sched, endsAt: '2029-01-01T00:00:00Z' }, ctx)).status, 400)
-})
-
-test('schedule_session run maps rpc error codes', async () => {
-  const cases = [
-    ['42501', 403],
-    ['23P01', 409],
-    ['23514', 400],
-    ['XX000', 500],
-  ]
-  for (const [code, status] of cases) {
-    const admin = fakeAdmin(tables, { rpc: () => ({ data: null, error: { code } }) })
-    const res = await scheduleSessionTool.run(sched, ctxFor('operator', admin))
-    assert.equal(res.ok, false)
-    assert.equal(res.status, status, code)
-  }
-  const conflict = await scheduleSessionTool.run(sched, ctxFor('operator', fakeAdmin(tables, { rpc: () => ({ data: null, error: { code: '23P01' } }) })))
-  assert.equal(conflict.error, 'A participant already has a session at this time.')
-})
-
-test('schedule_session run for teachers uses the workspace class only', async () => {
-  const admin = fakeAdmin(tables)
-  const ctx = ctxFor('teacher_guide', admin)
-  state.workspace = { schoolId: 'school-1', classes: [{ id: CLASS, archived: false, student_ids: [STU], guide_ids: [GUIDE] }] }
-  const ok = await scheduleSessionTool.run(sched, ctx)
-  assert.equal(ok.ok, true)
-  assert.equal(admin.log.some((q) => q.table === 'school_classes'), false, 'teachers do not query school_classes')
-
-  // class not in the teacher's workspace
-  assert.equal((await scheduleSessionTool.run({ ...sched, classId: OTHER_CLASS }, ctx)).status, 403)
-  // workspace from another school
-  state.workspace = { schoolId: 'school-2', classes: [{ id: CLASS, archived: false, student_ids: [], guide_ids: [] }] }
-  assert.equal((await scheduleSessionTool.run(sched, ctx)).status, 403)
-  // archived class
-  state.workspace = { schoolId: 'school-1', classes: [{ id: CLASS, archived: true, student_ids: [], guide_ids: [] }] }
-  assert.equal((await scheduleSessionTool.run(sched, ctx)).status, 403)
-  state.workspace = null
 })

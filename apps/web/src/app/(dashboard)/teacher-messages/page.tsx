@@ -9,12 +9,9 @@ import ParentsClient from '../parents/ParentsClient'
 import ChatWorkspace from '@/components/messaging/ChatWorkspace'
 import { getRequestUser } from '@/lib/auth/request-user'
 import { getPrimarySchoolContextForUser } from '@/lib/school-context'
-import { getProgramsForSchool } from '@/lib/programs-server'
-import { normalizeModuleVisibility } from '@/lib/modules'
 import ContactDirectory, {
   type DirectoryFamily,
   type DirectoryStaff,
-  type DirectoryProgram,
 } from '../parents/ContactDirectory'
 
 function TeacherMessagesTabs({ activeTab }: { activeTab: 'messages' | 'directory' }) {
@@ -84,10 +81,8 @@ export default async function TeacherMessagesPage({
     const admin = createAdminClient()
     let directoryFamilies: DirectoryFamily[] = []
     let directoryStaff: DirectoryStaff[] = []
-    let programs: DirectoryProgram[] = []
-    let isMultiProgramEnabled = false
 
-    const [studentsRes, familiesRes, classesRes, staffRes, schoolRes, programsList] =
+    const [studentsRes, familiesRes, classesRes, staffRes] =
       await Promise.all([
         admin
           .from('students')
@@ -102,7 +97,7 @@ export default async function TeacherMessagesPage({
           .eq('status', 'active'),
         admin
           .from('school_classes')
-          .select('id, name, program_id, student_ids, guide_ids, archived')
+          .select('id, name, student_ids, guide_ids, archived')
           .eq('school_id', workspace.schoolId)
           .eq('archived', false)
           .order('name'),
@@ -112,27 +107,11 @@ export default async function TeacherMessagesPage({
           .eq('school_id', workspace.schoolId)
           .eq('status', 'active')
           .order('name'),
-        admin
-          .from('schools')
-          .select('multi_program, module_visibility')
-          .eq('id', workspace.schoolId)
-          .maybeSingle(),
-        getProgramsForSchool(workspace.schoolId),
       ])
-
-    programs = programsList || []
-    const programMap = new Map<string, string>()
-    programs.forEach((p) => programMap.set(p.id, p.name))
-
-    const visibility = normalizeModuleVisibility(schoolRes.data?.module_visibility)
-    isMultiProgramEnabled = Boolean(
-      schoolRes.data?.multi_program || visibility['multi_program.programs_catalog'],
-    )
 
     const classRows = (classesRes.data || []) as Array<{
       id: string
       name: string
-      program_id?: string | null
       student_ids?: string[] | null
       guide_ids?: string[] | null
     }>
@@ -149,8 +128,6 @@ export default async function TeacherMessagesPage({
       const studentClass = classRows.find(
         (c) => Array.isArray(c.student_ids) && c.student_ids.includes(studentId),
       )
-      const programId = studentClass?.program_id || null
-      const programName = programId ? programMap.get(programId) || null : null
 
       const emergencyContacts = Array.isArray(s.emergency_contacts)
         ? (s.emergency_contacts as Array<{ name?: string; phone?: string }>)
@@ -171,8 +148,6 @@ export default async function TeacherMessagesPage({
         gradeLevel: (s.grade_level as string) || null,
         className: studentClass?.name || null,
         classId: studentClass?.id || null,
-        programId,
-        programName,
         parentName: (family?.name as string) || 'Primary Contact',
         email: (family?.email as string) || '',
         phone: (family?.phone as string) || null,
@@ -197,8 +172,6 @@ export default async function TeacherMessagesPage({
         .map((c) => ({
           id: c.id,
           name: c.name,
-          programId: c.program_id || null,
-          programName: c.program_id ? programMap.get(c.program_id) || null : null,
         }))
 
       return {
@@ -226,8 +199,6 @@ export default async function TeacherMessagesPage({
         <ContactDirectory
           families={directoryFamilies}
           staff={directoryStaff}
-          programs={programs}
-          isMultiProgramEnabled={isMultiProgramEnabled}
         />
       </div>
     )

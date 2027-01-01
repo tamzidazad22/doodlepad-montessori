@@ -27,22 +27,12 @@ export type NavGroup = {
 }
 
 const teachingPaths = [
-  '/learning-progress',
-  '/sessions',
   '/classes',
-  '/curriculum',
   '/montessori',
-  '/whiteboard',
-  '/teaching',
-  '/lesson-planning',
   '/courses',
-  '/scheduling',
 ]
 
 const planningPaths = [
-  '/activities',
-  '/teaching',
-  '/lesson-planning',
   '/courses',
 ]
 
@@ -56,34 +46,15 @@ export function navigationSection(role: UserRole, path: string, tab = ''): strin
   if (isOperatorRole(role)) {
     if (matchesPath(path, '/dashboard')) return 'home'
     if (matchesPath(path, '/profile')) return 'profile'
-    if (matchesPath(path, '/programs/applications')) return 'program-applications'
-    if (matchesPath(path, '/programs/dropin')) return 'program-applications'
-    if (matchesPath(path, '/programs/finance')) return 'program-finance'
-    if (matchesPath(path, '/programs/content')) return 'program-content'
-    if (matchesPath(path, '/programs')) return 'programs'
     if (matchesPath(path, '/attendance') || matchesPath(path, '/daily-log')) return 'attendance'
     if (matchesPath(path, '/enrolment')) return 'enrolment'
     if (matchesPath(path, '/families')) return 'families'
     if (matchesPath(path, '/students')) return 'students'
     if (matchesPath(path, '/forms')) return 'forms'
     if (matchesPath(path, '/classes') || matchesPath(path, '/learners')) return 'classes'
-    if (matchesPath(path, '/sessions') || matchesPath(path, '/scheduling')) return 'schedule'
-    if (matchesPath(path, '/learning-progress')) return 'progress'
-    if (matchesPath(path, '/gradebook')) return 'gradebook'
-    if (matchesPath(path, '/whiteboard')) return 'whiteboard'
-    if (matchesPath(path, '/assignments')) return 'assignments'
-    if (matchesPath(path, '/weekly-theme')) return 'weekly-theme'
     if (matchesPath(path, '/newsletters')) return 'newsletters'
     if (matchesPath(path, '/courses')) return 'parent-education'
-    if (
-      matchesPath(path, '/curriculum') ||
-      matchesPath(path, '/montessori') ||
-      matchesPath(path, '/activities') ||
-      matchesPath(path, '/teaching') ||
-      matchesPath(path, '/lesson-planning')
-    ) {
-      return 'curriculum'
-    }
+    if (matchesPath(path, '/montessori')) return 'curriculum'
     if (matchesPath(path, '/parents')) {
       if (tab === 'announcements') return 'announcements'
       return 'messages'
@@ -98,8 +69,6 @@ export function navigationSection(role: UserRole, path: string, tab = ''): strin
   }
 
   if (role === 'teacher_guide') {
-    if (matchesPath(path, '/programs/content')) return 'program-content'
-    if (matchesPath(path, '/programs')) return 'programs'
     if (matchesPath(path, '/classes/room-log')) return 'room-log'
     if (path.includes('/daily-feed')) return 'feed'
     if (
@@ -110,32 +79,16 @@ export function navigationSection(role: UserRole, path: string, tab = ''): strin
     ) return 'classes'
     if (matchesPath(path, '/parents/feed')) return 'feed'
     if (matchesPath(path, '/staff')) return tab === 'timesheets' ? 'timesheets' : 'staff'
-    if (matchesPath(path, '/teacher-progress')) return 'progress'
-    if (matchesPath(path, '/gradebook')) return 'gradebook'
-    if (matchesPath(path, '/whiteboard')) return 'whiteboard'
     if (matchesPath(path, '/montessori')) return 'curriculum'
-    if (matchesPath(path, '/assignments')) return 'assignments'
-    if (matchesPath(path, '/weekly-theme')) return 'weekly-theme'
     if (matchesPath(path, '/teacher-messages')) return 'messages'
     if (matchesPath(path, '/teacher-account')) return 'account'
-    if (matchesPath(path, '/sessions') || matchesPath(path, '/scheduling')) return 'schedule'
     if (planningPaths.some((p) => matchesPath(path, p))) return 'planning'
-    return matchesPath(path, '/teacher-home') ? 'today' : 'today'
-  }
-
-  if (role === 'student') {
-    if (matchesPath(path, '/student-work/whiteboard') || matchesPath(path, '/whiteboard')) return 'whiteboard'
-    if (matchesPath(path, '/student-work')) return 'work'
-    if (matchesPath(path, '/assignments')) return 'assignments'
-    if (matchesPath(path, '/student-messages')) return 'messages'
-    if (matchesPath(path, '/student-account')) return 'account'
-    return matchesPath(path, '/student-learning') ? 'learning' : 'today'
+    return 'today'
   }
 
   // Parent
   if (matchesPath(path, '/forms')) return 'forms'
   if (matchesPath(path, '/parents/feed')) return 'feed'
-  if (matchesPath(path, '/parents/schedule')) return 'schedule'
   if (matchesPath(path, '/parents/messages')) return 'messages'
   if (matchesPath(path, '/parents/newsletters')) return 'newsletters'
   if (matchesPath(path, '/parents/billing')) return 'billing'
@@ -144,212 +97,119 @@ export function navigationSection(role: UserRole, path: string, tab = ''): strin
   return 'home'
 }
 
+const MONTESSORI_LINK: NavLink = {
+  href: '/montessori',
+  label: 'Montessori Records',
+  section: 'curriculum',
+  icon: 'curriculum',
+  module: 'curriculum',
+  submodule: 'curriculum.montessori',
+}
+
+const ATTENDANCE_LINK: NavLink = {
+  href: '/attendance',
+  label: 'Daily Log & Attendance',
+  section: 'attendance',
+  icon: 'attendance',
+  module: 'attendance',
+  alternateModule: 'daily_care',
+  submodule: 'attendance.daily_roster',
+  alternateSubmodule: 'daily_care.infant_toddler_routines',
+}
+
+function classesLink(label: string): NavLink {
+  return { href: '/classes', label, section: 'classes', icon: 'classes', module: 'scheduling', submodule: 'classes.rosters_cohorts' }
+}
+
+function operatorCommonGroups(learnerLabel: 'Children' | 'Students'): { head: NavGroup[]; tail: NavGroup[] } {
+  const head: NavGroup[] = [
+    {
+      groupTitle: 'Overview',
+      links: [
+        { href: '/dashboard', label: 'Dashboard', section: 'home', icon: 'home' },
+        { href: '/profile', label: 'Profile', section: 'profile', icon: 'profile' },
+      ],
+    },
+    {
+      groupTitle: 'Communication',
+      links: [
+        { href: '/parents', label: 'Messages', section: 'messages', icon: 'messages', module: 'communication' },
+        { href: '/parents?tab=announcements', label: 'Announcements', section: 'announcements', icon: 'announcements', module: 'communication' },
+        { href: '/newsletters', label: 'Newsletters & Outreach', section: 'newsletters', icon: 'newsletters', module: 'communication', submodule: 'newsletters.distribution', alternateSubmodule: 'newsletters.block_editor' },
+      ],
+    },
+    {
+      groupTitle: `${learnerLabel} & Admissions`,
+      links: [
+        { href: '/families', label: 'Families', section: 'families', icon: 'people', submodule: 'students.family_linking' },
+        { href: '/students', label: learnerLabel, section: 'students', icon: 'people', submodule: 'students.directory' },
+        { href: '/enrolment', label: 'Enrollment', section: 'enrolment', icon: 'admissions', module: 'admissions', submodule: 'admissions.inquiries_waitlist', alternateSubmodule: 'admissions.registration_contracts' },
+        { href: '/forms', label: 'Forms', section: 'forms', icon: 'forms', module: 'forms', submodule: 'forms.builder_templates', alternateSubmodule: 'forms.sharing_distribution' },
+      ],
+    },
+  ]
+  const tail: NavGroup[] = [
+    {
+      groupTitle: 'Finance',
+      links: [
+        { href: '/billing', label: 'Tuition & Invoices', section: 'billing', icon: 'billing', module: 'billing', submodule: 'billing.tuition_invoicing' },
+        { href: '/staff?tab=timesheets', label: 'Timesheets', section: 'timesheets', icon: 'schedule', submodule: 'staff.timeclock_timesheets' },
+        { href: '/payroll', label: 'Payroll', section: 'payroll', icon: 'payroll', submodule: 'payroll.wages_compensation' },
+      ],
+    },
+    {
+      groupTitle: 'Administration',
+      links: [
+        { href: '/staff', label: 'Staff Directory', section: 'staff', icon: 'staff', submodule: 'staff.directory_roles' },
+        { href: '/settings', label: 'Settings', section: 'settings', icon: 'settings' },
+        { href: '/roles', label: 'Roles', section: 'roles', icon: 'roles' },
+        { href: '/policy-consents', label: 'Policy Consents', section: 'policy-consents', icon: 'policy-consents' },
+      ],
+    },
+  ]
+  return { head, tail }
+}
+
 export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): NavGroup[] {
   if (isOperatorRole(role)) {
     if (archetype === 'childcare') {
+      const { head, tail } = operatorCommonGroups('Children')
       return [
+        ...head,
         {
-          groupTitle: 'Overview',
-          links: [
-            { href: '/dashboard', label: 'Dashboard', section: 'home', icon: 'home' },
-            { href: '/profile', label: 'Profile', section: 'profile', icon: 'profile' },
-          ],
+          groupTitle: 'Classrooms & Learning',
+          links: [classesLink('Rooms'), MONTESSORI_LINK, ATTENDANCE_LINK],
         },
-        {
-          groupTitle: 'Communication',
-          links: [
-            { href: '/parents', label: 'Messages', section: 'messages', icon: 'messages', module: 'communication' },
-            { href: '/parents?tab=announcements', label: 'Announcements', section: 'announcements', icon: 'announcements', module: 'communication' },
-            { href: '/newsletters', label: 'Newsletters & Outreach', section: 'newsletters', icon: 'newsletters', module: 'communication', submodule: 'newsletters.distribution', alternateSubmodule: 'newsletters.block_editor' },
-          ],
-        },
-        {
-          groupTitle: 'Children & Admissions',
-          links: [
-            { href: '/families', label: 'Families', section: 'families', icon: 'people', submodule: 'students.family_linking' },
-            { href: '/students', label: 'Children', section: 'students', icon: 'people', submodule: 'students.directory' },
-            { href: '/enrolment', label: 'Enrollment', section: 'enrolment', icon: 'admissions', module: 'admissions', submodule: 'admissions.inquiries_waitlist', alternateSubmodule: 'admissions.registration_contracts' },
-            { href: '/forms', label: 'Forms', section: 'forms', icon: 'forms', module: 'forms', submodule: 'forms.builder_templates', alternateSubmodule: 'forms.sharing_distribution' },
-          ],
-        },
-        {
-          groupTitle: 'Campus Management',
-          links: [
-            { href: '/programs', label: 'Programs & Cohorts', section: 'programs', icon: 'curriculum', submodule: 'multi_program.programs_catalog' },
-            { href: '/programs/applications', label: 'Admissions & Registration', section: 'program-applications', icon: 'admissions', submodule: 'multi_program.program_applications' },
-            { href: '/programs/finance', label: 'Tuition, Aid & Grants', section: 'program-finance', icon: 'billing', submodule: 'multi_program.camp_deposits' },
-            { href: '/programs/content', label: 'Content Studio', section: 'program-content', icon: 'curriculum', submodule: 'multi_program.cohort_scoping' },
-          ],
-        },
-        {
-          groupTitle: 'Learning & Studios',
-          links: [
-            { href: '/classes', label: 'Rooms', section: 'classes', icon: 'classes', module: 'scheduling', submodule: 'scheduling.timetables_routines', alternateSubmodule: 'scheduling.recurring_rooms' },
-            { href: '/sessions', label: 'Daily Routine', section: 'schedule', icon: 'schedule', module: 'scheduling', submodule: 'scheduling.timetables_routines', alternateSubmodule: 'scheduling.recurring_rooms' },
-            { href: '/curriculum', label: 'Learning Plans', section: 'curriculum', icon: 'curriculum', module: 'curriculum', submodule: 'curriculum.activity_library' },
-            { href: '/whiteboard', label: 'Whiteboard', section: 'whiteboard', icon: 'classes', module: 'curriculum', submodule: 'curriculum.whiteboard_studio' },
-            { href: '/assignments', label: 'Assignments', section: 'assignments', icon: 'curriculum', module: 'curriculum', submodule: 'curriculum.assignments' },
-            { href: '/attendance', label: 'Daily Log & Attendance', section: 'attendance', icon: 'attendance', module: 'attendance', alternateModule: 'daily_care', submodule: 'attendance.daily_roster', alternateSubmodule: 'daily_care.infant_toddler_routines' },
-            { href: '/learning-progress', label: 'Daily Care & Milestones', section: 'progress', icon: 'portfolio', module: 'portfolios', alternateModule: 'gradebook', submodule: 'portfolios.milestones_evidence', alternateSubmodule: 'gradebook.report_cards' },
-          ],
-        },
-        {
-          groupTitle: 'Finance',
-          links: [
-            { href: '/billing', label: 'Tuition & Invoices', section: 'billing', icon: 'billing', module: 'billing', submodule: 'billing.tuition_invoicing' },
-            { href: '/staff?tab=timesheets', label: 'Timesheets', section: 'timesheets', icon: 'schedule', submodule: 'staff.timeclock_timesheets' },
-            { href: '/payroll', label: 'Payroll', section: 'payroll', icon: 'payroll', submodule: 'payroll.wages_compensation' },
-          ],
-        },
-        {
-          groupTitle: 'Administration',
-          links: [
-            { href: '/staff', label: 'Staff Directory', section: 'staff', icon: 'staff', submodule: 'staff.directory_roles' },
-            { href: '/settings', label: 'Settings', section: 'settings', icon: 'settings' },
-            { href: '/roles', label: 'Roles', section: 'roles', icon: 'roles' },
-            { href: '/policy-consents', label: 'Policy Consents', section: 'policy-consents', icon: 'policy-consents' },
-          ],
-        },
+        ...tail,
       ]
     }
 
     if (archetype === 'elementary') {
+      const { head, tail } = operatorCommonGroups('Students')
       return [
+        ...head,
         {
-          groupTitle: 'Overview',
-          links: [
-            { href: '/dashboard', label: 'Dashboard', section: 'home', icon: 'home' },
-            { href: '/profile', label: 'Profile', section: 'profile', icon: 'profile' },
-          ],
+          groupTitle: 'Classrooms & Learning',
+          links: [classesLink('Classrooms'), MONTESSORI_LINK, ATTENDANCE_LINK],
         },
-        {
-          groupTitle: 'Communication',
-          links: [
-            { href: '/parents', label: 'Messages', section: 'messages', icon: 'messages', module: 'communication' },
-            { href: '/parents?tab=announcements', label: 'Announcements', section: 'announcements', icon: 'announcements', module: 'communication' },
-            { href: '/newsletters', label: 'Newsletters & Outreach', section: 'newsletters', icon: 'newsletters', module: 'communication', submodule: 'newsletters.distribution', alternateSubmodule: 'newsletters.block_editor' },
-          ],
-        },
-        {
-          groupTitle: 'Students & Admissions',
-          links: [
-            { href: '/families', label: 'Families', section: 'families', icon: 'people', submodule: 'students.family_linking' },
-            { href: '/students', label: 'Students', section: 'students', icon: 'people', submodule: 'students.directory' },
-            { href: '/enrolment', label: 'Enrollment', section: 'enrolment', icon: 'admissions', module: 'admissions', submodule: 'admissions.inquiries_waitlist', alternateSubmodule: 'admissions.registration_contracts' },
-            { href: '/forms', label: 'Forms', section: 'forms', icon: 'forms', module: 'forms', submodule: 'forms.builder_templates', alternateSubmodule: 'forms.sharing_distribution' },
-          ],
-        },
-        {
-          groupTitle: 'Campus Management',
-          links: [
-            { href: '/programs', label: 'Programs & Cohorts', section: 'programs', icon: 'curriculum', submodule: 'multi_program.programs_catalog' },
-            { href: '/programs/applications', label: 'Admissions & Registration', section: 'program-applications', icon: 'admissions', submodule: 'multi_program.program_applications' },
-            { href: '/programs/finance', label: 'Tuition, Aid & Grants', section: 'program-finance', icon: 'billing', submodule: 'multi_program.camp_deposits' },
-            { href: '/programs/content', label: 'Content Studio', section: 'program-content', icon: 'curriculum', submodule: 'multi_program.cohort_scoping' },
-          ],
-        },
-        {
-          groupTitle: 'Learning & Studios',
-          links: [
-            { href: '/classes', label: 'Classrooms', section: 'classes', icon: 'classes', module: 'scheduling', submodule: 'scheduling.timetables_routines', alternateSubmodule: 'scheduling.recurring_rooms' },
-            { href: '/sessions', label: 'Bell Schedule', section: 'schedule', icon: 'schedule', module: 'scheduling', submodule: 'scheduling.timetables_routines', alternateSubmodule: 'scheduling.recurring_rooms' },
-            { href: '/curriculum', label: 'Curriculum & Units', section: 'curriculum', icon: 'curriculum', module: 'curriculum', submodule: 'curriculum.activity_library' },
-            { href: '/weekly-theme', label: 'Weekly Theme', section: 'weekly-theme', icon: 'curriculum', module: 'curriculum', submodule: 'curriculum.weekly_themes' },
-            { href: '/whiteboard', label: 'Whiteboard', section: 'whiteboard', icon: 'classes', module: 'curriculum', submodule: 'curriculum.whiteboard_studio' },
-            { href: '/assignments', label: 'Assignments', section: 'assignments', icon: 'curriculum', module: 'curriculum', submodule: 'curriculum.assignments' },
-            { href: '/attendance', label: 'Daily Log & Attendance', section: 'attendance', icon: 'attendance', module: 'attendance', alternateModule: 'daily_care', submodule: 'attendance.daily_roster', alternateSubmodule: 'daily_care.infant_toddler_routines' },
-            { href: '/learning-progress', label: 'Student Progress', section: 'progress', icon: 'portfolio', module: 'gradebook', submodule: 'portfolios.milestones_evidence', alternateSubmodule: 'gradebook.report_cards' },
-          ],
-        },
-        {
-          groupTitle: 'Finance',
-          links: [
-            { href: '/billing', label: 'Tuition & Invoices', section: 'billing', icon: 'billing', module: 'billing', submodule: 'billing.tuition_invoicing' },
-            { href: '/staff?tab=timesheets', label: 'Timesheets', section: 'timesheets', icon: 'schedule', submodule: 'staff.timeclock_timesheets' },
-            { href: '/payroll', label: 'Payroll', section: 'payroll', icon: 'payroll', submodule: 'payroll.wages_compensation' },
-          ],
-        },
-        {
-          groupTitle: 'Administration',
-          links: [
-            { href: '/staff', label: 'Staff Directory', section: 'staff', icon: 'staff', submodule: 'staff.directory_roles' },
-            { href: '/settings', label: 'Settings', section: 'settings', icon: 'settings' },
-            { href: '/roles', label: 'Roles', section: 'roles', icon: 'roles' },
-            { href: '/policy-consents', label: 'Policy Consents', section: 'policy-consents', icon: 'policy-consents' },
-          ],
-        },
+        ...tail,
       ]
     }
 
     // Microschool, hybrid microschool, default & custom fallback
-    const isHybrid = archetype === 'hybrid_microschool'
+    const { head, tail } = operatorCommonGroups('Students')
     return [
+      ...head,
       {
-        groupTitle: 'Overview',
+        groupTitle: 'Classrooms & Learning',
         links: [
-          { href: '/dashboard', label: 'Dashboard', section: 'home', icon: 'home' },
-          { href: '/profile', label: 'Profile', section: 'profile', icon: 'profile' },
-        ],
-      },
-      {
-        groupTitle: 'Communication',
-        links: [
-          { href: '/parents', label: 'Messages', section: 'messages', icon: 'messages', module: 'communication' },
-          { href: '/parents?tab=announcements', label: 'Announcements', section: 'announcements', icon: 'announcements', module: 'communication' },
-          { href: '/newsletters', label: 'Newsletters & Outreach', section: 'newsletters', icon: 'newsletters', module: 'communication', submodule: 'newsletters.distribution', alternateSubmodule: 'newsletters.block_editor' },
-        ],
-      },
-      {
-        groupTitle: 'Students & Admissions',
-        links: [
-          { href: '/families', label: 'Families', section: 'families', icon: 'people', submodule: 'students.family_linking' },
-          { href: '/students', label: 'Students', section: 'students', icon: 'people', submodule: 'students.directory' },
-          { href: '/enrolment', label: 'Enrollment', section: 'enrolment', icon: 'admissions', module: 'admissions', submodule: 'admissions.inquiries_waitlist', alternateSubmodule: 'admissions.registration_contracts' },
-          { href: '/forms', label: 'Forms', section: 'forms', icon: 'forms', module: 'forms', submodule: 'forms.builder_templates', alternateSubmodule: 'forms.sharing_distribution' },
-        ],
-      },
-      {
-        groupTitle: 'Campus Management',
-        links: [
-          { href: '/programs', label: 'Programs & Cohorts', section: 'programs', icon: 'curriculum', submodule: 'multi_program.programs_catalog' },
-          { href: '/programs/applications', label: 'Admissions & Registration', section: 'program-applications', icon: 'admissions', submodule: 'multi_program.program_applications' },
-          { href: '/programs/finance', label: 'Tuition, Aid & Grants', section: 'program-finance', icon: 'billing', submodule: 'multi_program.camp_deposits' },
-          { href: '/programs/content', label: 'Content Studio', section: 'program-content', icon: 'curriculum', submodule: 'multi_program.cohort_scoping' },
-        ],
-      },
-      {
-        groupTitle: 'Learning & Studios',
-        links: [
-          { href: '/classes', label: 'Classes', section: 'classes', icon: 'classes', module: 'scheduling', submodule: 'scheduling.timetables_routines', alternateSubmodule: 'scheduling.recurring_rooms' },
-          { href: '/sessions', label: 'Schedule', section: 'schedule', icon: 'schedule', module: 'scheduling', submodule: 'scheduling.timetables_routines', alternateSubmodule: 'scheduling.recurring_rooms' },
-          { href: '/curriculum', label: 'Curriculum', section: 'curriculum', icon: 'curriculum', module: 'curriculum', submodule: 'curriculum.activity_library' },
-          { href: '/weekly-theme', label: 'Weekly Theme', section: 'weekly-theme', icon: 'curriculum', module: 'curriculum', submodule: 'curriculum.weekly_themes' },
-          { href: '/whiteboard', label: 'Whiteboard', section: 'whiteboard', icon: 'classes', module: 'curriculum', submodule: 'curriculum.whiteboard_studio' },
-          { href: '/assignments', label: 'Assignments', section: 'assignments', icon: 'curriculum', module: 'curriculum', submodule: 'curriculum.assignments' },
-          { href: '/attendance', label: 'Daily Log & Attendance', section: 'attendance', icon: 'attendance', module: 'attendance', alternateModule: 'daily_care', submodule: 'attendance.daily_roster', alternateSubmodule: 'daily_care.infant_toddler_routines' },
-          isHybrid
-            ? { href: '/gradebook', label: 'Gradebook', section: 'gradebook', icon: 'progress', module: 'gradebook', submodule: 'gradebook.academic_grading', alternateSubmodule: 'gradebook.report_cards' }
-            : { href: '/learning-progress', label: 'Progress Reports', section: 'progress', icon: 'portfolio', module: 'portfolios', submodule: 'portfolios.milestones_evidence', alternateSubmodule: 'gradebook.report_cards' },
+          classesLink('Classes'),
+          MONTESSORI_LINK,
+          ATTENDANCE_LINK,
           { href: '/courses', label: 'Parent Education', section: 'parent-education', icon: 'learning', module: 'curriculum', submodule: 'curriculum.parent_education' },
         ],
       },
-      {
-        groupTitle: 'Finance',
-        links: [
-          { href: '/billing', label: 'Tuition & Invoices', section: 'billing', icon: 'billing', module: 'billing', submodule: 'billing.tuition_invoicing' },
-          { href: '/staff?tab=timesheets', label: 'Timesheets', section: 'timesheets', icon: 'schedule', submodule: 'staff.timeclock_timesheets' },
-          { href: '/payroll', label: 'Payroll', section: 'payroll', icon: 'payroll', submodule: 'payroll.wages_compensation' },
-        ],
-      },
-      {
-        groupTitle: 'Administration',
-        links: [
-          { href: '/staff', label: 'Staff Directory', section: 'staff', icon: 'staff', submodule: 'staff.directory_roles' },
-          { href: '/settings', label: 'Settings', section: 'settings', icon: 'settings' },
-          { href: '/roles', label: 'Roles', section: 'roles', icon: 'roles' },
-          { href: '/policy-consents', label: 'Policy Consents', section: 'policy-consents', icon: 'policy-consents' },
-        ],
-      },
+      ...tail,
     ]
   }
 
@@ -359,7 +219,6 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
         groupTitle: 'Care',
         links: [
           { href: '/teacher-home', label: 'Today', section: 'today', icon: 'home' },
-          { href: '/programs/content', label: 'Cohort Content', section: 'program-content', icon: 'curriculum', submodule: 'multi_program.cohort_scoping' },
           { href: '/classes/room-log', label: 'Room Log', section: 'room-log', icon: 'feed', module: 'daily_care', submodule: 'daily_care.infant_toddler_routines' },
           { href: '/classes', label: 'Classroom Moments', section: 'feed', icon: 'feed', module: 'feed', submodule: 'feed.classroom_moments' },
           { href: '/staff?tab=timesheets', label: 'Timesheets', section: 'timesheets', icon: 'timesheets', submodule: 'staff.timeclock_timesheets' },
@@ -386,11 +245,6 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
         groupTitle: 'Today',
         links: [
           { href: '/teacher-home', label: "Today's Hub", section: 'today', icon: 'home' },
-          { href: '/programs/content', label: 'Cohort Content', section: 'program-content', icon: 'curriculum', submodule: 'multi_program.cohort_scoping' },
-          { href: '/sessions', label: archetype === 'elementary' ? 'Bell Schedule' : 'Sessions Calendar', section: 'schedule', icon: 'schedule', module: 'scheduling', submodule: 'scheduling.timetables_routines', alternateSubmodule: 'scheduling.recurring_rooms' },
-          { href: '/weekly-theme', label: 'Weekly Theme', section: 'weekly-theme', icon: 'curriculum', module: 'curriculum', submodule: 'curriculum.weekly_themes' },
-          { href: '/whiteboard', label: 'Whiteboard', section: 'whiteboard', icon: 'classes', module: 'curriculum', submodule: 'curriculum.whiteboard_studio' },
-          { href: '/assignments', label: 'Assignments', section: 'assignments', icon: 'curriculum', module: 'curriculum', submodule: 'curriculum.assignments' },
           { href: '/staff?tab=timesheets', label: 'Timesheets', section: 'timesheets', icon: 'timesheets', submodule: 'staff.timeclock_timesheets' },
         ],
       },
@@ -399,31 +253,12 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
         links: [
           { href: '/classes', label: 'My Classes', section: 'classes', icon: 'classes' },
           { href: '/classes', label: 'Classroom Moments', section: 'feed', icon: 'feed', module: 'feed', submodule: 'feed.classroom_moments' },
-          { href: '/teacher-progress', label: 'Student Progress', section: 'progress', icon: 'progress', module: 'portfolios', alternateModule: 'gradebook' },
-          ...(archetype === 'hybrid_microschool'
-            ? [{ href: '/gradebook', label: 'Gradebook', section: 'gradebook', icon: 'progress', module: 'gradebook' as const, submodule: 'gradebook.academic_grading' as const, alternateSubmodule: 'gradebook.report_cards' as const }]
-            : []),
         ],
       },
       {
         groupTitle: 'Communication',
         links: [
           { href: '/teacher-messages', label: 'Messages', section: 'messages', icon: 'messages', module: 'communication' },
-        ],
-      },
-    ]
-
-  if (role === 'student')
-    return [
-      {
-        groupTitle: 'My Learning',
-        links: [
-          { href: '/student-home', label: 'Today', section: 'today', icon: 'home' },
-          { href: '/student-learning', label: 'My Learning', section: 'learning', icon: 'learning', module: 'curriculum' },
-          { href: '/student-work', label: 'My Work', section: 'work', icon: 'work', module: 'curriculum' },
-          { href: '/student-work/whiteboard', label: 'Whiteboard', section: 'whiteboard', icon: 'whiteboard', module: 'curriculum', submodule: 'curriculum.whiteboard_studio' },
-          { href: '/assignments', label: 'Assignments', section: 'assignments', icon: 'assignments', module: 'curriculum', submodule: 'curriculum.assignments' },
-          { href: '/student-messages', label: 'Messages', section: 'messages', icon: 'messages', module: 'communication' },
         ],
       },
     ]
@@ -435,7 +270,6 @@ export function primaryNavigation(role: UserRole, archetype?: SchoolArchetype): 
       links: [
         { href: '/parents', label: 'Home', section: 'home', icon: 'home' },
         { href: '/parents/feed', label: 'Daily Feed', section: 'feed', icon: 'feed', module: 'feed', submodule: 'feed.classroom_moments' },
-        { href: '/parents/schedule', label: 'Schedule', section: 'schedule', icon: 'schedule', module: 'scheduling' },
       ],
     },
     {
@@ -546,12 +380,10 @@ export function workspaceNavigation(
   const secondary: NavLink[] = []
 
   if (isOperatorRole(role)) {
-    if (['classes', 'curriculum', 'schedule', 'progress'].includes(section) || teachingPaths.some((p) => matchesPath(path, p))) {
+    if (['classes', 'curriculum'].includes(section) || teachingPaths.some((p) => matchesPath(path, p))) {
       links = [
-        { href: '/classes', label: 'Classes', section: 'classes' },
-        { href: '/curriculum', label: 'Curriculum', section: 'curriculum', module: 'curriculum', submodule: 'curriculum.activity_library' },
-        { href: '/sessions', label: 'Schedule', section: 'schedule', module: 'scheduling' },
-        { href: '/learning-progress', label: 'Progress', section: 'progress' },
+        { href: '/classes', label: 'Classes', section: 'classes', module: 'scheduling', submodule: 'classes.rosters_cohorts' },
+        { href: '/montessori', label: 'Montessori Records', section: 'curriculum', module: 'curriculum', submodule: 'curriculum.montessori' },
       ]
     }
     if (section === 'payroll' || matchesPath(path, '/payroll') || (matchesPath(path, '/staff') && tab === 'timesheets')) {
@@ -580,10 +412,7 @@ export function workspaceNavigation(
   } else if (role === 'teacher_guide' && section === 'today') {
     links = [
       { href: '/teacher-home', label: 'Today', section: 'today' },
-      { href: '/sessions', label: 'Sessions', section: 'schedule' },
     ]
-  } else if (role === 'student') {
-    links = []
   }
 
   const visible = (l: NavLink) => isLinkVisible(l, visibility)

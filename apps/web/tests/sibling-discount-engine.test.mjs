@@ -42,7 +42,7 @@ test('sortChildrenByBirthOrder correctly orders children oldest to youngest by d
   )
 })
 
-test('GG-104: 1-child family pays 100% full rate with 0% discount', () => {
+test('1-child family pays 100% full rate with 0% discount', () => {
   const statement = calculateFamilyCheckoutStatement({
     familyId: 'fam-solo',
     familyName: 'Watson Family',
@@ -72,7 +72,7 @@ test('GG-104: 1-child family pays 100% full rate with 0% discount', () => {
   assert.equal(statement.consolidatedInvoice.line_items[0].kind, 'tuition')
 })
 
-test('GG-104: 2-children family applies Child 1 (0%) and Child 2 (10%) discount consolidated on statement', () => {
+test('2-children family applies Child 1 (0%) and Child 2 (10%) discount consolidated on statement', () => {
   const statement = calculateFamilyCheckoutStatement({
     familyId: 'fam-duo',
     familyName: 'Martinez Family',
@@ -122,7 +122,7 @@ test('GG-104: 2-children family applies Child 1 (0%) and Child 2 (10%) discount 
   assert.equal(Math.round(lineSum * 100) / 100, 2015.00)
 })
 
-test('GG-104: 3+ children family applies Child 1 (0%), Child 2 (10%), Child 3+ (15%) discount', () => {
+test('3+ children family applies Child 1 (0%), Child 2 (10%), Child 3+ (15%) discount', () => {
   const statement = calculateFamilyCheckoutStatement({
     familyId: 'fam-trio',
     familyName: 'Chen Family',
@@ -168,13 +168,13 @@ test('GG-104: 3+ children family applies Child 1 (0%), Child 2 (10%), Child 3+ (
   assert.equal(Math.round(lineSum * 100) / 100, 3600.00)
 })
 
-test('GG-104: integrates with Wild Willow Pre-K weekly rates for 2 siblings', () => {
+test('integrates with weekly Primary half-day rates for 2 siblings', () => {
   const statement = calculateFamilyCheckoutStatement({
-    familyId: 'fam-giving-gardens',
+    familyId: 'fam-meadow',
     familyName: 'Meadow Family',
     children: [
-      { id: 'c-1', name: 'Rowan Meadow', birthOrder: 1, tuitionAmount: 127.00, cadence: 'weekly', programName: 'Wild Willow Pre-K' },
-      { id: 'c-2', name: 'Kai Meadow', birthOrder: 2, tuitionAmount: 127.00, cadence: 'weekly', programName: 'Wild Willow Pre-K' },
+      { id: 'c-1', name: 'Rowan Meadow', birthOrder: 1, tuitionAmount: 127.00, cadence: 'weekly', programName: 'Primary Half Day' },
+      { id: 'c-2', name: 'Kai Meadow', birthOrder: 2, tuitionAmount: 127.00, cadence: 'weekly', programName: 'Primary Half Day' },
     ],
   })
 

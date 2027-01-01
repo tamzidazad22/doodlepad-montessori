@@ -16,9 +16,7 @@ import {
 
 export type CopilotActionType =
   | 'draft_invoices'
-  | 'schedule_session'
   | 'quick_enroll'
-  | 'setup_curriculum'
   | 'draft_form_template'
   | 'summarize_payroll_hours'
   | 'query_state'
@@ -49,7 +47,6 @@ export interface CopilotSchoolContext {
     billingProfile?: FamilyBillingProfile
   }>
   activeClasses: Array<{ id: string; name: string; studentIds: string[]; guideIds: string[] }>
-  curriculumPlans: Array<{ id: string; title: string; subjectId: string; units: Array<{ title: string }> }>
   invoicesCount: number
   unpaidInvoicesCount: number
   unpaidTotal: number
@@ -189,62 +186,6 @@ export function buildDraftInvoicesCard(
 }
 
 /**
- * Builds an ActionCard for scheduling a session.
- */
-export function buildScheduleSessionCard(
-  params: {
-    classId?: string
-    activityId?: string
-    title?: string
-    startsAt?: string
-    durationMinutes?: number
-    notes?: string
-  },
-  context: CopilotSchoolContext,
-): ActionCard | undefined {
-  const targetClass = context.activeClasses.find((entry) => entry.id === params.classId)
-  if (!targetClass || !params.activityId) return undefined
-
-  const starts = params.startsAt
-  if (!starts || !Number.isFinite(Date.parse(starts))) return undefined
-  const duration = params.durationMinutes ?? 60
-  if (!Number.isInteger(duration) || duration < 1 || duration > 1440) return undefined
-  const ends = new Date(new Date(starts).getTime() + duration * 60000).toISOString()
-  const title = params.title || 'Inquiry & Project Studio'
-
-  const breakdown: { label: string; value?: string }[] = [
-    { label: 'Class / Cohort', value: targetClass.name },
-    { label: 'Activity', value: params.activityId },
-    { label: 'Start Time', value: new Date(starts).toLocaleString() },
-    { label: 'Duration', value: `${duration} minutes` },
-  ]
-
-  if (params.notes) {
-    breakdown.push({ label: 'Studio Notes', value: params.notes })
-  }
-
-  return {
-    id: 'schedule_session',
-    type: 'schedule_session',
-    title: 'Schedule Learning Session',
-    summary: `Schedule the selected activity for ${targetClass.name}.`,
-    breakdown,
-    confirmLabel: 'Confirm & Schedule Session',
-    payload: {
-      classId: targetClass.id,
-      activityId: params.activityId,
-      title,
-      startsAt: starts,
-      endsAt: ends,
-      durationMinutes: duration,
-      notes: params.notes,
-    },
-    successHref: '/sessions',
-    successLabel: 'View in Calendar →',
-  }
-}
-
-/**
  * Builds an ActionCard for quick student enrollment.
  */
 export function buildEnrollStudentCard(
@@ -276,47 +217,6 @@ export function buildEnrollStudentCard(
   }
 }
 
-/**
- * Builds an ActionCard for 1-click starter curriculum setup (unblocks Dhvani's QA feedback).
- */
-export function buildSetupCurriculumCard(
-  params: {
-    subjectName?: string
-    planTitle?: string
-    unitTitles?: string[]
-  },
-  _context: CopilotSchoolContext,
-): ActionCard {
-  const subjectName = params.subjectName || 'Inquiry & Discovery'
-  const planTitle = params.planTitle || 'Microschool Core Curriculum (2026-2027)'
-  const unitTitles = params.unitTitles || [
-    'Unit 1: How Energy Shapes Power',
-    'Unit 2: Ecosystems & Community Systems',
-    'Unit 3: Scientific Investigation & Mathematics in Action',
-  ]
-
-  return {
-    id: 'setup_curriculum',
-    type: 'setup_curriculum',
-    title: 'Set Up Starter Curriculum Plan',
-    summary: `Generate "${subjectName}" with 3 thematic units and starter activities so guides can immediately schedule sessions.`,
-    breakdown: [
-      { label: 'Subject', value: subjectName },
-      { label: 'Curriculum Plan', value: planTitle },
-      { label: 'Thematic Units', value: `${unitTitles.length} Units (${unitTitles.join(', ')})` },
-      { label: 'Initial Activities', value: '3 Starter Inquiry Activities' },
-    ],
-    confirmLabel: 'Create Starter Curriculum',
-    payload: {
-      subjectName,
-      planTitle,
-      unitTitles,
-    },
-    successHref: '/sessions',
-    successLabel: 'Go to Sessions →',
-  }
-}
-
 export interface SetupSchoolSuiteParams {
   schoolName?: string
   philosophy?: string
@@ -324,7 +224,6 @@ export interface SetupSchoolSuiteParams {
   leadTeacherName?: string
   leadTeacherEmail?: string
   monthlyTuition?: number
-  curriculumTrack?: string
 }
 
 /**
@@ -379,7 +278,6 @@ export function buildSetupSchoolSuiteCard(
   }
 
   const cohortNames = cohortList.map((c) => c.name).join(', ')
-  const curriculumTrack = params.curriculumTrack || `${philosophy} Core Framework`
   const tuitionText =
     params.monthlyTuition && params.monthlyTuition > 0
       ? `$${params.monthlyTuition.toLocaleString()}/mo`
@@ -389,12 +287,11 @@ export function buildSetupSchoolSuiteCard(
     ? `${params.leadTeacherName || 'Lead Guide'} (${params.leadTeacherEmail})`
     : 'School Founder as Lead Guide'
 
-  const summary = `Create ${cohortList.length} studio cohorts (${cohortNames}), initialize ${philosophy} curriculum, configure ${tuitionText} tuition rate, and invite ${params.leadTeacherName || 'Lead Guide'} as Lead Guide.`
+  const summary = `Create ${cohortList.length} studio cohorts (${cohortNames}), configure ${tuitionText} tuition rate, and invite ${params.leadTeacherName || 'Lead Guide'} as Lead Guide.`
 
   const breakdown: { label: string; value?: string }[] = [
     { label: 'School', value: `${schoolName} (${philosophy})` },
     { label: 'Cohorts', value: `${cohortList.length} Studios (${cohortNames})` },
-    { label: 'Curriculum', value: `${curriculumTrack} (3 thematic units)` },
     { label: 'Tuition', value: tuitionText },
     { label: 'Staff', value: staffText },
   ]
@@ -413,7 +310,6 @@ export function buildSetupSchoolSuiteCard(
       leadTeacherName: params.leadTeacherName,
       leadTeacherEmail: params.leadTeacherEmail,
       monthlyTuition: params.monthlyTuition,
-      curriculumTrack,
     },
     successHref: '/getting-started',
     successLabel: 'View School Dashboard →',
@@ -598,30 +494,22 @@ You can draft new monthly tuition invoices with sliding scale tiers or state vou
 
     case 'readiness': {
       const hasClasses = context.activeClasses.length > 0
-      const hasCurriculum = context.curriculumPlans.length > 0
       const hasStudents = context.families.length > 0
 
       const checks = [
         hasStudents ? 'Families & Students enrolled' : 'No students enrolled yet',
         hasClasses ? 'Active classes and cohorts configured' : 'No active classes set up',
-        hasCurriculum ? 'Curriculum outlines and units ready' : 'Curriculum plan required for activities',
       ]
 
       let advice = ''
-      let actionCard: ActionCard | undefined
-
-      if (!hasCurriculum) {
-        advice = '\n\nImmediate Step: To schedule sessions and activities without friction, create a starter curriculum plan below.'
-        actionCard = buildSetupCurriculumCard({}, context)
-      } else if (!hasClasses) {
+      if (!hasClasses) {
         advice = '\n\nNext Step: Create your first multi-age cohort in Classes.'
       } else {
-        advice = '\n\nAll systems operational. Your microschool is ready for daily sessions and mastery tracking.'
+        advice = '\n\nAll systems operational. Your school is ready for families.'
       }
 
       return {
         message: `School Readiness Assessment\n${checks.join('\n')}${advice}`,
-        actionCard,
       }
     }
 
@@ -639,7 +527,6 @@ In Families, open the admitted student’s record and select Student Login. Set 
         message: `${context.schoolName} Overview
 Active Cohorts & Classes: ${context.activeClasses.length}
 Enrolled Families: ${context.families.length}
-Curriculum Plans: ${context.curriculumPlans.length}
 Unpaid Invoices: ${context.unpaidInvoicesCount} ($${context.unpaidTotal.toFixed(2)})
 
 Ask for an attendance overview, an outstanding tuition summary, or help drafting a family update.`,
@@ -692,7 +579,7 @@ export function buildConversationalResponse(
     if (role === 'teacher_guide') {
       return `Hello! I am your Teacher Copilot, an AI classroom co-guide for ${context.schoolName}. I can help you brainstorm studio sessions, plan differentiated inquiry quests, draft student observations and family updates, and track learner progress. What would you like to explore today?`
     }
-    return 'Hello! I am your Operator Copilot and AI school co-director. I can help you brainstorm studio sessions and curriculum plans, check tuition collections and state voucher balances, draft family updates, review school readiness, or schedule upcoming classes. What would you like to work on?'
+    return 'Hello! I am your Operator Copilot and AI school co-director. I can help you check tuition collections and childcare subsidy balances, draft family updates, review school readiness, and manage classes and enrollment. What would you like to work on?'
   }
 
   // 3. Gratitude / Pleasantries
@@ -711,32 +598,26 @@ export function buildConversationalResponse(
       if (lastActionCard.type === 'draft_invoices' || lastActionCard.id === 'draft_invoices') {
         return `That is a draft to issue tuition invoices for your families. It calculates any sliding scale discounts or state voucher credits before anything is sent. If it looks right, click "${lastActionCard.confirmLabel || 'Confirm & Send Invoices'}" to issue them.`
       }
-      if (lastActionCard.type === 'schedule_session' || lastActionCard.id === 'schedule_session') {
-        return `That is a learning session scheduling card. It sets up the session on your calendar with an integrated Google Meet room and attendance tracking. Click "${lastActionCard.confirmLabel || 'Confirm & Schedule Session'}" when you are ready to post it.`
-      }
       if (lastActionCard.type === 'quick_enroll' || lastActionCard.id === 'quick_enroll') {
         return `That card creates the student record and links it to the family email shown. Review the name and email before confirming.`
-      }
-      if (lastActionCard.type === 'setup_curriculum' || lastActionCard.id === 'setup_curriculum') {
-        return `That is a starter curriculum plan with inquiry units so you can begin scheduling sessions and student activities immediately.`
       }
       if (lastActionCard.type === 'draft_form_template' || lastActionCard.id === 'draft_form_template') {
         return `That is a draft parent form ready to be published to your families. Once confirmed, parents will receive it in their portal to fill out.`
       }
       if (lastActionCard.type === 'setup_school_suite' || lastActionCard.id === 'setup_school_suite') {
-        return `That is your school setup wizard card. Confirming it will provision your studio cohorts, initialize your starter curriculum framework, set your tuition rate, and invite your lead guide so your school is ready for families.`
+        return `That is your school setup wizard card. Confirming it will provision your studio cohorts, set your tuition rate, and invite your lead guide so your school is ready for families.`
       }
       if (lastActionCard.type === 'summarize_payroll_hours' || lastActionCard.id === 'summarize_payroll_hours') {
         return `That is a summary of your staff teaching hours and estimated gross pay for the week. You can click Open Payroll Export to download the CSV for Gusto or ADP.`
       }
       return `That card is for ${lastActionCard.title || 'your school action'}: ${lastActionCard.summary || ''} You can review the details and click "${lastActionCard.confirmLabel || 'Confirm'}" to proceed.`
     }
-    return 'I do not see an active action card right now. Tell me what you would like to do, such as drafting tuition, scheduling a class session, or enrolling a student, and I will prepare a card for you.'
+    return 'I do not see an active action card right now. Tell me what you would like to do, such as drafting tuition, creating a class, or enrolling a student, and I will prepare a card for you.'
   }
 
   // 6. Modifying parameters / time
   if (/(change the time|change time|different time|change date|reschedule|update time)/i.test(clean)) {
-    return 'To change the time or details, tell me the exact session and time you prefer (for example, "Schedule Math session for tomorrow at 2:00 PM"), and I will generate an updated card for you.'
+    return 'Tell me exactly what to change, and I will prepare an updated card for you.'
   }
 
   // 7. Session Planning & Studio Brainstorming (Conversational inquiry - NO action card)
@@ -814,15 +695,14 @@ Feel free to customize any specific announcements or dates, or let me know if yo
     return `Here is your school readiness and licensing assessment for ${context.schoolName}:
 - Cohorts & Classrooms: ${context.activeClasses.length > 0 ? `${context.activeClasses.length} active class cohort(s) configured (${context.activeClasses.map((c) => c.name).join(', ')}).` : 'No active classes configured yet; create your first cohort in Classes.'}
 - Enrolled Families: ${context.families.length > 0 ? `${context.families.length} family/families currently active on your roster.` : 'No enrolled families yet; you can invite families or quick-enroll learners in Families.'}
-- Curriculum Foundations: ${context.curriculumPlans.length > 0 ? `${context.curriculumPlans.length} curriculum plan(s) created.` : 'Starter curriculum recommended to structure inquiry goals.'}
 - Health, Safety & Waivers: Ensure parents have completed required medical waivers, emergency contacts, and state voucher split-pay documentation.
-${context.activeClasses.length > 0 && context.families.length > 0 ? 'Your operational foundations are strong and ready for daily studio sessions!' : 'You are well on your way—let me know if you would like help setting up starter curriculum or adding your cohorts.'}`
+${context.activeClasses.length > 0 && context.families.length > 0 ? 'Your operational foundations are strong and ready for families!' : 'You are well on your way—let me know if you would like help adding your cohorts or enrolling families.'}`
   }
 
   // 12. Classes / cohorts questions
   if (/(how many classes|what classes|what are our cohorts|active cohorts|list classes|cohorts)/i.test(clean)) {
     if (context.activeClasses.length > 0) {
-      return `You have ${context.activeClasses.length} active class cohort(s): ${context.activeClasses.map((c) => c.name).join(', ')}. Let me know if you would like to schedule a session for any of them.`
+      return `You have ${context.activeClasses.length} active class cohort(s): ${context.activeClasses.map((c) => c.name).join(', ')}. Let me know if you would like to add children to any of them.`
     }
     return 'You do not have any active class cohorts configured yet. You can create your first cohort in Classes.'
   }
@@ -847,13 +727,13 @@ ${context.activeClasses.length > 0 && context.families.length > 0 ? 'Your operat
 
   // 16. Catch-all fallback
   if (role === 'teacher_guide') {
-    return `I'm here to support your teaching studio at ${context.schoolName}. We can brainstorm hands-on project ideas, draft family updates, or organize upcoming sessions. What's on your mind?`
+    return `I'm here to support your teaching studio at ${context.schoolName}. We can brainstorm hands-on activity ideas, draft family updates, or review a child's progress. What's on your mind?`
   }
-  return `I'm here to partner with you on running ${context.schoolName}. We can check tuition and vouchers, review licensing readiness, or plan upcoming sessions. What would you like to tackle?`
+  return `I'm here to partner with you on running ${context.schoolName}. We can check tuition and subsidies, review licensing readiness, or follow up on missing forms. What would you like to tackle?`
 }
 
 /**
- * Checks if a user message is an explicit action command (e.g. "Schedule X on Tuesday", "Draft tuition invoices")
+ * Checks if a user message is an explicit action command (e.g. "Draft tuition invoices")
  * rather than a conversational inquiry or brainstorming question.
  */
 export function isExplicitActionRequest(message: string): { isAction: boolean; actionType?: CopilotActionType } {
@@ -903,16 +783,6 @@ export function isExplicitActionRequest(message: string): { isAction: boolean; a
     return { isAction: true, actionType: 'setup_school_suite' }
   }
 
-  // 1. Explicit scheduling command
-  if (
-    /^(\s*(yes,?\s+)?(please\s+)?(schedule|book|create)\s+(a\s+|an\s+|the\s+)?([a-z0-9\s&–—-]+)\s+(on|for|at)\s+)/i.test(lower) ||
-    /^(\s*yes,?\s+schedule\b)/i.test(lower) ||
-    /^(\s*(please\s+)?schedule\s+([a-z0-9\s&–—-]+)\s+(studio|session|workshop|class|tutoring))/i.test(lower) ||
-    (lower.startsWith('schedule ') && (lower.includes(' at ') || lower.includes(' on ') || lower.includes(' tuesday') || lower.includes(' wednesday') || lower.includes(' monday') || lower.includes(' thursday') || lower.includes(' friday') || lower.includes(' am') || lower.includes(' pm')))
-  ) {
-    return { isAction: true, actionType: 'schedule_session' }
-  }
-
   // 2. Explicit invoice drafting command
   if (
     !lower.includes('how are we doing') &&
@@ -942,17 +812,6 @@ export function isExplicitActionRequest(message: string): { isAction: boolean; a
     return { isAction: true, actionType: 'quick_enroll' }
   }
 
-  // 4. Starter curriculum setup
-  if (
-    lower.startsWith('set up starter curriculum') ||
-    lower.startsWith('setup starter curriculum') ||
-    lower.startsWith('create starter curriculum') ||
-    lower === 'set up curriculum' ||
-    lower === 'setup curriculum'
-  ) {
-    return { isAction: true, actionType: 'setup_curriculum' }
-  }
-
   // 5. Draft form template
   if (
     (lower.startsWith('draft form') || lower.startsWith('create form') || lower.startsWith('publish form')) &&
@@ -973,104 +832,6 @@ export function isExplicitActionRequest(message: string): { isAction: boolean; a
 }
 
 /**
- * Extracts custom parameters from a user's explicit scheduling command.
- */
-export function extractScheduleParameters(
-  message: string,
-  context: CopilotSchoolContext,
-): {
-  title: string
-  classId?: string
-  activityId?: string
-  className?: string
-  startsAt: string
-  durationMinutes: number
-  meetingUrl?: string
-  notes?: string
-} {
-  const lower = message.toLowerCase()
-
-  // 1. Extract class/cohort from active classes
-  const classMatches = context.activeClasses.filter((entry) =>
-    lower.includes(entry.id.toLowerCase()) ||
-      ` ${lower.replace(/[.,;:!?]/g, ' ')} `.includes(` ${entry.name.split(' (')[0].toLowerCase()} `),
-  )
-  const matchedClass = classMatches.length === 1 ? classMatches[0] : undefined
-  const activityId = message.match(/\bactivity(?: id)?\s+([a-f0-9-]{36})\b/i)?.[1]
-
-  // 2. Extract Title
-  let title = 'Inquiry & Project Studio'
-  const titleMatch = message.match(
-    /(?:schedule|book|create)\s+(?:a\s+|an\s+|the\s+)?(.+?)(?:\s+(?:for|on|at|with)\s+|$)/i,
-  )
-  if (titleMatch && titleMatch[1]) {
-    const rawTitle = titleMatch[1].trim()
-    if (
-      !/^(that|it|session|class)$/i.test(rawTitle) &&
-      rawTitle.length > 2 &&
-      rawTitle.length < 80
-    ) {
-      title = rawTitle.charAt(0).toUpperCase() + rawTitle.slice(1)
-    }
-  }
-
-  // 3. Extract Time / StartsAt
-  let startsAt = new Date(Date.now() + 86400000).toISOString()
-  const days = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday']
-  const targetDayIdx = days.findIndex((d) => lower.includes(d))
-
-  let hour = 10
-  let minute = 0
-  const timeMatch = lower.match(/\b(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b/i)
-  if (timeMatch) {
-    let h = parseInt(timeMatch[1], 10)
-    minute = timeMatch[2] ? parseInt(timeMatch[2], 10) : 0
-    const meridian = timeMatch[3].toLowerCase()
-    if (meridian === 'pm' && h < 12) h += 12
-    if (meridian === 'am' && h === 12) h = 0
-    hour = h
-  }
-
-  if (targetDayIdx !== -1) {
-    const now = new Date()
-    const currentDayIdx = now.getDay()
-    let diffDays = targetDayIdx - currentDayIdx
-    if (diffDays <= 0) diffDays += 7
-    const targetDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() + diffDays, hour, minute, 0)
-    startsAt = targetDate.toISOString()
-  } else if (timeMatch) {
-    const now = new Date()
-    const targetDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, hour, minute, 0)
-    startsAt = targetDate.toISOString()
-  }
-
-  // 4. Duration
-  let durationMinutes = 60
-  const durMatch = lower.match(/\b(\d{2,3})\s*(?:min|minute|minutes)\b/i)
-  if (durMatch) {
-    durationMinutes = parseInt(durMatch[1], 10)
-  } else if (lower.includes('90 min') || lower.includes('1.5 hour')) {
-    durationMinutes = 90
-  }
-
-  // 5. Meeting Url
-  let meetingUrl: string | undefined
-  if (lower.includes('meet') || lower.includes('zoom') || lower.includes('remote') || lower.includes('virtual') || lower.includes('online')) {
-    meetingUrl = 'https://meet.google.com/new'
-  }
-
-  return {
-    title,
-    classId: matchedClass?.id,
-    activityId,
-    className: matchedClass?.name,
-    startsAt,
-    durationMinutes,
-    meetingUrl,
-  }
-}
-
-/**
  * Extracts custom parameters from a user's explicit invoice drafting command.
  */
 export function extractInvoiceParameters(
@@ -1079,7 +840,7 @@ export function extractInvoiceParameters(
 ): Parameters<typeof buildDraftInvoicesCard>[0] {
   const lower = message.toLowerCase()
 
-  let voucherProgram: 'none' | 'ma_eec' | 'fl_step_up_pep' | 'fl_fes_ua' | 'custom' = 'none'
+  let voucherProgram: 'none' | 'ma_eec' | 'custom' = 'none'
   let voucherAmount = 0
   let voucherName = ''
 
@@ -1087,10 +848,6 @@ export function extractInvoiceParameters(
     voucherProgram = 'ma_eec'
     voucherAmount = 650
     voucherName = 'Massachusetts EEC State Childcare Voucher'
-  } else if (lower.includes('step up') || lower.includes('pep')) {
-    voucherProgram = 'fl_step_up_pep'
-    voucherAmount = 750
-    voucherName = 'Florida Step Up / PEP Scholarship'
   } else if (lower.includes('voucher') || lower.includes('scholarship')) {
     voucherProgram = 'custom'
     voucherAmount = 500
@@ -1282,8 +1039,6 @@ export function extractSetupSchoolSuiteParameters(
     ]
   }
 
-  const curriculumTrack = `${philosophy} Core Framework`
-
   return {
     schoolName,
     philosophy,
@@ -1291,7 +1046,6 @@ export function extractSetupSchoolSuiteParameters(
     leadTeacherName,
     leadTeacherEmail,
     monthlyTuition,
-    curriculumTrack,
   }
 }
 

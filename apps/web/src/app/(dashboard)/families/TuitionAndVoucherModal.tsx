@@ -32,7 +32,7 @@ import { calculateFamilyDraftTuition } from '@/lib/family-tuition-preview'
 import { activeChildren, childName, type FamilyView } from '@/lib/families'
 import {
   STARTER_TUITION_PLANS,
-  STATE_VOUCHER_PROGRAMS,
+  CHILDCARE_SUBSIDY_PROGRAMS,
   calculateTuitionBreakdown,
   type TuitionPlan,
 } from '@/lib/tuition-plans'
@@ -152,7 +152,7 @@ export default function TuitionAndVoucherModal({
         return
       }
 
-      // 2. Save each child's tuition plan and state voucher settings
+      // 2. Save each child's tuition plan and childcare subsidy settings
       const updatedChildren = [...family.children]
       await Promise.all(
         Object.entries(childDrafts).map(async ([studentId, childDraft]) => {
@@ -216,11 +216,11 @@ export default function TuitionAndVoucherModal({
           <div className="flex items-center justify-between">
             <DialogTitle className="text-base font-bold text-[var(--navy)] flex items-center gap-2">
               <SlidersHorizontal className="h-4 w-4 text-slate-500" />
-              Configure Billing & Vouchers
+              Configure Billing & Subsidies
             </DialogTitle>
           </div>
           <p className="text-xs text-[var(--slate)]">
-            Tuition plans, state voucher profiles, and credit accounts for{' '}
+            Tuition plans, childcare subsidy profiles, and credit accounts for{' '}
             <span className="font-semibold text-[var(--navy)]">{family.name || family.email}</span>.
           </p>
 
@@ -235,7 +235,7 @@ export default function TuitionAndVoucherModal({
                   : 'border-transparent text-[var(--slate)] hover:text-[var(--navy)]'
               }`}
             >
-              Tuition & Vouchers
+              Tuition & Subsidies
             </button>
             <button
               type="button"
@@ -388,11 +388,11 @@ export default function TuitionAndVoucherModal({
             {family.children.length > 0 && (
               <fieldset className="space-y-3 rounded-lg border border-[var(--line)] p-3.5">
                 <legend className="text-xs font-bold uppercase tracking-wider text-[var(--navy)] px-1">
-                  2. Child Tuition Plans & State Voucher Allocations
+                  2. Child Tuition Plans & Childcare Subsidies
                 </legend>
 
                 <p className="text-xs text-slate-500">
-                  Assign each child to a micro-school pod plan and specify state voucher details.
+                  Assign each child to a tuition plan and record any childcare subsidy or scholarship.
                 </p>
 
                 <div className="space-y-4 pt-1">
@@ -475,14 +475,14 @@ export default function TuitionAndVoucherModal({
                         <div className="grid gap-3 sm:grid-cols-3">
                           <label className="block space-y-1">
                             <span className="text-xs font-semibold text-slate-700">
-                              State Voucher Program
+                              Childcare Subsidy Program
                             </span>
                             <select
                               value={cd.state_voucher_program}
                               onChange={(e) => updateChild({ state_voucher_program: e.target.value })}
                               className="w-full rounded-md border border-[var(--line)] bg-white px-2.5 py-1.5 text-xs font-medium text-[var(--navy)]"
                             >
-                              {STATE_VOUCHER_PROGRAMS.map((vp) => (
+                              {CHILDCARE_SUBSIDY_PROGRAMS.map((vp) => (
                                 <option key={vp.value} value={vp.value}>
                                   {vp.label}
                                 </option>
@@ -492,7 +492,7 @@ export default function TuitionAndVoucherModal({
 
                           <label className="block space-y-1">
                             <span className="text-xs font-semibold text-slate-700">
-                              Voucher Case / ID #
+                              Subsidy Case / ID #
                             </span>
                             <Input
                               value={cd.state_voucher_id}
@@ -523,7 +523,7 @@ export default function TuitionAndVoucherModal({
                           <div className="flex items-center justify-between pt-1 text-[11px] text-slate-600 border-t border-slate-200">
                             <span>
                               Gross ${childCalc.gross_amount.toFixed(2)} - Disc $
-                              {childCalc.sibling_discount_amount.toFixed(2)} - Voucher $
+                              {childCalc.sibling_discount_amount.toFixed(2)} - Subsidy $
                               {childCalc.voucher_covered_amount.toFixed(2)}
                             </span>
                             <span className="font-bold text-[var(--navy)]">
@@ -538,15 +538,15 @@ export default function TuitionAndVoucherModal({
               </fieldset>
             )}
 
-            {/* SECTION 3: FAMILY VOUCHER FALLBACK */}
+            {/* SECTION 3: FAMILY SUBSIDY FALLBACK */}
             <fieldset className="space-y-3 rounded-lg border border-[var(--line)] p-3.5">
               <legend className="text-xs font-bold uppercase tracking-wider text-[var(--navy)] px-1">
-                3. Family-Level Voucher Preset (Fallback)
+                3. Family-Level Subsidy Preset (Fallback)
               </legend>
 
               <label className="block space-y-1">
                 <span className="text-xs font-semibold text-slate-700">
-                  Family Voucher / Subsidy Program
+                  Family Childcare Subsidy Program
                 </span>
                 <select
                   value={draft.voucherProgram}
@@ -573,12 +573,12 @@ export default function TuitionAndVoucherModal({
                 <div className="grid gap-3 sm:grid-cols-2 pt-1">
                   <label className="block space-y-1">
                     <span className="text-xs font-semibold text-slate-700">
-                      Voucher / Case Reference #
+                      Subsidy Case Reference #
                     </span>
                     <Input
                       value={draft.voucherCaseNumber || ''}
                       maxLength={60}
-                      placeholder="e.g. EEC-94821 or PEP-2026-04"
+                      placeholder="e.g. EEC-94821"
                       onChange={(e) =>
                         setDraft({ ...draft, voucherCaseNumber: e.target.value })
                       }
@@ -588,7 +588,7 @@ export default function TuitionAndVoucherModal({
 
                   <label className="block space-y-1">
                     <span className="text-xs font-semibold text-slate-700">
-                      Monthly Voucher Remittance ($/mo)
+                      Monthly Subsidy Remittance ($/mo)
                     </span>
                     <Input
                       type="number"

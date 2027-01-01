@@ -41,8 +41,6 @@ test('public prefixes do not leak onto look-alike paths', () => {
 test('wrong-role visitors are sent to their own home', () => {
   assert.equal(guard.routeDecision('/dashboard', 'parent'), '/parents')
   assert.equal(guard.routeDecision('/students', 'teacher_guide'), '/teacher-home')
-  assert.equal(guard.routeDecision('/settings', 'student'), '/student-home')
-  assert.equal(guard.routeDecision('/parents', 'student'), '/student-home')
 })
 
 test('operators can open every page', () => {
@@ -53,7 +51,6 @@ test('operators can open every page', () => {
 test('every navigation link a role sees is reachable by that role', () => {
   const samples = {
     teacher_guide: ['/teacher-home', '/teaching', '/activities', '/sessions', '/teacher-classes', '/teacher-progress'],
-    student: ['/student-home', '/student-learning', '/student-work'],
     parent: ['/parents', '/forms'],
   }
   for (const [role, paths] of Object.entries(samples)) {
@@ -71,7 +68,8 @@ test('every navigation link a role sees is reachable by that role', () => {
   }
 })
 
-test('retired student pages send students home instead of a dead link', () => {
-  for (const p of ['/student-routine', '/student-study', '/student-courses'])
-    assert.equal(guard.routeDecision(p, 'student'), '/student-home', p)
+test('removed student portal pages send other roles to their own home', () => {
+  for (const p of ['/student-home', '/student-work', '/student-messages'])
+    assert.equal(guard.routeDecision(p, 'parent'), '/parents', p)
+  assert.equal(guard.routeDecision('/student-home', 'teacher_guide'), '/teacher-home')
 })

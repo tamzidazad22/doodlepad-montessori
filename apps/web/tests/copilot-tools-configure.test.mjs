@@ -146,7 +146,6 @@ const baseSchool = (over = {}) => ({
     { id: C_OAKS, name: 'Oaks', studentIds: [S_ZOE], guideIds: [G_KHAN] },
     { id: C_EMPTY, name: 'Empty Room', studentIds: [], guideIds: [G_KHAN] },
   ],
-  curriculumPlans: [{ id: P_SCI, title: 'Science Plan', subjectId: SUBJ_SCI, units: [] }, { id: P_MATH, title: 'Math Plan', subjectId: SUBJ_MATH, units: [] }],
   invoicesCount: 0,
   unpaidInvoicesCount: 0,
   unpaidTotal: 0,
@@ -186,18 +185,21 @@ function setup({ tables = makeTables(), opts, workspace = null, classesContext, 
 }
 
 // ---- registration, roles and schemas -----------------------------------------------------------------------------------
-test('role gates: teachers never see the operator configure tools; both roles get list_curriculum_plans and schedule_session', () => {
+test('role gates: teachers never see the operator configure tools; curriculum and session tools are gone', () => {
   const { registry } = setup()
   const operator = registry.forRole('operator').map((t) => t.name)
   const teacher = registry.forRole('teacher_guide').map((t) => t.name)
-  for (const n of ['list_staff', 'list_curriculum_plans', 'create_class', 'add_students_to_class', 'add_child_to_family', 'schedule_session']) assert.ok(operator.includes(n), n)
-  for (const n of ['list_curriculum_plans', 'schedule_session']) assert.ok(teacher.includes(n), n)
+  for (const n of ['list_staff', 'create_class', 'add_students_to_class', 'add_child_to_family']) assert.ok(operator.includes(n), n)
+  for (const n of ['list_curriculum_plans', 'schedule_session', 'list_activities', 'setup_curriculum', 'summarize_schedule']) {
+    assert.ok(!operator.includes(n), n)
+    assert.ok(!teacher.includes(n), n)
+  }
   for (const n of ['list_staff', 'create_class', 'add_students_to_class', 'add_child_to_family']) assert.ok(!teacher.includes(n), n)
   for (const n of ['create_class', 'add_students_to_class', 'add_child_to_family']) {
     assert.equal(registry.get(n).kind, 'write')
     assert.equal(registry.get(n).risk, 'low')
   }
-  for (const n of ['list_staff', 'list_curriculum_plans']) {
+  for (const n of ['list_staff']) {
     assert.equal(registry.get(n).kind, 'read')
     assert.equal(registry.get(n).risk, 'read')
   }
@@ -207,13 +209,12 @@ test('schemas accept valid input and reject bad or oversize input', () => {
   const { tool } = setup()
   const cc = tool('create_class').input
   assert.equal(cc.safeParse({ name: 'Sunflowers' }).success, true)
-  assert.equal(cc.safeParse({ name: 'Sunflowers', grouping: 'mixed_age', guideIds: [G_KHAN], studentIds: [S_AMIRA], planIds: [P_SCI], gradeNotes: 'Grades 1-3' }).success, true)
+  assert.equal(cc.safeParse({ name: 'Sunflowers', grouping: 'mixed_age', guideIds: [G_KHAN], studentIds: [S_AMIRA], gradeNotes: 'Grades 1-3' }).success, true)
   assert.equal(cc.safeParse({ name: '' }).success, false)
   assert.equal(cc.safeParse({ name: 'x'.repeat(81) }).success, false)
   assert.equal(cc.safeParse({ name: 'ok', grouping: 'unspecified' }).success, false)
   assert.equal(cc.safeParse({ name: 'ok', guideIds: Array.from({ length: 11 }, (_, i) => uid(100 + i)) }).success, false)
   assert.equal(cc.safeParse({ name: 'ok', studentIds: Array.from({ length: 41 }, (_, i) => uid(100 + i)) }).success, false)
-  assert.equal(cc.safeParse({ name: 'ok', planIds: Array.from({ length: 6 }, (_, i) => uid(100 + i)) }).success, false)
   assert.equal(cc.safeParse({ name: 'ok', guideIds: ['not-a-uuid'] }).success, false)
   const as = tool('add_students_to_class').input
   assert.equal(as.safeParse({ classId: C_OAKS, studentIds: [S_AMIRA] }).success, true)
@@ -225,7 +226,7 @@ test('schemas accept valid input and reject bad or oversize input', () => {
   assert.equal(ac.safeParse({ familyId: FAM, firstName: 'Noor' }).success, false)
   assert.equal(ac.safeParse({ familyId: FAM, firstName: 'Noor', lastName: 'R', dateOfBirth: 'April' }).success, false)
   // No identity fields in any schema: the model never supplies the school.
-  for (const n of ['create_class', 'add_students_to_class', 'add_child_to_family', 'list_staff', 'list_curriculum_plans']) {
+  for (const n of ['create_class', 'add_students_to_class', 'add_child_to_family', 'list_staff']) {
     assert.ok(!JSON.stringify(Object.keys(tool(n).input.shape)).match(/school|role|user/i), n)
   }
 })
@@ -254,56 +255,23 @@ test('list_staff caps at 50 and flags truncation; sanitizes names', async () => 
 })
 
 // ---- list_curriculum_plans ----------------------------------------------------------------------------------------------
-test('list_curriculum_plans: operator sees school plans with subject; foreign plans never', async () => {
-  const { tool, ctx, db } = setup()
-  const r = await tool('list_curriculum_plans').run({}, ctx())
-  assert.deepEqual(r.plans.map((p) => p.title).sort(), ['Biology Plan', 'Math Plan', 'Science Plan'])
-  assert.deepEqual(r.plans.find((p) => p.id === P_SCI), { id: P_SCI, title: 'Science Plan', subject: 'Science', unitCount: 2 })
-  assertScoped(db)
-  assert.equal((await tool('list_curriculum_plans').run({ query: 'math' }, ctx())).plans.length, 1)
-})
-
-test('list_curriculum_plans: teacher sees only plans assigned to their classes, from the workspace', async () => {
-  const workspace = { schoolId: SCHOOL, classes: makeTables().school_classes.filter((c) => c.id === C_OAKS), studentIds: [] }
-  const { tool, ctx, db } = setup({ workspace })
-  const r = await tool('list_curriculum_plans').run({}, ctx('teacher_guide'))
-  assert.deepEqual(r.plans, [{ id: P_SCI, title: 'Science Plan', subject: '', unitCount: 1 }])
-  assert.equal(db.log.length, 0, 'a teacher lookup never queries school-wide curriculum')
-  const none = await setup({ workspace: { schoolId: SCHOOL, classes: [], studentIds: [] } }).tool('list_curriculum_plans').run({}, ctx('teacher_guide'))
-  assert.equal(none.count, 0)
-})
-
-test('list_curriculum_plans caps at 30', async () => {
-  const plans = Array.from({ length: 40 }, (_, i) => ({ id: uid(300 + i), school_id: SCHOOL, title: `Plan ${i}`, subject_id: SUBJ_SCI, units: [] }))
-  const { tool, ctx } = setup({ tables: makeTables({ curriculum_plans: plans }) })
-  const r = await tool('list_curriculum_plans').run({}, ctx())
-  assert.equal(r.plans.length, 30)
-  assert.equal(r.truncated, true)
-})
-
 // ---- create_class ---------------------------------------------------------------------------------------------------------------
 test('create_class preview: card uses names, not ids, and never writes', async () => {
   const { tool, ctx, db, userDb, calls } = setup()
-  const card = await tool('create_class').preview({ name: '  Sunflowers  ', guideIds: [G_KHAN], studentIds: [S_AMIRA], planIds: [P_SCI, P_MATH] }, ctx())
+  const card = await tool('create_class').preview({ name: '  Sunflowers  ', guideIds: [G_KHAN], studentIds: [S_AMIRA] }, ctx())
   assert.equal(card.type, 'create_class')
   assert.equal(card.id, 'create_class')
   const text = JSON.stringify(card)
   assert.match(text, /Sunflowers/)
   assert.match(text, /Ms Khan/)
   assert.match(text, /Amira Rahman/)
-  assert.match(text, /Science Plan, Math Plan/)
+  assert.doesNotMatch(text, /Curriculum|curriculum plan/)
   assert.match(text, /Same-age/)
   assert.doesNotMatch(card.breakdown.map((b) => b.value).join(' '), /[0-9a-f]{8}-0000-4000/)
-  assert.deepEqual(card.payload, { name: 'Sunflowers', grouping: 'same_age', gradeNotes: '', guideIds: [G_KHAN], studentIds: [S_AMIRA], planIds: [P_SCI, P_MATH] })
+  assert.deepEqual(card.payload, { name: 'Sunflowers', grouping: 'same_age', gradeNotes: '', guideIds: [G_KHAN], studentIds: [S_AMIRA] })
   assert.equal(writesOf(db).length + writesOf(userDb).length, 0)
   assert.equal(calls.classesContext, 0)
   assertScoped(db)
-})
-
-test('create_class preview warns when no plan is assigned', async () => {
-  const { tool, ctx } = setup()
-  const card = await tool('create_class').preview({ name: 'Sunflowers', guideIds: [G_KHAN] }, ctx())
-  assert.match(JSON.stringify(card), /No activities will be schedulable until a curriculum plan is assigned/)
 })
 
 test('create_class preview refusals are friendly and write nothing', async () => {
@@ -315,8 +283,6 @@ test('create_class preview refusals are friendly and write nothing', async () =>
   assert.match((await preview({ studentIds: [S_FOREIGN] })).reply, /could not match one or more of those students/)
   assert.match((await preview({ studentIds: [S_GONE] })).reply, /Gone Kid is not an active student/)
   assert.match((await preview({ studentIds: [S_BEN] })).reply, /Ben Lee has not completed admission/)
-  assert.match((await preview({ planIds: [P_FOREIGN] })).reply, /could not match one or more of those curriculum plans/)
-  assert.match((await preview({ planIds: [P_SCI, P_BIO] })).reply, /only one curriculum plan per subject/)
   assert.match((await preview({ name: ' oaks ' })).reply, /already have an active class called oaks/i)
   assert.match((await tool('create_class').preview({ name: 'Sunflowers', guideIds: [G_KHAN] }, ctx('teacher_guide'))).reply, /Only school operators/)
   assert.equal(writesOf(db).length + writesOf(userDb).length, 0)
@@ -331,11 +297,11 @@ test('create_class preview allows the name of an archived class', async () => {
 
 test('create_class run: builds the class like the classes API and writes with the user-scoped client', async () => {
   const { tool, ctx, db, userDb, calls } = setup()
-  const payload = (await tool('create_class').preview({ name: 'Sunflowers', guideIds: [G_KHAN], studentIds: [S_AMIRA], planIds: [P_SCI] }, ctx())).payload
+  const payload = (await tool('create_class').preview({ name: 'Sunflowers', guideIds: [G_KHAN], studentIds: [S_AMIRA] }, ctx())).payload
   const res = await tool('create_class').run(payload, ctx())
   assert.equal(res.ok, true)
   assert.equal(res.href, '/classes')
-  assert.match(res.message, /Created Sunflowers with Ms Khan, 1 student and Science Plan/)
+  assert.match(res.message, /Created Sunflowers with Ms Khan, 1 student\./)
   assert.equal(calls.classesContext, 1)
   const inserts = writesOf(userDb)
   assert.equal(inserts.length, 1)
@@ -347,16 +313,9 @@ test('create_class run: builds the class like the classes API and writes with th
   assert.deepEqual(row.guide_ids, [G_KHAN])
   assert.deepEqual(row.student_ids, [S_AMIRA])
   assert.equal(row.grouping, 'same_age')
-  // Plan assignment shape: the school_classes trigger fills in the snapshot.
-  assert.deepEqual(row.assignments, [{ plan_id: P_SCI, approach: 'together', overrides: [] }])
+  // Curriculum assignments were removed: the column keeps its default.
+  assert.equal('assignments' in row, false)
   assertScoped(db)
-})
-
-test('create_class run without a plan says so', async () => {
-  const { tool, ctx } = setup()
-  const res = await tool('create_class').run({ name: 'Sunflowers', guideIds: [G_KHAN] }, ctx())
-  assert.equal(res.ok, true)
-  assert.match(res.message, /No curriculum plan is assigned yet/)
 })
 
 test('create_class run: hostile payloads are refused with zero writes', async () => {
@@ -366,8 +325,6 @@ test('create_class run: hostile payloads are refused with zero writes', async ()
     { name: 'X', guideIds: [G_FOREIGN] },
     { name: 'X', guideIds: [G_KHAN], studentIds: [S_FOREIGN] },
     { name: 'X', guideIds: [G_KHAN], studentIds: [S_BEN] },
-    { name: 'X', guideIds: [G_KHAN], planIds: [P_FOREIGN] },
-    { name: 'X', guideIds: [G_KHAN], planIds: [P_SCI, P_BIO] },
     { name: 'X', guideIds: [G_KHAN], studentIds: Array.from({ length: 41 }, (_, i) => uid(400 + i)) },
     { name: 'X', guideIds: Array.from({ length: 11 }, (_, i) => uid(400 + i)) },
     { name: 'X'.repeat(500), guideIds: [G_KHAN] },
@@ -508,7 +465,7 @@ test('add_students_to_class run: db error and trigger rejection map to messages'
   const { tool, ctx } = setup({ opts: { updateError: { code: '23514' } } })
   const r = await tool('add_students_to_class').run({ classId: C_OAKS, studentIds: [S_AMIRA] }, ctx())
   assert.equal(r.status, 400)
-  assert.match(r.error, /Check students, teachers/)
+  assert.match(r.error, /Check students and teachers/)
 })
 
 // ---- add_child_to_family ----------------------------------------------------------------------------------------------------
@@ -621,79 +578,6 @@ test('add_child_to_family run: a full family is refused before the shared flow',
 })
 
 // ---- schedule_session preview ----------------------------------------------------------------------------------------------
-const startsAt = '2030-01-08T10:00:00-05:00' // Tuesday 10:00 in Toronto
-
-test('schedule_session preview: names, school-zone time, UTC payload', async () => {
-  const { tool, ctx, db } = setup()
-  const card = await tool('schedule_session').preview({ classId: C_OAKS, activityId: ACT_RAIN, startsAt, durationMinutes: 45 }, ctx())
-  assert.equal(card.type, 'schedule_session')
-  const text = JSON.stringify(card.breakdown)
-  assert.match(text, /Oaks/)
-  assert.match(text, /Rain Gauge/)
-  assert.match(text, /Tuesday, January 8, 2030 at 10:00 AM EST/)
-  assert.match(text, /45 minutes/)
-  assert.match(text, /Ms Khan/)
-  assert.doesNotMatch(text, /[0-9a-f]{8}-0000-4000/)
-  assert.equal(card.payload.startsAt, '2030-01-08T15:00:00.000Z')
-  assert.equal(card.payload.endsAt, '2030-01-08T15:45:00.000Z')
-  assert.equal(writesOf(db).length, 0)
-  assertScoped(db)
-})
-
-test('schedule_session preview: a time without an offset is read in the school zone', async () => {
-  const { tool, ctx } = setup()
-  const card = await tool('schedule_session').preview({ classId: C_OAKS, activityId: ACT_RAIN, startsAt: '2030-01-08T10:00:00' }, ctx())
-  assert.equal(card.payload.startsAt, '2030-01-08T15:00:00.000Z')
-  const summer = await tool('schedule_session').preview({ classId: C_OAKS, activityId: ACT_RAIN, startsAt: '2030-07-09T10:00' }, ctx())
-  assert.equal(summer.payload.startsAt, '2030-07-09T14:00:00.000Z', 'daylight time')
-  const z = await tool('schedule_session').preview({ classId: C_OAKS, activityId: ACT_RAIN, startsAt: '2030-01-08T15:00:00Z' }, ctx())
-  assert.equal(z.payload.startsAt, '2030-01-08T15:00:00.000Z')
-})
-
-test('schedule_session preview refuses times in the past, far future and unreadable times', async () => {
-  const { tool, ctx } = setup()
-  const p = (s) => tool('schedule_session').preview({ classId: C_OAKS, activityId: ACT_RAIN, startsAt: s }, ctx())
-  assert.match((await p('2029-12-31T10:00:00-05:00')).reply, /has already passed/)
-  assert.match((await p('2030-01-01T09:00:00-05:00')).reply, /has already passed/, 'an hour ago')
-  assert.equal((await p('2030-01-01T10:03:00-05:00')).type, 'schedule_session', 'a few minutes ago is tolerated')
-  assert.match((await p('2033-01-08T10:00:00-05:00')).reply, /more than a year away/)
-  assert.match((await p('2030-01-08')).reply, /could not read that start time/)
-  assert.match((await p('2030-02-30T10:00:00')).reply, /could not read that start time/)
-  assert.match((await p('Tuesday at 10')).reply, /could not read that start time/)
-})
-
-test('schedule_session preview: a class with no assigned plan cannot schedule, and suggests plan titles', async () => {
-  const workspace = { schoolId: SCHOOL, classes: makeTables().school_classes.filter((c) => c.id === C_EMPTY), studentIds: [] }
-  const { tool, ctx } = setup({ workspace })
-  const r = await tool('schedule_session').preview({ classId: C_EMPTY, activityId: ACT_RAIN, startsAt }, ctx())
-  assert.match(r.reply, /Empty Room has no schedulable activities yet: assign a curriculum plan first/)
-  assert.match(r.reply, /Science Plan and Math Plan/)
-  const teacher = await tool('schedule_session').preview({ classId: C_EMPTY, activityId: ACT_RAIN, startsAt }, ctx('teacher_guide'))
-  assert.match(teacher.reply, /Ask an operator/)
-  assert.ok(!/Math Plan/.test(teacher.reply), 'teachers are not shown school-wide plans')
-})
-
-test('schedule_session preview: an activity must belong to a plan assigned to the class (shared rule)', async () => {
-  const { tool, ctx } = setup()
-  const p = (activityId) => tool('schedule_session').preview({ classId: C_OAKS, activityId, startsAt }, ctx())
-  assert.match((await p(ACT_OTHER)).reply, /Number Hunt is not part of the curriculum assigned to Oaks/)
-  assert.match((await p(ACT_OTHER)).reply, /Its plans are Science Plan/)
-  assert.match((await p(ACT_STALE)).reply, /Stale Activity is not part of/)
-  assert.match((await p(uid(998))).reply, /could not find that activity/)
-  assert.equal((await p(ACT_RAIN)).type, 'schedule_session')
-})
-
-test('schedule_session preview for a teacher uses the workspace class', async () => {
-  const workspace = { schoolId: SCHOOL, classes: makeTables().school_classes.filter((c) => c.id === C_OAKS), studentIds: [] }
-  const { tool, ctx, db } = setup({ workspace })
-  const card = await tool('schedule_session').preview({ classId: C_OAKS, activityId: ACT_RAIN, startsAt }, ctx('teacher_guide'))
-  assert.equal(card.type, 'schedule_session')
-  assert.ok(!db.log.some((e) => e.table === 'school_classes'), 'teachers are not served from a school-wide class query')
-  const outside = await tool('schedule_session').preview({ classId: C_EMPTY, activityId: ACT_RAIN, startsAt }, ctx('teacher_guide'))
-  assert.match(outside.reply, /Open the Calendar/)
-})
-
-// ---- system prompt -------------------------------------------------------------------------------------------------------------------
 const { buildSystemPrompt } = loadTypescript(file('src/lib/copilot/agent/system-prompt.ts'), { '@/lib/copilot/sanitize': libs.sanitize })
 const promptFor = (school, extra = {}) => buildSystemPrompt({ role: 'operator', ctx: { school: baseSchool(school) }, ...extra })
 
@@ -790,7 +674,7 @@ test('agent flow: create a class with a guide and a student looks things up, pro
   assert.ok(JSON.stringify(model.recorded[2].prompt).includes(S_AMIRA))
   assert.match(JSON.stringify(model.recorded[0].prompt), /Current local date and time/)
   const offered = model.recorded[0].tools.map((t) => t.name)
-  for (const n of ['list_staff', 'list_curriculum_plans', 'create_class', 'add_students_to_class', 'add_child_to_family']) assert.ok(offered.includes(n), n)
+  for (const n of ['list_staff', 'create_class', 'add_students_to_class', 'add_child_to_family']) assert.ok(offered.includes(n), n)
 })
 
 test('agent flow: a teacher is never offered the operator configure tools', async () => {
@@ -809,6 +693,6 @@ test('agent flow: a teacher is never offered the operator configure tools', asyn
   assert.equal(res.body.actionCard, undefined)
   const offered = model.recorded[0].tools.map((t) => t.name)
   for (const n of ['list_staff', 'create_class', 'add_students_to_class', 'add_child_to_family']) assert.ok(!offered.includes(n), n)
-  assert.ok(offered.includes('list_curriculum_plans'))
+  assert.ok(offered.includes('list_classes'))
   assert.equal(writesOf(admin).length, 0)
 })

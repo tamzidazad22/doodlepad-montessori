@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { requireAnnouncer } from '@/lib/auth/operator'
-import { usernameToEmail, studentSecretToPassword } from '@/lib/auth/student-login'
+import { KIOSK_PIN_ACCOUNT_ROLE, usernameToEmail, studentSecretToPassword } from '@/lib/kiosk-pin-accounts'
 import { deriveLearnerPinHint, kioskLoginIdentifier, type KioskStudent } from '@/lib/kiosk-badges'
 
 const fail = (error: string, status: number) => NextResponse.json({ error }, { status })
@@ -36,7 +36,7 @@ export async function POST() {
       !hasAccount.has(s.id as string),
   )
 
-  const { autoProvisionStudentAccount } = await import('@/lib/auth/student-login-server')
+  const { autoProvisionStudentAccount } = await import('@/lib/kiosk-pin-accounts-server')
 
   let count = 0
   for (const row of needLogin) {
@@ -62,7 +62,7 @@ export async function POST() {
         email: usernameToEmail(username),
         password: studentSecretToPassword(pin),
         email_confirm: true,
-        app_metadata: { role: 'student', school_id: access.schoolId },
+        app_metadata: { role: KIOSK_PIN_ACCOUNT_ROLE, school_id: access.schoolId },
       })
       if (!created.error && created.data.user) {
         const { error } = await admin.from('student_accounts').insert({

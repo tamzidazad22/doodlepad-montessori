@@ -91,7 +91,7 @@ test('detail CSV columns are unchanged', () => {
   assert.equal(csv, 'Date,Staff Name,Role,Clock In,Clock Out,Duration (Hours),Note,Edited')
 })
 
-test('Giving Gardens shaped fixture: 3 teachers, two weeks, one open, one edited', () => {
+test('School-shaped fixture: 3 teachers, two weeks, one open, one edited', () => {
   const entries = []
   const names = ['Teacher A', 'Teacher B', 'Teacher C']
   for (const [i, n] of names.entries()) {
@@ -120,12 +120,12 @@ test('summary PDF is a well-formed single-page file with the report content', ()
     entry('Ana (Lead)', '2026-11-10T13:00:00Z', '2026-11-10T17:00:00Z'),
     entry('Ana (Lead)', '2026-11-12T13:00:00Z', null),
   ])
-  const bytes = pdf.buildStaffHoursPdf(rep, { schoolName: 'Giving Gardens of Indiana', generatedOn: 'Nov 25, 2026' })
+  const bytes = pdf.buildStaffHoursPdf(rep, { schoolName: 'Sage Montessori', generatedOn: 'Nov 25, 2026' })
   const text = Buffer.from(bytes).toString('latin1')
   assert.ok(text.startsWith('%PDF-1.4'))
   assert.ok(text.trimEnd().endsWith('%%EOF'))
   assert.ok(text.includes('(Staff hours)'))
-  assert.ok(text.includes('(Giving Gardens of Indiana)'))
+  assert.ok(text.includes('(Sage Montessori)'))
   assert.ok(text.includes('(Ana \\(Lead\\))'))
   assert.ok(text.includes('(4.00)'))
   assert.ok(text.includes('Needs attention'))

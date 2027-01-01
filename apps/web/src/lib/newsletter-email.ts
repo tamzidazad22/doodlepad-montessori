@@ -1,7 +1,7 @@
 import { escapeHtml } from '@/lib/email-templates'
 import { renderRichContentToEmailHtml } from '@/lib/rich-content'
 import { renderNewsletterText, type NewsletterSection } from '@/lib/newsletter'
-import { formatRange } from '@/lib/week-calendar'
+import { formatRange } from '@/lib/time-zone'
 
 // Family newsletter email (NL-2). Lives beside email-templates.ts rather than inside it because it needs
 // the newsletter text renderer, and email-templates.ts must stay free of imports so the many tests that

@@ -30,7 +30,6 @@ import {
   Mail,
   PanelLeftClose,
   PanelLeftOpen,
-  Presentation,
   User,
 } from 'lucide-react'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
@@ -46,7 +45,7 @@ import { APP_VERSION } from '@/lib/version'
 type SchoolMembership = {
   id: string
   name: string
-  role: 'operator' | 'teacher_guide' | 'parent' | 'student'
+  role: 'operator' | 'teacher_guide' | 'parent'
   roleLabel: string
 }
 
@@ -59,7 +58,6 @@ const icons = {
   user: User,
   attendance: Clock,
   work: FileText,
-  assignments: FileText,
   people: Users,
   forms: FileText,
   classes: Users,
@@ -86,7 +84,6 @@ const icons = {
   today: LayoutDashboard,
   admissions: FileText,
   staff: Users,
-  whiteboard: Presentation,
   timesheets: Calendar,
 }
 
@@ -108,16 +105,14 @@ function getModuleIcon(title: string) {
   ) {
     return Users
   }
-  if (lower.includes('campus management') || lower.includes('campus program')) {
-    return Layers
-  }
   if (
     lower.includes('learning') ||
     lower.includes('studio') ||
     lower.includes('care') ||
     lower.includes('today') ||
     lower.includes('curriculum') ||
-    lower.includes('program')
+    lower.includes('classroom') ||
+    lower.includes('montessori')
   ) {
     return BookOpen
   }
@@ -917,9 +912,9 @@ export function Sidebar({
               </kbd>
             </button>
           )}
-          {(role === 'teacher_guide' || role === 'student') && (
+          {role === 'teacher_guide' && (
             <Link
-              href={role === 'student' ? '/student-account' : '/teacher-account'}
+              href="/teacher-account"
               onClick={() => setOpen(false)}
               aria-current={section === 'account' ? 'page' : undefined}
               title="Account"

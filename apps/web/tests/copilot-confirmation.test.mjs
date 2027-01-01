@@ -5,8 +5,6 @@ import { fakeDatabase, loadTypescript } from './helpers/load-typescript.mjs'
 import { loadExecuteRoute } from './helpers/copilot-registry.mjs'
 
 const file = (path) => fileURLToPath(new URL(`../${path}`, import.meta.url))
-const curriculum = loadTypescript(file('src/lib/curriculum.ts'))
-const learningWorkflow = loadTypescript(file('src/lib/learning-workflow.ts'), { './curriculum': curriculum })
 const classId = '11111111-1111-4111-8111-111111111111'
 const otherClassId = '22222222-2222-4222-8222-222222222222'
 const activityId = '33333333-3333-4333-8333-333333333333'
@@ -44,7 +42,6 @@ function confirmation(role, { classes = [], rpcError = null } = {}) {
     admin,
     schoolId: 'ours',
     teacherWorkspace: async () => ({ schoolId: 'ours', classes }),
-    mocks: { '@/lib/curriculum': curriculum, '@/lib/learning-workflow': learningWorkflow },
   })
   return {
     calls,
@@ -66,35 +63,11 @@ test('invoice confirmation refuses missing or foreign family and writes only to 
 
 const session = { classId, activityId, startsAt: '2026-11-16T18:00:00Z', durationMinutes: 45 }
 
-test('session confirmation refuses missing targets, foreign operator classes, and unassigned teacher classes', async () => {
-  const operator = confirmation('operator')
-  assert.equal((await operator.execute('schedule_session', { ...session, activityId: undefined })).status, 400)
-  assert.equal((await operator.execute('schedule_session', { ...session, classId: otherClassId })).status, 403)
-  assert.equal(operator.calls.rpc.length, 0)
-  const teacher = confirmation('teacher_guide')
-  assert.equal((await teacher.execute('schedule_session', session)).status, 403)
-  assert.equal(teacher.calls.rpc.length, 0)
-})
-
-test('assigned teacher schedules through the existing roster- and activity-validating RPC', async () => {
-  const { calls, execute } = confirmation('teacher_guide', { classes: [schoolClass] })
-  assert.equal((await execute('schedule_session', session)).status, 200)
-  const [{ name, args }] = calls.rpc
-  assert.equal(name, 'save_learning_session')
-  assert.equal(args.p_school, 'ours')
-  assert.equal(args.p_actor, 'actor')
-  assert.equal(args.p_data.class_id, classId)
-  assert.equal(args.p_data.activity_id, activityId)
-  assert.deepEqual(args.p_data.guide_ids, [guideId])
-  assert.deepEqual(args.p_data.student_ids, [studentId])
-  assert.equal(args.p_data.timezone, 'America/Toronto')
-  assert.equal(args.p_data.ends_at, '2026-11-16T18:45:00.000Z')
-})
-
-test('session confirmation does not expose RPC validation details', async () => {
-  const { execute } = confirmation('operator', { rpcError: { code: '23514', message: 'private row details' } })
-  const response = await execute('schedule_session', session)
-  assert.equal(response.status, 400)
-  assert.match(response.body.error, /assigned activity/)
-  assert.doesNotMatch(response.body.error, /private row details/)
+test('session scheduling was removed: schedule_session cannot be confirmed by anyone and nothing runs', async () => {
+  for (const role of ['operator', 'teacher_guide']) {
+    const { calls, execute } = confirmation(role, { classes: [schoolClass] })
+    const response = await execute('schedule_session', session)
+    assert.ok(response.status >= 400 && response.status < 500, `${role} ${response.status}`)
+    assert.equal(calls.rpc.length, 0)
+  }
 })

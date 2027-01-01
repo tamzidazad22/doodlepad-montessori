@@ -152,7 +152,7 @@ test('getAutoInvoicePreview and generateAutoInvoices work end-to-end with idempo
   const school = { id: schoolId, currency: 'USD', monthly_fee: 1100, time_zone: 'America/Toronto' }
   const families = [
     { id: 'fam-1', school_id: schoolId, name: 'Stanford Family', email: 'ed@sage.org', status: 'active' },
-    { id: 'fam-2', school_id: schoolId, name: 'Stone Family', email: 'katelynn@everroot.com', status: 'active' },
+    { id: 'fam-2', school_id: schoolId, name: 'Stone Family', email: 'jordan.stone@example.com', status: 'active' },
   ]
   const students = [
     {
@@ -215,7 +215,7 @@ test('getAutoInvoicePreview and generateAutoInvoices work end-to-end with idempo
   const inv2 = invoices.find((i) => i.student_id === 's2')
   assert.ok(inv2)
   assert.equal(inv2.amount, 1100)
-  assert.equal(inv2.parent_email, 'katelynn@everroot.com')
+  assert.equal(inv2.parent_email, 'jordan.stone@example.com')
 
   // 3. IDEMPOTENCY: Run generation again for November 2026 -> must skip all students, 0 duplicates created
   const preview2 = await autoInvoicingServer.getAutoInvoicePreview(admin, schoolId, '2026-11')

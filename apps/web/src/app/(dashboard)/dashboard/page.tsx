@@ -1,5 +1,4 @@
 import OnboardingPrompt from '@/components/OnboardingPrompt'
-import { isUuid } from '@/lib/curriculum'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { ArrowRight } from 'lucide-react'
 import Link from 'next/link'
@@ -7,19 +6,14 @@ import { getRoleHomePath, getUserRole, isOperatorRole } from '@/lib/auth/roles'
 import { redirect } from 'next/navigation'
 import { getPrimarySchoolContextForUser } from '@/lib/school-context'
 import { loadSetup } from '@/lib/onboarding-server'
-import { loadSchoolWeek } from '@/lib/school-week'
-import { addDays, localDateTime } from '@/lib/week-calendar'
+import { localDateTime } from '@/lib/time-zone'
 import { getRequestUser } from '@/lib/auth/request-user'
 import { calculateAttendancePresenceStats } from '@/lib/operations-command'
 import { formatTimeInSchoolZone, schoolToday } from '@/lib/attendance-timeclock'
 import { detectArchetype } from '@/lib/modules'
 import { getArchetypeTaxonomy, getArchetypeQuickActions } from '@/lib/archetype-taxonomy'
 
-export default async function DashboardPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ week?: string; class?: string; teacher?: string }>
-}) {
+export default async function DashboardPage() {
   const user = await getRequestUser()
   if (!user) redirect('/login')
   const role = getUserRole(user)
@@ -33,19 +27,12 @@ export default async function DashboardPage({
       </div>
     )
 
-  const { week: weekParam, class: classParam, teacher: teacherParam } = await searchParams
   const admin = createAdminClient()
-  const classFilter = isUuid(classParam) ? classParam : ''
-  const teacherFilter = !classFilter && isUuid(teacherParam) ? teacherParam : ''
 
   const archetype = detectArchetype(v)
   const isChildcare = archetype === 'childcare'
-  const [school, schoolWeek, students, setup, invoices, curriculumPlans] = await Promise.all([
+  const [school, students, setup, invoices] = await Promise.all([
     admin.from('schools').select('name,time_zone').eq('id', schoolId).single(),
-    !isChildcare && v.scheduling ? loadSchoolWeek(admin, schoolId, weekParam, undefined, {
-      classId: classFilter || undefined,
-      teacherId: teacherFilter || undefined,
-    }) : null,
     admin
       .from('students')
       .select('id', { count: 'exact', head: true })
@@ -58,36 +45,20 @@ export default async function DashboardPage({
       .eq('school_id', schoolId)
       .eq('status', 'sent')
       .limit(1000),
-    Promise.resolve(
-      admin
-        .from('curriculum_plans')
-        .select('id', { count: 'exact', head: true })
-        .eq('school_id', schoolId),
-    )
-      .then((res) => res.count ?? 0)
-      .catch(() => 0),
   ])
 
   const taxonomy = getArchetypeTaxonomy(archetype)
   const quickActions = getArchetypeQuickActions(archetype, v)
 
-  const timeZone = schoolWeek?.timeZone || school.data?.time_zone || 'America/New_York'
-  const today = schoolWeek?.today || schoolToday(timeZone)
+  const timeZone = school.data?.time_zone || 'America/New_York'
+  const today = schoolToday(timeZone)
 
   // Attendance figures and operational telemetry are always for today
   const [
-    todaysSessions,
     legacyAttendance,
     openStaffEntries,
     allStaffMembers,
   ] = await Promise.all([
-    !isChildcare && v.scheduling ? admin
-      .from('learning_sessions')
-      .select('id,starts_at')
-      .eq('school_id', schoolId)
-      .in('status', ['planned', 'completed'])
-      .gte('starts_at', `${addDays(today, -1)}T00:00:00Z`)
-      .lt('starts_at', `${addDays(today, 2)}T00:00:00Z`) : { data: [] },
     admin
       .from('attendance')
       .select('student_id,status,check_in_at,check_out_at')
@@ -104,20 +75,7 @@ export default async function DashboardPage({
       .eq('school_id', schoolId),
   ])
 
-  const todaysSessionIds = (todaysSessions.data ?? [])
-    .filter((s) => localDateTime(s.starts_at as string, timeZone).date === today)
-    .map((s) => s.id as string)
-
-  const records = todaysSessionIds.length
-    ? await admin
-        .from('learning_records')
-        .select('student_id,attendance,session_id')
-        .eq('school_id', schoolId)
-        .in('session_id', todaysSessionIds)
-    : { data: [], error: null }
-
-  const todaysRecords = (records.data ?? []).filter((r) => r.attendance !== 'unknown')
-  const attendanceTaken = (legacyAttendance.data?.length ?? 0) > 0 || todaysRecords.length > 0
+  const attendanceTaken = (legacyAttendance.data?.length ?? 0) > 0
   const todayWeekday = (new Date(`${today}T00:00:00Z`).getUTCDay() + 6) % 7 // Monday = 0
   const activeStudents = students.count ?? 0
 
@@ -217,8 +175,6 @@ export default async function DashboardPage({
     timeZone: 'UTC',
   }).format(new Date(`${today}T12:00:00Z`))
 
-  // Today's Rhythm events
-  const todayEvents = schoolWeek?.week.days.find((day) => day.date === today)?.events ?? []
   const overview = [
     v.attendance && v['attendance.daily_roster'] !== false && {
       label: taxonomy.telemetry.card1.title,
@@ -230,11 +186,6 @@ export default async function DashboardPage({
       href: taxonomy.telemetry.card2.actionHref,
       value: openStaffEntries.error ? 'Unavailable' : new Set(activeStaffClockEntries.map((entry) => entry.staffMemberId).filter(Boolean)).size,
     },
-    v.curriculum && v['curriculum.activity_library'] !== false && {
-      label: 'Curriculum plans',
-      href: '/curriculum',
-      value: curriculumPlans,
-    },
     v.billing && v['billing.tuition_invoicing'] !== false && {
       label: taxonomy.telemetry.card4.title,
       href: taxonomy.telemetry.card4.actionHref,
@@ -242,10 +193,8 @@ export default async function DashboardPage({
     },
   ].filter((metric): metric is { label: string; href: string; value: string | number } => Boolean(metric))
   const showRoomLog = isChildcare && v.daily_care && v['daily_care.infant_toddler_routines'] !== false
-  const showRhythm = v.scheduling && v['scheduling.daily_sessions'] !== false && v['scheduling.timetables_routines'] !== false && !isChildcare
   const links = quickActions.filter((action) =>
-    !((v.scheduling && action.href === '/sessions') ||
-      (isChildcare && action.href === '/classes/room-log') ||
+    !((isChildcare && action.href === '/classes/room-log') ||
       (!isChildcare && overview.some((metric) => metric.href === action.href)) ||
       pending.some((item) => item.href === action.href)),
   )
@@ -285,11 +234,6 @@ export default async function DashboardPage({
       <OnboardingPrompt operatorId={user.id} state={setup} />
 
       {/* Error alerts if any */}
-      {schoolWeek?.failed && (
-        <p role="alert" className="text-sm text-red-700">
-          Some sessions could not be loaded. Refresh to try again.
-        </p>
-      )}
       {failed && (
         <p role="alert" className="text-sm text-red-700">
           Some figures could not be loaded. Refresh to try again.
@@ -403,48 +347,6 @@ export default async function DashboardPage({
         </section>
       )}
 
-      {/* 4. Today's Rhythm */}
-      {showRhythm && (
-        <section aria-labelledby="today-heading" className="space-y-3">
-          <div className="flex items-center justify-between">
-            <h2 id="today-heading" className="text-base font-bold text-[var(--navy)]">Today</h2>
-            <Link href="/sessions" className="text-xs font-semibold text-[var(--navy)] hover:underline inline-flex items-center gap-1">
-              {taxonomy.scheduleLabel} →
-            </Link>
-          </div>
-          {todayEvents.length > 0 ? (
-            <ul className="divide-y divide-[var(--line)] rounded-xl border border-[var(--line)] bg-white shadow-2xs overflow-hidden">
-              {todayEvents.map((event) => (
-                <li key={event.id} className="flex flex-wrap items-center justify-between gap-3 p-4 text-sm transition-colors hover:bg-[var(--bg-soft)]">
-                  <div>
-                    <p className="font-semibold text-[var(--navy)]">{event.title}</p>
-                    <p className="mt-0.5 text-xs text-[var(--slate)]">
-                      {event.className}
-                      {event.teachers.length > 0 && ` · ${event.teachers.join(', ')}`}
-                    </p>
-                  </div>
-                  <span className="rounded-md border border-[var(--line)] bg-stone-50 px-2.5 py-1 text-xs text-[var(--slate)] tabular-nums">
-                    {formatTimeInSchoolZone(event.startsAt, timeZone)} – {formatTimeInSchoolZone(event.endsAt, timeZone)}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--line)] bg-white/70 px-4 py-3 text-sm">
-              <span className="text-[var(--slate)]">
-                No {taxonomy.groupLabel.toLowerCase()} sessions scheduled today.
-              </span>
-              <Link
-                href="/sessions"
-                className="text-xs font-semibold text-[var(--navy)] hover:underline inline-flex items-center gap-1 shrink-0"
-              >
-                Open {taxonomy.scheduleLabel.toLowerCase()}
-                <ArrowRight className="h-3 w-3" />
-              </Link>
-            </div>
-          )}
-        </section>
-      )}
     </div>
   )
 }

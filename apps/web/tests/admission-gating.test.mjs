@@ -72,13 +72,6 @@ function memoryDb(tables, { failColumn, failInsert } = {}) {
 
 // ---------------------------------------------------------------- who gets in
 const access = loadTypescript(file('src/lib/admission-access.ts'))
-const announcements = loadTypescript(file('src/lib/announcements.ts'))
-let currentDb
-const portal = loadTypescript(file('src/lib/student-portal.ts'), {
-  '@/lib/supabase/admin': { createAdminClient: () => currentDb },
-  '@/lib/announcements': announcements,
-  '@/lib/admission-access': access,
-})
 const families = loadTypescript(file('src/lib/families-server.ts'), {
   'server-only': {},
   '@/lib/families': loadTypescript(file('src/lib/families.ts')),
@@ -90,29 +83,6 @@ test('rows from before the admission update, and admitted rows, count as admitte
   assert.equal(access.isAdmitted({ admission_status: null }), true)
   assert.equal(access.isAdmitted({ admission_status: 'admitted' }), true)
   assert.equal(access.isAdmitted({ admission_status: 'pending_payment' }), false)
-})
-
-const studentWorld = () => ({
-  student_accounts: [
-    { user_id: 'u-paid', student_id: 'paid' },
-    { user_id: 'u-wait', student_id: 'wait' },
-  ],
-  students: [
-    { id: 'paid', school_id: 's', first_name: 'A', last_name: 'B', status: 'active', admission_status: 'admitted' },
-    { id: 'wait', school_id: 's', first_name: 'C', last_name: 'D', status: 'active', admission_status: 'pending_payment' },
-  ],
-})
-
-test('a child who has not completed admission cannot open the student portal', async () => {
-  currentDb = memoryDb(studentWorld())
-  assert.equal((await portal.getStudentProfile('u-paid'))?.id, 'paid')
-  assert.equal(await portal.getStudentProfile('u-wait'), null)
-})
-
-test('the student portal still works before the admission update is applied', async () => {
-  const tables = studentWorld()
-  currentDb = memoryDb(tables, { failColumn: 'admission_status' })
-  assert.equal((await portal.getStudentProfile('u-paid'))?.id, 'paid')
 })
 
 test('a parent sees only admitted children, so a waiting child reaches nothing', async () => {

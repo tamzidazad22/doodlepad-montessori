@@ -10,14 +10,14 @@ import { loadTypescript } from './helpers/load-typescript.mjs'
 const file = (p) => fileURLToPath(new URL(`../${p}`, import.meta.url))
 const src = (p) => readFileSync(file(p), 'utf8').replace(/\r\n/g, '\n')
 
-const calendar = loadTypescript(file('src/lib/week-calendar.ts'))
-const nl = loadTypescript(file('src/lib/newsletter.ts'), { '@/lib/week-calendar': calendar })
+const calendar = loadTypescript(file('src/lib/time-zone.ts'))
+const nl = loadTypescript(file('src/lib/newsletter.ts'), { '@/lib/time-zone': calendar })
 const access = loadTypescript(file('src/lib/newsletter-access.ts'), { '@/lib/newsletter': nl })
 const templates = loadTypescript(file('src/lib/email-templates.ts'))
 const mail = loadTypescript(file('src/lib/newsletter-email.ts'), {
   '@/lib/email-templates': templates,
   '@/lib/newsletter': nl,
-  '@/lib/week-calendar': calendar,
+  '@/lib/time-zone': calendar,
 })
 const parent = loadTypescript(file('src/lib/parent-newsletters.ts'))
 const roles = loadTypescript(file('src/lib/auth/roles.ts'))
@@ -348,7 +348,7 @@ test('operator nav: Newsletters appears for every operator layout and needs the 
   for (const archetype of ['microschool', 'hybrid_microschool', 'elementary', 'childcare', undefined]) {
     const link = flat('operator', archetype).find((l) => l.href === '/newsletters')
     assert.ok(link, String(archetype))
-    assert.equal(link.label, 'Broadcasts')
+    assert.equal(link.label, 'Newsletters & Outreach')
     assert.equal(link.module, 'communication')
     const hidden = nav.filterNavigationByModules(nav.primaryNavigation('operator', archetype), vis({ communication: false }), archetype).flatMap((g) => g.links)
     assert.equal(hidden.some((l) => l.href === '/newsletters'), false)
@@ -356,29 +356,26 @@ test('operator nav: Newsletters appears for every operator layout and needs the 
   assert.equal(nav.navigationSection('operator', '/newsletters'), 'newsletters')
 })
 
-test('parent nav: Newsletters entry is gated on communication; staff and students do not get it', () => {
+test('parent nav: Newsletters entry is gated on communication; staff do not get it', () => {
   const link = flat('parent').find((l) => l.href === '/parents/newsletters')
   assert.ok(link)
   assert.equal(link.module, 'communication')
   assert.equal(nav.filterNavigationByModules(nav.primaryNavigation('parent'), vis({ communication: false })).flatMap((g) => g.links).some((l) => l.href === '/parents/newsletters'), false)
   assert.equal(nav.navigationSection('parent', '/parents/newsletters'), 'newsletters')
   assert.equal(nav.navigationSection('parent', `/parents/newsletters/${ID}`), 'newsletters')
-  for (const role of ['teacher_guide', 'student'])
-    assert.equal(flat(role).some((l) => /newsletters/.test(l.href)), false, role)
+  assert.equal(flat('teacher_guide').some((l) => /newsletters/.test(l.href)), false)
 })
 
-test('route guard: /parents/newsletters is for parents (and operators), teachers and students bounce', () => {
+test('route guard: /parents/newsletters is for parents (and operators), teachers bounce', () => {
   for (const path of ['/parents/newsletters', `/parents/newsletters/${ID}`]) {
     assert.equal(guard.routeDecision(path, 'parent'), null)
     assert.equal(guard.routeDecision(path, 'operator'), null)
     assert.equal(guard.routeDecision(path, 'teacher_guide'), '/teacher-home')
-    assert.equal(guard.routeDecision(path, 'student'), '/student-home')
     assert.equal(guard.routeDecision(path, null), '/login')
   }
   assert.equal(guard.routeDecision('/newsletters', 'operator'), null)
   assert.equal(guard.routeDecision('/newsletters', 'parent'), '/parents')
   assert.equal(guard.routeDecision('/newsletters', 'teacher_guide'), '/teacher-home')
-  assert.equal(guard.routeDecision('/newsletters', 'student'), '/student-home')
 })
 
 // ---------------------------------------------------------------------------------------------
@@ -398,7 +395,8 @@ test('composer: test and send controls, confirmation dialog, unsaved/zero/unconf
   assert.match(client, /Sent to \{families\(editing\.recipientCount/)
   assert.match(client, /Sending to \$\{families\(res\.data\.recipients\)\} now\. Delivery problems are logged\./)
   assert.match(client, /role="status" aria-live="polite"/)
-  assert.match(client, /\/api\/newsletters\/recipients\?id=/)
+  // The count lookup now carries the draft id plus the selected audiences and groups.
+  assert.match(client, /\/api\/newsletters\/recipients\?\$\{new URLSearchParams\(\{\s*id: draftId,/)
   assert.match(client, /bg-\[var\(--navy\)\]/)
   assert.match(client, /rounded-\[12px\]/)
 })

@@ -1,12 +1,13 @@
-// Offline tests for scripts/demo-seed (the demo school seed and removal script). A recording,
-// in-memory fake Supabase client stands in for the real project: nothing here touches the network.
+// Offline tests for scripts/demo-seed (the fictional Montessori demo school seed and removal script).
+// A recording, in-memory fake Supabase client stands in for the real project: nothing here touches
+// the network.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { randomUUID } from 'node:crypto'
 import { buildDemoPlan, runSeed } from '../../../scripts/demo-seed/seed.mjs'
 import {
-  ACCOUNTS, DEMO, REPORT_PRIVATE_MARKER, buildCoreRows, buildSessionRows, demoId, sessionPayload,
+  ACCOUNTS, DEMO, buildCoreRows, demoId,
 } from '../../../scripts/demo-seed/plan.mjs'
 import { file, loadCopilotRegistry, loadPureLibs } from './helpers/copilot-registry.mjs'
 import { loadTypescript } from './helpers/load-typescript.mjs'
@@ -97,11 +98,6 @@ function makeWorld(seed = {}) {
             if (r.guide_ids.some((g) => !rowsOf('staff_members').some((s) => s.id === g && s.school_id === r.school_id && s.role === 'teacher_guide'))) return err('23514', 'People must belong to this school')
             if (r.student_ids.some((g) => !rowsOf('students').some((s) => s.id === g && s.school_id === r.school_id))) return err('23514', 'People must belong to this school')
             if (rowsOf('school_classes').some((c) => c.school_id === r.school_id && !c.archived && c.name.toLowerCase() === r.name.toLowerCase())) return err('23505', 'duplicate class name')
-            r.assignments = r.assignments.map((a) => {
-              const plan = rowsOf('curriculum_plans').find((p) => p.id === a.plan_id && p.school_id === r.school_id)
-              if (!plan) throw Object.assign(new Error('Invalid curriculum assignment'), { code: '23514' })
-              return { ...a, snapshot: structuredClone(plan) }
-            })
             r.version = 1
           }
           inserted.push(r)
@@ -123,29 +119,9 @@ function makeWorld(seed = {}) {
   }
 
   function rpc(fn, args) {
+    // The Montessori seed calls no database functions; any call is recorded and refused.
     calls.rpcs.push({ fn, args: structuredClone(args) })
-    if (fn !== 'save_learning_session') return Promise.resolve(err('42883', 'unknown function'))
-    const { p_actor: actor, p_school: school, p_data: d } = args
-    const c = rowsOf('school_classes').find((x) => x.id === d.class_id && x.school_id === school)
-    const operator = rowsOf('schools').find((s) => s.id === school)?.operator_id
-    const staff = rowsOf('staff_members').find((s) => s.user_id === actor && s.status === 'active' && s.role === 'teacher_guide' && c?.guide_ids.includes(s.id))
-    if (!c || c.archived || !(operator === actor || staff)) return Promise.resolve(err('42501', 'Class access denied'))
-    const a = rowsOf('learning_activities').find((x) => x.id === d.activity_id && x.school_id === school)
-    const assignment = c.assignments.find((x) => x.plan_id === a?.plan_id)
-    if (!a || a.archived || !assignment || assignment.snapshot.units[a.unit_index]?.title !== a.unit_title) return Promise.resolve(err('23514', 'Choose an activity from an assigned curriculum unit'))
-    const learners = d.student_ids
-    const guides = d.guide_ids
-    if (!learners.length || !guides.length || !learners.every((x) => c.student_ids.includes(x)) || !guides.every((x) => c.guide_ids.includes(x))) return Promise.resolve(err('23514', 'Choose active students and guides from this class'))
-    if (learners.some((x) => !rowsOf('students').some((s) => s.id === x && s.school_id === school && s.status === 'active'))) return Promise.resolve(err('23514', 'inactive student'))
-    const s0 = Date.parse(d.starts_at)
-    const e0 = Date.parse(d.ends_at)
-    if (!(e0 > s0) || e0 - s0 > 86_400_000) return Promise.resolve(err('23514', 'Check session dates'))
-    const clash = rowsOf('learning_sessions').find((x) => x.school_id === school && x.status !== 'cancelled' && Date.parse(x.starts_at) < e0 && Date.parse(x.ends_at) > s0 && (x.student_ids.some((y) => learners.includes(y)) || x.guide_ids.some((y) => guides.includes(y))))
-    if (d.status !== 'cancelled' && clash) return Promise.resolve(err('23P01', 'A student or guide already has a session at this time'))
-    const row = { id: randomUUID(), school_id: school, class_id: c.id, activity_id: a.id, activity_snapshot: structuredClone(a), student_ids: learners, guide_ids: guides, adaptations: d.adaptations ?? {}, starts_at: new Date(s0).toISOString(), ends_at: new Date(e0).toISOString(), timezone: d.timezone, status: d.status, private_notes: d.private_notes ?? '', version: 1, updated_by: actor }
-    rowsOf('learning_sessions').push(row)
-    calls.writes.push({ who: 'admin', op: 'rpc-insert', table: 'learning_sessions', rows: [structuredClone(row)] })
-    return Promise.resolve({ data: structuredClone(row), error: null })
+    return Promise.resolve(err('42883', 'unknown function'))
   }
 
   function makeClient(who) {
@@ -218,10 +194,10 @@ function realSchoolSeed() {
   return {
     users: [{ id: op, email: 'real.owner@example.org', app_metadata: {}, user_metadata: {} }],
     tables: {
-      schools: [{ id: school, name: 'Maple Hill Microschool', operator_id: op }],
+      schools: [{ id: school, name: 'Birch Lane Montessori', operator_id: op }],
       students: [{ id: randomUUID(), school_id: school, first_name: 'Real', last_name: 'Child', status: 'active' }],
       invoices: [{ id: randomUUID(), school_id: school, amount: 500, status: 'sent' }],
-      learning_sessions: [{ id: randomUUID(), school_id: school, class_id: randomUUID(), student_ids: [], guide_ids: [], starts_at: '2026-11-18T14:00:00.000Z', ends_at: '2026-11-18T15:00:00.000Z', status: 'planned' }],
+      attendance: [{ id: randomUUID(), school_id: school, student_id: randomUUID(), date: '2026-11-18', status: 'present' }],
     },
     school,
   }
@@ -244,7 +220,9 @@ test('dry run is the default: prints the plan and host, makes no client and no w
     assert.match(text, /demo-ref-abc123\.supabase\.co/)
     assert.ok(text.includes(DEMO.schoolName))
     assert.match(text, /Students \(14\)/)
-    assert.match(text, /double-booking/)
+    assert.match(text, /Environments \(2\): Toddler Community \(5 children\), Primary Environment \(8 children\)/)
+    assert.match(text, /Attendance \(\d+\) over \d+ school days/)
+    assert.doesNotMatch(text, /curriculum|session|assignment|gradebook|program/i)
     assert.ok(!text.includes('SENTINEL'), 'keys must never be printed')
   }
 })
@@ -300,16 +278,19 @@ test('apply writes only demo-owned rows, in a demo school, with confirmed .test 
       }
     } else {
       assert.equal(w.op, 'update')
-      assert.ok(w.desc.some((d) => d.col === 'school_id' && d.value === schoolId) || w.desc.some((d) => d.col === 'id' && d.value === schoolId), 'update must be filtered to the demo school')
-      assert.ok(['schools', 'learning_sessions'].includes(w.table))
+      assert.ok(w.desc.some((d) => d.col === 'id' && d.value === schoolId), 'update must be filtered to the demo school')
+      assert.equal(w.table, 'schools')
     }
   }
-  for (const r of world.calls.rpcs) assert.equal(r.args.p_school, schoolId)
-  assert.ok(world.calls.rpcs.every((r) => r.fn === 'save_learning_session'))
+  assert.equal(world.calls.rpcs.length, 0, 'no database functions are called')
 
-  // Classes are written by the signed-in demo operator only; the admin client never touches them.
+  // Only the kept Montessori operations tables are written: nothing for removed microschool features.
+  const written = new Set(world.calls.writes.map((w) => w.table))
+  assert.deepEqual([...written].sort(), ['attendance', 'daily_feed_entries', 'families', 'form_responses', 'forms', 'invoices', 'school_classes', 'school_grades', 'schools', 'staff_members', 'students'])
+
+  // Environments are written by the signed-in demo operator only; the admin client never touches them.
   const classWrites = world.calls.writes.filter((w) => w.table === 'school_classes')
-  assert.equal(classWrites.length, 3)
+  assert.equal(classWrites.length, 2)
   assert.ok(classWrites.every((w) => w.who === 'user'))
   assert.ok(world.calls.writes.filter((w) => w.who === 'user').every((w) => w.table === 'school_classes'))
 
@@ -322,11 +303,10 @@ test('apply writes only demo-owned rows, in a demo school, with confirmed .test 
   const n = (t) => world.tables[t].filter((r) => r.school_id === schoolId).length
   assert.equal(n('families'), 8)
   assert.equal(n('students'), 14)
-  assert.equal(n('school_classes'), 3)
-  assert.equal(n('curriculum_plans'), 3)
-  assert.equal(n('learning_activities'), 36)
-  assert.equal(n('learning_sessions'), plan.counts.sessions)
-  assert.equal(n('learning_records'), plan.counts.learningRecords)
+  assert.equal(n('school_classes'), 2)
+  assert.equal(n('school_grades'), 2)
+  assert.equal(n('attendance'), plan.counts.attendance)
+  assert.equal(n('daily_feed_entries'), plan.counts.feedEntries)
   assert.equal(n('forms'), 4)
   assert.equal(n('invoices'), plan.counts.invoices)
   assert.equal(world.tables.staff_members.length, 2)
@@ -344,8 +324,10 @@ test('apply writes only demo-owned rows, in a demo school, with confirmed .test 
   assert.equal(school.name, DEMO.schoolName)
   assert.equal(school.operator_id, world.users.find((u) => u.email === ACCOUNTS.operator.email).id)
   assert.ok(Number.isFinite(Date.parse(school.module_visibility.onboarding_completed_at)))
-  assert.equal(school.module_visibility.school_model, 'microschool')
-  assert.equal(school.setup_class_count, 3)
+  assert.equal(school.module_visibility.school_model, 'childcare')
+  assert.equal(school.module_visibility['curriculum.montessori'], true)
+  assert.equal(school.module_visibility.daily_care, true)
+  assert.equal(school.setup_class_count, 2)
   assert.equal(school.invoice_reminders, false)
   assert.equal(school.recurring_enabled, false)
   assert.deepEqual(world.calls.forbidden, [])
@@ -391,9 +373,10 @@ test('a failed apply reports how to clean up', async () => {
   const broken = world.makeAdmin
   world.makeAdmin = () => {
     const c = broken()
-    const rpc = c.rpc
-    c.rpc = () => Promise.resolve({ data: null, error: { code: '23514', message: 'boom' } })
-    void rpc
+    const from = c.from
+    c.from = (table) => (table === 'attendance'
+      ? { insert: () => Promise.resolve({ data: null, error: { code: '23514', message: 'boom' } }) }
+      : from(table))
     return c
   }
   const { code, text } = await run(world, APPLY)
@@ -444,8 +427,7 @@ test('remove deletes only the demo school and accounts, and verifies', async () 
   }
   // Deleting children before parents.
   const order = world.calls.writes.map((w) => w.table)
-  assert.ok(order.indexOf('learning_records') < order.indexOf('learning_sessions'))
-  assert.ok(order.indexOf('learning_sessions') < order.indexOf('school_classes'))
+  assert.ok(order.indexOf('attendance') < order.indexOf('students'))
   assert.ok(order.indexOf('school_classes') < order.indexOf('schools'))
   assert.ok(order.indexOf('students') < order.indexOf('families'))
   // Removing twice is harmless.
@@ -522,33 +504,69 @@ test('no code path in the seed can send email or call a mail-sending auth method
 
 const libs = loadPureLibs()
 const report = libs.reportData
-const classesLib = loadTypescript(file('src/lib/classes.ts'), { './curriculum': libs.curriculum })
+const classesLib = loadTypescript(file('src/lib/classes.ts'))
 const billingProfile = loadTypescript(file('src/lib/family-billing-profile.ts'), { '@/lib/billing': libs.billing })
 
-test('generated classes and sessions satisfy the product validators', () => {
+test('generated environments satisfy the class validator', () => {
   const plan = buildDemoPlan(NOW)
   const userIds = Object.fromEntries(Object.keys(ACCOUNTS).map((k) => [k, randomUUID()]))
   const rows = buildCoreRows(plan, userIds)
   for (const c of rows.school_classes) {
-    const draft = classesLib.validateClass({ ...c, assignments: c.assignments })
+    const draft = classesLib.validateClass(c)
     assert.ok(draft.guide_ids.length >= 1)
-    assert.equal(draft.assignments.length, c.assignments.length)
+    assert.equal(draft.grouping, 'mixed_age')
+    assert.ok(!('assignments' in c), 'environments carry no curriculum assignments')
   }
-  // Only the demo teacher or a guide in the class may lead a session; one plan per subject per class.
-  for (const s of plan.sessions) libs.learningWorkflow.validateSession(sessionPayload(plan, s, userIds))
   const staffIds = new Set(rows.staff_members.map((s) => s.id))
   assert.ok(rows.school_classes.every((c) => c.guide_ids.every((g) => staffIds.has(g))))
-  assert.ok(rows.school_classes.every((c) => c.assignments.every((a) => a.approach === 'together' && a.overrides.length === 0)))
   const staff = rows.staff_members.map((s) => s.id)
   assert.deepEqual(staff.sort(), [userIds.teacher, userIds.teacher2].sort())
-  // Same unit-title rule the save_learning_session RPC applies.
-  const acts = new Map(plan.activities.map((a) => [a.id, a]))
-  for (const s of plan.sessions) {
-    const a = acts.get(s.activityId)
-    const planRow = plan.plans.find((p) => p.id === a.planId)
-    assert.equal(planRow.units[a.unitIndex].title, a.unitTitle)
-    assert.ok(plan.classes.find((c) => c.id === s.classId).plans.includes(a.planKey))
+  assert.deepEqual(rows.school_classes.map((c) => c.name), ['Toddler Community', 'Primary Environment'])
+  assert.deepEqual(rows.school_grades.map((g) => g.name), ['Toddler', 'Primary'])
+})
+
+test('children are 18 months to 6 years old and sit in the environment for their age range', () => {
+  const plan = buildDemoPlan(NOW)
+  const months = (dob) => {
+    const [y, m, d] = dob.split('-').map(Number)
+    const [ty, tm, td] = plan.today.split('-').map(Number)
+    return (ty - y) * 12 + (tm - m) - (td < d ? 1 : 0)
   }
+  for (const c of plan.children) {
+    const age = months(c.dob)
+    assert.ok(age >= 18 && age < 72, `${c.first} is ${age} months old`)
+    if (c.gradeName === 'Toddler') assert.ok(age < 36, `${c.first} (Toddler) is ${age} months old`)
+    else assert.ok(age >= 36, `${c.first} (Primary) is ${age} months old`)
+    if (!c.pending) assert.equal(c.cls, c.age)
+  }
+})
+
+test('attendance covers past school days with door times, a few absences, and nothing for the pending child', () => {
+  const plan = buildDemoPlan(NOW)
+  const rows = buildCoreRows(plan, Object.fromEntries(Object.keys(ACCOUNTS).map((k) => [k, randomUUID()])))
+  const keys = new Set(rows.attendance.map((a) => `${a.student_id}:${a.date}`))
+  assert.equal(keys.size, rows.attendance.length, 'one row per child per day')
+  const kofi = plan.children.find((c) => c.pending)
+  assert.ok(!rows.attendance.some((a) => a.student_id === kofi.id))
+  for (const a of rows.attendance) {
+    assert.ok(a.date <= plan.today)
+    assert.ok([1, 2, 3, 4, 5].includes(new Date(`${a.date}T00:00:00Z`).getUTCDay()), `${a.date} is a weekday`)
+    assert.ok(['present', 'absent', 'excused'].includes(a.status))
+    if (a.status === 'present') {
+      assert.ok(a.check_in_at && a.check_in_by)
+      if (a.check_out_at) assert.ok(Date.parse(a.check_out_at) > Date.parse(a.check_in_at))
+    } else assert.equal(a.check_in_at, null)
+  }
+  const rate = (key) => {
+    const id = plan.children.find((c) => c.key === key).id
+    const mine = rows.attendance.filter((a) => a.student_id === id)
+    return mine.filter((a) => a.status === 'present').length / mine.length
+  }
+  assert.ok(rate('elsa') < 0.8 && rate('layla') < 0.8, 'two children have low attendance')
+  assert.ok(rate('chidi') > 0.9)
+  // Thursday noon in New York: today's arrivals are already checked in, nobody has left yet.
+  const todays = rows.attendance.filter((a) => a.date === plan.today)
+  assert.ok(todays.length >= 8 && todays.every((a) => a.check_in_at && !a.check_out_at))
 })
 
 test('the sliding-scale family has a billing profile the parser understands, and a matching invoice', () => {
@@ -559,7 +577,7 @@ test('the sliding-scale family has a billing profile the parser understands, and
   const profile = billingProfile.parseFamilyBillingProfile(fam.payment_split_notes, fam.id)
   assert.equal(profile.tier, 'tier_2')
   assert.equal(profile.voucherProgram, 'private_scholarship')
-  const net = billingProfile.calculateFamilyNetTuition({ profile, totalBaseTuition: 1800, currency: 'USD' })
+  const net = billingProfile.calculateFamilyNetTuition({ profile, totalBaseTuition: DEMO.monthlyFee * 2, currency: 'USD' })
   const inv = rows.invoices.find((i) => i.family_id === fam.id && i.kind === 'tuition')
   assert.equal(inv.amount, net.netParentDue)
 })
@@ -577,66 +595,31 @@ for (const [label, now] of [
   ['Monday before school (DST week behind us)', new Date('2026-11-16T11:00:00Z')],
   ['Sunday evening', new Date('2026-11-22T23:30:00Z')],
 ]) {
-  test(`child reports and schedule summaries read the seeded data correctly: ${label}`, async () => {
+  test(`child reports read the seeded Montessori data safely: ${label}`, async () => {
     const { world, schoolId, plan } = await seeded(now)
     const admin = world.admin
-    const timeZone = DEMO.timeZone
     const classRows = world.tables.school_classes.filter((c) => c.school_id === schoolId)
 
-    // Child reports through the real loader.
     const reports = []
-    for (const s of plan.students.filter((x) => !x.pending)) {
-      const mine = classRows.filter((c) => c.student_ids.includes(s.id)).map((c) => ({ id: c.id, name: c.name }))
-      const data = await report.loadChildReportData(admin, { schoolId, studentId: s.id, days: 30, timeZone, now, classes: mine, restrictToClassIds: null })
-      assert.ok(data, `report for ${s.first}`)
-      reports.push({ s, data })
+    for (const c of plan.children.filter((x) => !x.pending)) {
+      const mine = classRows.filter((k) => k.student_ids.includes(c.id)).map((k) => ({ id: k.id, name: k.name }))
+      assert.equal(mine.length, 1, `${c.first} is in one environment`)
+      const data = await report.loadChildReportData(admin, { schoolId, studentId: c.id, days: 30, timeZone: DEMO.timeZone, now, classes: mine, restrictToClassIds: null })
+      assert.ok(data, `report for ${c.first}`)
+      reports.push({ c, data })
     }
-    const low = reports.filter((r) => r.data.attendance.ratePercent !== null && r.data.attendance.ratePercent < 85)
-    assert.ok(low.length >= 2, `students below 85% attendance: ${low.length}`)
-    const rising = reports.filter((r) => r.data.mastery.skills.some((k) => k.change !== null && k.change > 0))
-    assert.ok(rising.length >= 2, `students with an upward mastery change: ${rising.length}`)
-    const withUpdates = reports.filter((r) => r.data.updates.total > 0)
-    assert.ok(withUpdates.length >= 8, 'most children have something shared with the family')
-    assert.ok(reports.filter((r) => r.data.work.total > 0).length >= 8, 'most children have work')
-
-    // Privacy: no private note, unpublished draft, feedback or care log ever reaches a report.
-    const drafts = plan.records.filter((r) => r.familyUpdate && !plan.updates.some((u) => u.sessionKey === r.sessionKey && u.studentKey === r.studentKey)).map((r) => r.familyUpdate)
-    assert.ok(drafts.length > 0, 'the demo has unpublished drafts to leak-test')
+    // Classroom moments reach every child's report through their environment.
+    assert.ok(reports.every((r) => r.data.updates.total > 0), 'every child has something shared with the family')
+    // The report is still built on microschool sessions (a Phase 1 follow-up), so it holds no
+    // attendance yet; it must say so instead of inventing numbers.
+    for (const { data } of reports) {
+      assert.equal(data.attendance.sessionsHeld, 0)
+      assert.equal(data.attendance.ratePercent, null)
+      assert.ok(data.dataGaps.some((g) => /No sessions were held/.test(g)))
+    }
+    // Care logs are never part of a report.
     const everything = JSON.stringify(reports.map((r) => r.data))
-    assert.ok(!everything.includes(REPORT_PRIVATE_MARKER), 'a private note leaked into a report')
-    for (const d of drafts) assert.ok(!everything.includes(d), 'an unpublished draft leaked into a report')
     for (const f of plan.feed.filter((e) => e.type === 'meal' || e.type === 'nap')) assert.ok(!everything.includes(f.description), `care log leaked: ${f.title}`)
-    for (const r of plan.records.filter((x) => x.studentFeedback)) assert.ok(!everything.includes(r.studentFeedback), 'student feedback leaked')
-    assert.ok(plan.records.some((r) => r.privateNote.includes(REPORT_PRIVATE_MARKER)), 'private notes exist so filtering is meaningful')
-    const selected = world.calls.reads.filter((r) => ['learning_records', 'learning_work', 'family_learning_updates', 'daily_feed_entries'].includes(r.table)).map((r) => r.cols).join(',')
-    assert.ok(!/private_note|student_feedback|family_update\b/.test(selected))
-
-    // Schedule summaries: this week is clean; next week has a guide double-booking and a class with nothing.
-    const activeClasses = classRows.map((c) => ({ id: c.id, name: c.name }))
-    const guideNames = new Map(world.tables.staff_members.map((s) => [s.id, s.name]))
-    const weekOf = async (from) => {
-      const range = report.resolveScheduleRange({ from, to: report.resolveScheduleRange({ from }, timeZone, now).to }, timeZone, now)
-      const { sessions, failed } = await report.loadScheduleSessions(admin, { schoolId, range, restrictToClassIds: null })
-      assert.equal(failed, false)
-      const agg = report.aggregateSchedule(sessions, range, timeZone, guideNames)
-      return { agg, conflicts: report.detectConflicts(agg.live), gaps: report.findScheduleGaps(activeClasses, agg.live) }
-    }
-    const thisWeek = await weekOf(plan.monday)
-    assert.equal(thisWeek.conflicts.length, 0)
-    assert.equal(thisWeek.gaps.length, 0)
-    assert.equal(thisWeek.agg.totals.sessions, 8)
-    const nextMonday = new Date(Date.parse(`${plan.monday}T00:00:00Z`) + 7 * 86_400_000).toISOString().slice(0, 10)
-    const nextWeek = await weekOf(nextMonday)
-    assert.ok(nextWeek.conflicts.length >= 1, 'next week must contain a double-booking')
-    assert.ok(nextWeek.conflicts.every((c) => c.kind === 'guide'))
-    assert.deepEqual(nextWeek.gaps.map((g) => g.className), ['Maker Studio'])
-    assert.equal(nextWeek.agg.totals.sessions, 7)
-    assert.ok(nextWeek.agg.totals.scheduledHours > 0)
-
-    // Past weeks are completed sessions with hours for payroll.
-    const hours = await libs.staffHours.getStaffWeeklyHours(admin, schoolId)
-    assert.ok(hours.staff.length >= 1)
-    assert.ok(hours.staff.every((s) => ['Priya Raman', 'Marcus Bell'].includes(s.name) && s.hours > 0), JSON.stringify(hours))
   })
 }
 
@@ -671,14 +654,19 @@ test('the plan is deterministic and stays current for any day', () => {
   const a = buildDemoPlan(NOW)
   const b = buildDemoPlan(NOW)
   assert.deepEqual(a.counts, b.counts)
-  assert.equal(a.schoolId, demoId('school:sunflower'))
+  assert.deepEqual(a.attendance, b.attendance)
+  assert.equal(a.schoolId, demoId('school:maple-grove-montessori'))
   const later = buildDemoPlan(new Date('2026-12-30T15:00:00Z'))
   assert.notEqual(later.monday, a.monday)
-  assert.equal(later.counts.sessions, a.counts.sessions)
-  assert.ok(later.sessions.some((s) => s.status === 'planned') && later.sessions.some((s) => s.status === 'completed'))
-  // The planned/completed split follows the clock, and records exist only for completed sessions.
-  const done = new Set(later.sessions.filter((s) => s.status === 'completed').map((s) => s.key))
-  assert.ok(later.records.every((r) => done.has(r.sessionKey)))
-  const ids = buildSessionRows(a, Object.fromEntries(Object.keys(ACCOUNTS).map((k) => [k, randomUUID()])), Object.fromEntries(a.sessions.map((s) => [s.key, s.nominalId])))
-  assert.equal(ids.learning_records.length, a.records.length)
+  assert.equal(later.counts.students, a.counts.students)
+  assert.ok(later.attendance.every((r) => r.date <= later.today))
+  assert.ok(later.attendance.some((r) => r.date > a.today), 'attendance moves with the clock')
+})
+
+test('the demo is fictional and Montessori: no real client names, no removed microschool data', () => {
+  const sources = ['seed.mjs', 'plan.mjs'].map((f) => readFileSync(new URL(`../../../scripts/demo-seed/${f}`, import.meta.url), 'utf8')).join('\n')
+  for (const word of ['Sunflower', 'Everroot', 'Giving Gardens', 'Sage', 'Wild Willow', 'curriculum_plans', 'learning_sessions', 'learning_records', 'save_learning_session', 'gradebook', 'assignments']) {
+    assert.ok(!sources.includes(word), `seed source mentions ${word}`)
+  }
+  assert.match(DEMO.schoolName, /Montessori \(DEMO\)$/)
 })

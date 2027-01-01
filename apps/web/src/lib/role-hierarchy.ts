@@ -4,7 +4,6 @@ export type PlatformRole =
   | 'school_admin'
   | 'teacher'
   | 'parent'
-  | 'student'
 
 export interface RoleConfig {
   key: PlatformRole
@@ -80,18 +79,6 @@ export const ROLE_CONFIGS: Record<PlatformRole, RoleConfig> = {
     badgeBorder: 'border-amber-300',
     color: '#D97706',
   },
-  student: {
-    key: 'student',
-    rank: 6,
-    label: 'Student',
-    shortLabel: 'Student',
-    levelName: 'Level 6',
-    description: 'Learner account. Can attend sessions, work on assignments, and view grades.',
-    badgeBg: 'bg-indigo-100',
-    badgeText: 'text-indigo-800',
-    badgeBorder: 'border-indigo-300',
-    color: '#6366F1',
-  },
 }
 
 export const ALL_ROLES: PlatformRole[] = [
@@ -100,7 +87,6 @@ export const ALL_ROLES: PlatformRole[] = [
   'school_admin',
   'teacher',
   'parent',
-  'student',
 ]
 
 export interface PermissionDefinition {
@@ -180,12 +166,6 @@ export const PERMISSION_DEFINITIONS: PermissionDefinition[] = [
     description: 'Publish notices and email bulletins to the entire school or specific classes.',
     category: 'School Operations',
   },
-  {
-    id: 'manage_programs',
-    label: 'Manage Campus Programs & Offerings',
-    description: 'Configure multi-program campus structures, age brackets, cohorts, and guest checkouts.',
-    category: 'School Operations',
-  },
 
   // Curriculum & Teaching
   {
@@ -226,12 +206,6 @@ export const PERMISSION_DEFINITIONS: PermissionDefinition[] = [
     description: 'Settle invoices and view receipt history in parent portal.',
     category: 'Family & Student',
   },
-  {
-    id: 'submit_work',
-    label: 'Submit Assignments',
-    description: 'Upload learning artifacts and complete session tasks in student portal.',
-    category: 'Family & Student',
-  },
 ]
 
 export const ROLE_DEFAULT_PERMISSIONS: Record<PlatformRole, string[]> = {
@@ -244,7 +218,6 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<PlatformRole, string[]> = {
     'manage_school_settings',
     'manage_classes',
     'manage_curriculum',
-    'manage_programs',
   ],
   school_admin: [
     'manage_school_settings',
@@ -254,7 +227,6 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<PlatformRole, string[]> = {
     'manage_admissions',
     'manage_school_billing',
     'manage_announcements',
-    'manage_programs',
     'message_families',
     'grade_assignments',
     'take_attendance',
@@ -267,7 +239,6 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<PlatformRole, string[]> = {
     'manage_announcements',
   ],
   parent: ['manage_children', 'pay_invoices', 'message_families'],
-  student: ['submit_work', 'message_families'],
 }
 
 /**
@@ -332,7 +303,9 @@ export function canActorAssignRole(
   actorRole: PlatformRole,
   newRole: PlatformRole,
 ): boolean {
+  // Unknown or retired roles (such as the old student role) can never be assigned.
+  if (!ROLE_CONFIGS[newRole]) return false
   const actorRank = ROLE_CONFIGS[actorRole]?.rank ?? 99
-  const newRank = ROLE_CONFIGS[newRole]?.rank ?? 99
+  const newRank = ROLE_CONFIGS[newRole].rank
   return actorRank <= newRank
 }

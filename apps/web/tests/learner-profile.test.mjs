@@ -38,17 +38,13 @@ const world = () => ({
     { id: notMine, school_id: 's', first_name: 'Ben', last_name: 'Lee', grade_level: '4th', date_of_birth: null, family_id: null, parent_name: null, parent_email: 'b@x.test', status: 'active' },
   ],
   families: [{ id: 'f1', school_id: 's', name: 'Khan family', email: 'khan@x.test', phone: '555-0199', secondary_parent_name: 'Morgan Khan', secondary_parent_phone: '555-0123' }],
-  learning_sessions: [
-    { id: 'n1', school_id: 's', class_id: classId, student_ids: [mine], activity_snapshot: { title: 'Fractions' }, starts_at: '2026-11-02T14:00:00Z', status: 'completed' },
-    { id: 'n2', school_id: 's', class_id: classId, student_ids: [mine], activity_snapshot: { title: 'Cancelled one' }, starts_at: '2026-11-03T14:00:00Z', status: 'cancelled' },
-    { id: 'n3', school_id: 's', class_id: 'other-class', student_ids: [mine], activity_snapshot: { title: 'Not mine' }, starts_at: '2026-11-03T14:00:00Z', status: 'planned' },
-  ],
-  learning_records: [
-    { session_id: 'n1', student_id: mine, school_id: 's', attendance: 'present', completion: 'completed', understanding: 'secure', private_note: 'Great focus', student_feedback: 'Well done on fractions' },
-  ],
-  family_learning_updates: [
-    { session_id: 'n1', student_id: mine, school_id: 's', title: 'Fractions', body: 'Ava enjoyed fractions today.', published_at: '2026-11-02T20:00:00Z' },
-    { session_id: 'n1', student_id: notMine, school_id: 's', title: 'Other', body: 'Someone else update', published_at: '2026-11-02T20:00:00Z' },
+  // The daily attendance register. Only this child's marked days count.
+  attendance: [
+    { school_id: 's', student_id: mine, date: '2026-11-02', status: 'present' },
+    { school_id: 's', student_id: mine, date: '2026-11-03', status: 'late' },
+    { school_id: 's', student_id: mine, date: '2026-11-04', status: null },
+    { school_id: 's', student_id: notMine, date: '2026-11-02', status: 'absent' },
+    { school_id: 'other-school', student_id: mine, date: '2026-11-02', status: 'absent' },
   ],
 })
 function load(tables, workspace) {
@@ -74,9 +70,9 @@ function load(tables, workspace) {
     'server-only': {},
     '@/lib/supabase/admin': { createAdminClient: () => db },
     '@/lib/portal-server': { getTeacherWorkspace: async () => workspace },
-    '@/lib/school-week': { getSchoolTimeZone: async () => 'America/Toronto' },
+    '@/lib/school-time-zone': { getSchoolTimeZone: async () => 'America/Toronto' },
     '@/lib/learner-profile': pure,
-    '@/lib/week-calendar': { todayIn: () => '2026-11-04' },
+    '@/lib/time-zone': { todayIn: () => '2026-11-04' },
     '@/lib/auth/roles': {
       isOperatorRole: (r) => r === 'operator' || r === 'co_operator' || r === 'admin',
       getUserRole: (u) => u?.app_metadata?.role ?? 'teacher_guide',
@@ -93,14 +89,6 @@ const workspace = {
       id: classId,
       name: 'Explorers',
       student_ids: [mine],
-      assignments: [
-        {
-          plan_id: 'p',
-          approach: 'individual',
-          snapshot: { title: 'Math', units: [{ title: 'Counting' }, { title: 'Fractions' }] },
-          overrides: [{ student_id: mine, start_unit: 1, pace: 'Weekly', notes: 'Needs extra time' }],
-        },
-      ],
     },
   ],
 }
@@ -146,43 +134,14 @@ test('a linked family without a primary phone uses the school-entered phone', as
   })
 })
 
-test('only sessions from their own classes that were not cancelled, with the learner record', async () => {
+test('attendance comes from the daily register for this child and school only', async () => {
   const { mod } = load(world(), workspace)
   const profile = await mod.loadLearnerProfile({ id: 'u' }, mine)
-  assert.deepEqual(profile.sessions.map((s) => s.title), ['Fractions'])
-  assert.equal(profile.sessions[0].className, 'Explorers')
-  assert.equal(profile.sessions[0].understanding, 'secure')
-  assert.equal(profile.sessions[0].privateNote, 'Great focus')
-  assert.deepEqual(profile.attendance, { present: 1, late: 0, absent: 0, excused: 0, marked: 1 })
-  assert.equal(profile.age, 8)
-})
-
-test('each session shows the feedback for the student and the update shared with the family', async () => {
-  const { mod } = load(world(), workspace)
-  const profile = await mod.loadLearnerProfile({ id: 'u' }, mine)
+  assert.deepEqual(profile.attendance, { present: 1, late: 1, absent: 0, excused: 0, marked: 2 })
+  assert.deepEqual(profile.classes, [{ id: classId, name: 'Explorers' }])
   assert.equal(profile.firstName, 'Ava')
-  const [session] = profile.sessions
-  assert.equal(session.studentFeedback, 'Well done on fractions')
-  assert.equal(session.sharedWithFamily.body, 'Ava enjoyed fractions today.')
-  assert.ok(!JSON.stringify(profile).includes('Someone else update'))
-})
-
-test('a session without feedback or a shared update shows neither', async () => {
-  const tables = world()
-  tables.learning_records[0].student_feedback = ''
-  tables.family_learning_updates = []
-  const { mod } = load(tables, workspace)
-  const [session] = (await mod.loadLearnerProfile({ id: 'u' }, mine)).sessions
-  assert.equal(session.studentFeedback, '')
-  assert.equal(session.sharedWithFamily, null)
-})
-
-test('the individual plan shows the starting unit, pace and notes', async () => {
-  const { mod } = load(world(), workspace)
-  const profile = await mod.loadLearnerProfile({ id: 'u' }, mine)
-  const plan = profile.classes[0].plans[0]
-  assert.equal(plan.unitTitle, 'Fractions')
-  assert.equal(plan.override.pace, 'Weekly')
+  assert.equal(profile.age, 8)
+  assert.equal('sessions' in profile, false)
 })
 
 test('without a family record the school-entered parent email and phone are used', async () => {
@@ -214,51 +173,4 @@ test('isImageArtifact recognises image filenames, screenshots, and mime types', 
   assert.equal(pure.isImageArtifact('unknown_file', 'image/webp'), true)
   assert.equal(pure.isImageArtifact('worksheet.pdf', 'application/pdf'), false)
   assert.equal(pure.isImageArtifact('grades.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'), false)
-})
-
-test('learner profile collects student work submissions and session activity artifacts', async () => {
-  const tables = world()
-  tables.learning_work = [
-    {
-      id: 'w1',
-      school_id: 's',
-      session_id: 'n1',
-      student_id: mine,
-      response: 'I solved the fraction circle problem!',
-      resources: [
-        { title: 'fractions_screenshot.png', file_id: 'file-123' },
-        { title: 'Working draft link', url: 'https://example.com/draft' },
-      ],
-      submitted_at: '2026-11-02T15:30:00Z',
-    },
-  ]
-  tables.learning_files = [
-    {
-      id: 'file-123',
-      school_id: 's',
-      name: 'fractions_screenshot.png',
-      media_type: 'image/png',
-      bytes: 204800,
-    },
-  ]
-  const { mod } = load(tables, workspace)
-  const profile = await mod.loadLearnerProfile({ id: 'u' }, mine)
-  assert.ok(profile)
-  assert.equal(profile.artifacts.length, 2)
-  
-  const imgArtifact = profile.artifacts.find((a) => a.fileId === 'file-123')
-  assert.ok(imgArtifact)
-  assert.equal(imgArtifact.title, 'fractions_screenshot.png')
-  assert.equal(imgArtifact.isImage, true)
-  assert.equal(imgArtifact.bytes, 204800)
-  assert.equal(imgArtifact.previewUrl, '/api/learning-files/file-123?preview=1')
-  assert.equal(imgArtifact.downloadUrl, '/api/learning-files/file-123')
-  assert.equal(imgArtifact.source, 'student_work')
-  assert.equal(imgArtifact.sessionTitle, 'Fractions')
-  assert.equal(imgArtifact.className, 'Explorers')
-
-  const [session] = profile.sessions
-  assert.ok(session.work)
-  assert.equal(session.work.response, 'I solved the fraction circle problem!')
-  assert.equal(session.work.resources.length, 2)
 })

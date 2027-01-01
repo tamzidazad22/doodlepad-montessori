@@ -6,7 +6,6 @@ export const SCHOOL_MEMBERSHIP_ROLES = [
   'operator',
   'teacher_guide',
   'parent',
-  'student',
 ] as const
 
 export type SchoolMembershipRole = (typeof SCHOOL_MEMBERSHIP_ROLES)[number]
@@ -36,7 +35,6 @@ const ROLE_LABELS: Record<SchoolMembershipRole, string> = {
   operator: 'Operator',
   teacher_guide: 'Teacher / Staff',
   parent: 'Parent / Guardian',
-  student: 'Student',
 }
 
 function unique<T>(values: Array<T | null | undefined>): T[] {
@@ -133,9 +131,6 @@ async function getSchoolOnlyMemberships(
         .in('user_id', userIds)
         .eq('status', 'active')
     : Promise.resolve({ data: [], error: null })
-  const studentAccountsPromise = userIds.length
-    ? admin.from('student_accounts').select('school_id, student_id').in('user_id', userIds)
-    : Promise.resolve({ data: [], error: null })
 
   const results = await Promise.all([
     ownedSchoolsPromise,
@@ -158,34 +153,10 @@ async function getSchoolOnlyMemberships(
       .ilike('email', emailPattern)
       .eq('status', 'active'),
     familiesByUserPromise,
-    studentAccountsPromise,
-    admin
-      .from('students')
-      .select('school_id')
-      .ilike('student_email', emailPattern)
-      .eq('status', 'active'),
   ] as const)
 
   const firstError = results.find((result) => result.error)?.error
   if (firstError) throw firstError
-
-  const studentAccountRows = results[7].data ?? []
-  const accountStudentIds = unique(studentAccountRows.map((account) => account.student_id))
-  const activeAccountSchools = new Set<string>()
-  if (accountStudentIds.length) {
-    const { data: activeStudents, error: activeStudentsError } = await admin
-      .from('students')
-      .select('id, school_id')
-      .in('id', accountStudentIds)
-      .eq('status', 'active')
-    if (activeStudentsError) throw activeStudentsError
-    const activeStudentIds = new Set((activeStudents ?? []).map((student) => student.id))
-    for (const account of studentAccountRows) {
-      if (activeStudentIds.has(account.student_id) && account.school_id) {
-        activeAccountSchools.add(account.school_id)
-      }
-    }
-  }
 
   const seeds = new Map<string, MembershipSeed>()
   addSeeds(
@@ -199,12 +170,6 @@ async function getSchoolOnlyMemberships(
   addSeeds(seeds, results[4].data, 'teacher_guide')
   addSeeds(seeds, results[5].data, 'parent')
   addSeeds(seeds, results[6].data, 'parent')
-  addSeeds(
-    seeds,
-    Array.from(activeAccountSchools, (school_id) => ({ school_id })),
-    'student',
-  )
-  addSeeds(seeds, results[8].data, 'student')
 
   const schoolIds = unique(Array.from(seeds.values(), (membership) => membership.id))
   if (!schoolIds.length) return []

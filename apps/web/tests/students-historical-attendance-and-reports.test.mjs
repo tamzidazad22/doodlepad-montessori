@@ -94,7 +94,7 @@ test('StudentsClient: contains historical attendance controls and database & rep
 })
 
 test('Date navigation logic with addDays', async () => {
-  const { addDays } = await import('../src/lib/week-calendar.ts')
+  const { addDays } = await import('../src/lib/time-zone.ts')
   assert.equal(addDays('2026-11-20', -1), '2026-11-19')
   assert.equal(addDays('2026-11-20', 1), '2026-11-21')
   assert.equal(addDays('2026-03-01', -1), '2026-02-28')

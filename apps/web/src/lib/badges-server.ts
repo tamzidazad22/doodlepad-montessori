@@ -4,7 +4,6 @@ import { getParentFamilyIds } from '@/lib/families-server'
 import { classFilter, isExpired, teacherFilter } from '@/lib/announcements'
 import { getTeacherWorkspace } from '@/lib/portal-server'
 import { literalEmail } from '@/lib/payments'
-import { getStudentProfile, loadStudentAnnouncements } from '@/lib/student-portal'
 import type { Badges, SeenArea } from '@/lib/badges'
 import { isOperatorRole, type UserRole } from '@/lib/auth/roles'
 import { normalizeModuleVisibility } from '@/lib/modules'
@@ -55,7 +54,7 @@ async function parentBadges(admin: SupabaseClient, user: User): Promise<Badges> 
     : { data: [] }
   const classIds = (classRows ?? []).map((c) => c.id as string)
 
-  const [announcements, updates, invoices] = await Promise.all([
+  const [announcements, invoices] = await Promise.all([
     schoolIds.length
       ? admin
           .from('announcements')
@@ -66,13 +65,6 @@ async function parentBadges(admin: SupabaseClient, user: User): Promise<Badges> 
           .gt('created_at', messagesSince)
           .limit(100)
       : { data: [] },
-    childIds.length
-      ? admin
-          .from('family_learning_updates')
-          .select('id', { count: 'exact', head: true })
-          .in('student_id', childIds)
-          .gt('published_at', messagesSince)
-      : { count: 0, error: null },
     billingEnabled
       ? admin
           .from('invoices')
@@ -86,7 +78,7 @@ async function parentBadges(admin: SupabaseClient, user: User): Promise<Badges> 
     (a) => !isExpired(a),
   ).length
   return {
-    messages: newAnnouncements + countOf(updates as { count: number | null; error: unknown }),
+    messages: newAnnouncements,
     billing: countOf(invoices),
   }
 }
@@ -120,19 +112,9 @@ async function teacherBadges(admin: SupabaseClient, user: User): Promise<Badges>
   }
 }
 
-/** Students see how many school announcements are new since they last opened Messages. */
-async function studentBadges(admin: SupabaseClient, user: User): Promise<Badges> {
-  const student = await getStudentProfile(user.id)
-  if (!student) return {}
-  const since = await seenAt(admin, user, 'messages')
-  const items = await loadStudentAnnouncements(admin, student.school_id, 100)
-  return { messages: items.filter((a) => a.created_at > since).length }
-}
-
 export async function loadBadges(admin: SupabaseClient, user: User, role: string): Promise<Badges> {
   if (role === 'teacher_guide') return teacherBadges(admin, user)
   if (role === 'parent') return parentBadges(admin, user)
   if (isOperatorRole(role as UserRole)) return operatorBadges(admin, user)
-  if (role === 'student') return studentBadges(admin, user)
   return {}
 }

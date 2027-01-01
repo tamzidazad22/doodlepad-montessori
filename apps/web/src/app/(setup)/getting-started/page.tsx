@@ -8,7 +8,6 @@ import { loadSetup } from '@/lib/onboarding-server'
 import SetupSchool from '@/components/SetupSchool'
 import FamiliesPage from '@/app/(dashboard)/families/page'
 import StaffPage from '@/app/(dashboard)/staff/page'
-import { CurriculumContent } from '@/app/(dashboard)/curriculum/page'
 import { ClassesContent } from '@/app/(dashboard)/classes/page'
 import { getRequestUser } from '@/lib/auth/request-user'
 import { normalizeModuleVisibility } from '@/lib/modules'
@@ -65,7 +64,6 @@ export default async function GettingStarted({
     redirect(progress.ready ? '/getting-started' : `/getting-started?step=${progress.next}`)
   }
   const needsChild = step?.id === 'families' && progress.activeFamilies > 0 && !step.done
-  const curriculumClass = progress.classesNeedingCurriculum[0]
   const currentGuide = step?.guide
   const childcare = progress.schoolModel === 'childcare'
 
@@ -141,9 +139,7 @@ export default async function GettingStarted({
           <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
             {step.required
               ? `Step ${progress.steps.filter((item) => item.required).indexOf(step) + 1} of ${progress.total}`
-              : step.id === 'curriculum'
-                ? 'Optional curriculum'
-                : 'Optional roster import'}
+              : 'Optional roster import'}
           </p>
           <h2 className="mt-2 text-xl font-semibold">{step.id === 'school' ? 'School details' : step.id === 'teachers' ? 'Add teaching staff' : step.title}</h2>
           <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-500">{step.id === 'teachers' ? 'Add your teaching staff and share invitations when ready. Invitation acceptance can happen later.' : step.description}</p>
@@ -187,9 +183,7 @@ export default async function GettingStarted({
 
           {params.check === '1' && !step.done && !needsChild && (
             <p role="status" className="mt-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
-              {step.id === 'curriculum' && curriculumClass
-                ? `${curriculumClass.name} needs a curriculum. Choose it below, then check progress again.`
-                : 'This step is not ready yet. Check the requirements below, save your changes, then check again.'}
+              This step is not ready yet. Check the requirements below, save your changes, then check again.
             </p>
           )}
           {step.id === 'families' && (
@@ -203,7 +197,7 @@ export default async function GettingStarted({
             >
               {needsChild
                 ? 'Import your student roster or collect details from families using the options below.'
-                : 'You can prepare classes and curriculum before enrolling students. Preview your roster before confirming an import.'}
+                : 'You can prepare classes before enrolling students. Preview your roster before confirming an import.'}
             </p>
           )}
           {step.id === 'teachers' && (
@@ -213,30 +207,6 @@ export default async function GettingStarted({
                 : ''}
               You can assign invited teachers now. They can accept their invitations later.
             </p>
-          )}
-          {step.id === 'curriculum' && (
-            <div className="mt-4 rounded-lg border border-emerald-200 bg-emerald-50/80 p-4 text-sm text-emerald-950 flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <p className="font-semibold text-emerald-900">
-                  Curriculum is optional right now. You can flesh out lesson plans and schedules later.
-                </p>
-                <p className="mt-0.5 text-xs text-emerald-700">
-                  Your classes and rooms are configured. You can choose learning plans now or skip directly to your dashboard.
-                </p>
-              </div>
-              <div className="flex items-center gap-2">
-                {progress.ready ? (
-                  <FinishSchoolSetup label="Skip for now & go to dashboard" />
-                ) : (
-                  <Link
-                    href="/dashboard"
-                    className="inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-white px-3.5 py-2 text-xs font-semibold text-emerald-800 shadow-2xs hover:bg-emerald-100 transition-colors"
-                  >
-                    Skip for now & go to dashboard →
-                  </Link>
-                )}
-              </div>
-            </div>
           )}
           {step.missing.length ? (
             <div className="mt-5 rounded-lg border border-amber-200 bg-amber-50/70 p-4 text-sm text-amber-900">
@@ -267,8 +237,6 @@ export default async function GettingStarted({
                 <FamiliesPage compact bulkOnboarding />
               ) : step.id === 'teachers' ? (
                 <StaffPage compact />
-              ) : step.id === 'curriculum' ? (
-                <CurriculumContent compact />
               ) : step.id === 'class' ? (
                 <ClassesContent compact />
               ) : null}
@@ -304,14 +272,6 @@ export default async function GettingStarted({
             <Link className="text-sm text-slate-500" href="/getting-started">
               {step.id === 'families' ? 'Import later' : 'Save and return to setup'}
             </Link>
-            {step.id === 'curriculum' && (
-              <Link
-                className="text-sm font-medium text-emerald-700 hover:text-emerald-800"
-                href={progress.ready ? '/getting-started' : '/dashboard'}
-              >
-                {progress.ready ? 'Finish setup →' : 'Skip for now & go to dashboard →'}
-              </Link>
-            )}
           </footer>
         </section>
       ) : params.step === 'enrolment' ? (

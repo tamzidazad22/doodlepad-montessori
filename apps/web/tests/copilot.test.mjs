@@ -22,8 +22,6 @@ const tools = loadTypescript(file('src/lib/copilot/tools.ts'), {
 
 const {
   buildDraftInvoicesCard,
-  buildSetupCurriculumCard,
-  buildScheduleSessionCard,
   buildEnrollStudentCard,
   buildDraftFormTemplateCard,
   buildMissingFormsResponse,
@@ -39,14 +37,11 @@ const mockContext = {
   currency: 'USD',
   families: [
     { id: 'fam-1', name: 'Stanford Family', email: 'ed@sage.org' },
-    { id: 'fam-2', name: 'Stone Family', email: 'katelynn@everroot.com' },
+    { id: 'fam-2', name: 'Stone Family', email: 'jordan.stone@example.com' },
   ],
   activeClasses: [
     { id: 'class-1', name: 'Primary Casa (Ages 3–6)' },
     { id: 'class-2', name: 'Foundational Literacy Tutoring (Grades 1–2 Skills)' },
-  ],
-  curriculumPlans: [
-    { id: 'curr-1', name: 'Interdisciplinary Inquiry' },
   ],
   studentsCount: 9,
   invoicesCount: 12,
@@ -122,8 +117,8 @@ test('buildDraftInvoicesCard auto-applies sliding-scale discount from saved Fami
 test('buildDraftInvoicesCard auto-applies state voucher coverage from saved FamilyBillingProfile', () => {
   const serializedProfile = familyBillingProfile.serializeFamilyBillingProfile({
     tier: 'tier_1_full',
-    voucherProgram: 'fl_step_up_pep',
-    voucherCaseNumber: 'PEP-2026-99',
+    voucherProgram: 'ma_eec',
+    voucherCaseNumber: 'EEC-2026-99',
     monthlyVoucherAmount: 500,
   })
 
@@ -152,48 +147,11 @@ test('buildDraftInvoicesCard auto-applies state voucher coverage from saved Fami
   // 1000 - 500 voucher credit = $500 parent due
   assert.equal(card.payload.amount, 500)
   assert.equal(card.payload.voucherAmount, 500)
-  assert.equal(card.payload.voucherProgram, 'fl_step_up_pep')
-  assert.equal(card.payload.voucherReference, 'PEP-2026-99')
-  const voucherEntry = card.breakdown.find((b) => b.label.includes('Florida Step Up') || b.label.includes('PEP'))
-  assert.ok(voucherEntry, 'Breakdown includes Florida Step Up voucher deduction')
+  assert.equal(card.payload.voucherProgram, 'ma_eec')
+  assert.equal(card.payload.voucherReference, 'EEC-2026-99')
+  const voucherEntry = card.breakdown.find((b) => b.label.includes('Massachusetts EEC'))
+  assert.ok(voucherEntry, 'Breakdown includes MA EEC subsidy deduction')
   assert.equal(voucherEntry.value, '-$500.00')
-})
-
-test('buildSetupCurriculumCard provisions inquiry starter structure for Everroot / Sage', () => {
-  const card = buildSetupCurriculumCard(
-    {
-      subjectName: 'Interdisciplinary Inquiry',
-      planTitle: 'Theme: How Energy Shapes Power',
-      unitTitles: ['Inquiry Launch', 'Community Exploration', 'Synthesis Project'],
-    },
-    mockContext,
-  )
-
-  assert.equal(card.type, 'setup_curriculum')
-  assert.equal(card.title, 'Set Up Starter Curriculum Plan')
-  assert.match(card.summary, /Interdisciplinary Inquiry/)
-  assert.equal(card.confirmLabel, 'Create Starter Curriculum')
-  assert.equal(card.payload.subjectName, 'Interdisciplinary Inquiry')
-  assert.equal(card.successHref, '/sessions')
-})
-
-test('buildScheduleSessionCard provisions cross-grade tutoring or homeroom sessions', () => {
-  const card = buildScheduleSessionCard(
-    {
-      classId: 'class-2',
-      activityId: '33333333-3333-4333-8333-333333333333',
-      title: 'Phonemic Awareness & Orton-Gillingham Decode',
-      startsAt: '2026-11-18T14:00:00Z',
-      durationMinutes: 60,
-    },
-    mockContext,
-  )
-
-  assert.equal(card.type, 'schedule_session')
-  assert.equal(card.title, 'Schedule Learning Session')
-  assert.match(card.summary, /Foundational Literacy Tutoring/)
-  assert.equal(card.payload.classId, 'class-2')
-  assert.equal(card.successHref, '/sessions')
 })
 
 test('buildEnrollStudentCard previews student and family details', () => {
@@ -236,7 +194,7 @@ test('buildDraftFormTemplateCard pre-fills a starter parent form template', () =
 
   assert.equal(card.type, 'draft_form_template')
   assert.equal(card.title, 'Draft Parent Form')
-  assert.match(card.summary, /State Childcare Voucher/)
+  assert.match(card.summary, /Childcare Subsidy Split-Pay Authorization/)
   assert.equal(card.confirmLabel, 'Create & Publish Form')
   assert.equal(card.payload.templateId, 'state-voucher-consent')
   assert.ok(Array.isArray(card.payload.fields) && card.payload.fields.length >= 5)
@@ -341,6 +299,6 @@ test('buildConversationalResponse answers unpaid invoices query in natural conve
 
 test('buildConversationalResponse answers parameter change inquiries politely', () => {
   const reply = buildConversationalResponse('change the time please', mockContext)
-  assert.match(reply, /To change the time or details/)
+  assert.match(reply, /Tell me exactly what to change/)
 })
 

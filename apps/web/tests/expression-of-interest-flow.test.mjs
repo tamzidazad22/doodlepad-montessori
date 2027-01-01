@@ -231,6 +231,7 @@ test('one-click clone shares a stripped-down public template and leaves the full
     '@/lib/form-templates': load('src/lib/form-templates.ts'),
     '@/lib/missing-information': load('src/lib/missing-information.ts'),
     '@/lib/enrolment': enrolment,
+    './SendFormDialog': { SendFormDialog: () => null },
   }, {
     window: { location: { origin } },
     navigator: { clipboard: { writeText: async (link) => links.push(link) } },

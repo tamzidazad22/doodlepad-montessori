@@ -48,7 +48,7 @@ export async function admitStudent(
 
   // Auto-provision student login if not already done.
   try {
-    const { autoProvisionStudentAccount } = await import('@/lib/auth/student-login-server')
+    const { autoProvisionStudentAccount } = await import('@/lib/kiosk-pin-accounts-server')
     const { data: existing } = await admin
       .from('student_accounts')
       .select('student_id')

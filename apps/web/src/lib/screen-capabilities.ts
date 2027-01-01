@@ -13,8 +13,9 @@ export interface BillingScreenCapabilities {
   /** Stripe checkout / auto-pay is available; when false the screen is manual-invoicing only. */
   onlinePayments: boolean
   tuitionPlans: boolean
+  /** Childcare subsidies (such as MA EEC) and subsidy split-pay. */
   vouchers: boolean
-  /** Tabs to render, in order. The plans & vouchers tab shows if either capability is on. */
+  /** Tabs to render, in order. The plans & subsidies tab shows if either capability is on. */
   tabs: BillingTabKey[]
 }
 
@@ -22,7 +23,7 @@ export function resolveBillingScreenCapabilities(visibility: unknown): BillingSc
   const v = normalizeModuleVisibility(visibility)
   const onlinePayments = v['billing.online_payments'] !== false
   const tuitionPlans = v['billing.tuition_plans'] !== false
-  const vouchers = v['vouchers.esa_tracking'] !== false
+  const vouchers = v['vouchers.childcare_subsidies'] !== false
   const tabs: BillingTabKey[] = ['invoices', 'receipts']
   if (tuitionPlans || vouchers) tabs.push('tuition_plans')
   return { onlinePayments, tuitionPlans, vouchers, tabs }

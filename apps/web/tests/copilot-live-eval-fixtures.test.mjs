@@ -14,36 +14,6 @@ const libs = loadPureLibs()
 const lookup = libs.lookup
 const script = fileURLToPath(new URL('../../../scripts/copilot-live-eval.mjs', import.meta.url))
 
-test('every activity assigned to its class passes the same rule list_activities uses, and stale ones do not', () => {
-  const t = makeTables()
-  const schedulable = (cls) =>
-    t.learning_activities.filter((a) => a.school_id === SCHOOL_ID && !a.archived && lookup.assignmentForActivity(cls.assignments, a))
-  const titles = (id) => schedulable(t.school_classes.find((c) => c.id === id)).map((a) => a.title).sort()
-  assert.deepEqual(titles(IDS.maker), ['Build a Lever', 'Inquiry Science'])
-  assert.deepEqual(titles(IDS.explorers), ['Number Hunt', 'Shape Safari'])
-  assert.deepEqual(titles(IDS.garden), [])
-  assert.ok(!titles(IDS.maker).includes('Volcano Lab'), 'the stale activity must not be schedulable')
-  assert.ok(!titles(IDS.explorers).includes('Inquiry Science'), 'activities of another class plan are not schedulable')
-})
-
-test('the fake school has sessions in the past and future, one conflict and a class with no sessions', () => {
-  const t = makeTables()
-  const classes = t.school_classes.filter((c) => c.school_id === SCHOOL_ID)
-  const live = t.learning_sessions.filter((s) => s.school_id === SCHOOL_ID && s.status !== 'cancelled')
-  const now = FIXED_NOW.getTime()
-  assert.ok(live.some((s) => Date.parse(s.starts_at) < now) && live.some((s) => Date.parse(s.starts_at) > now))
-  assert.ok(classes.some((c) => !t.learning_sessions.some((s) => s.class_id === c.id)), 'one class has no sessions at all')
-  const sessions = live.map((s) => ({ id: s.id, classId: s.class_id, className: '', activityTitle: '', guideIds: s.guide_ids, studentIds: s.student_ids, startsAt: s.starts_at, endsAt: s.ends_at, status: s.status }))
-  const conflicts = libs.reportData.detectConflicts(sessions)
-  assert.ok(conflicts.some((c) => c.kind === 'guide' && c.personId === IDS.okafor), 'Mr Okafor is double-booked')
-  // The conflict is next week (Mon 23 to Sun 29), not this week.
-  const byId = new Map(sessions.map((s) => [s.id, s]))
-  for (const c of conflicts) {
-    for (const id of c.sessionIds) assert.ok(byId.get(id).startsAt >= local('2026-11-23', '00:00') && byId.get(id).startsAt < local('2026-11-30', '00:00'))
-  }
-  assert.equal(new Date(local('2026-11-24', '10:00')).getUTCDay(), 2, 'next Tuesday is a Tuesday')
-})
-
 test('the fake clock is a Wednesday morning in the school time zone', () => {
   const parts = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Toronto', weekday: 'long', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(FIXED_NOW)
   assert.match(parts, /Wednesday.*09:30/)
@@ -129,10 +99,14 @@ test('case ids are unique and every case has a group, role, prompt and expectati
   for (const group of GROUPS) assert.ok(GOLDEN.some((g) => g.group === group), `group ${group} has cases`)
 })
 
-test('the demo cases cover create class, schedule, add child, add students, report, schedule summary and staff hours', () => {
+test('the demo cases cover create class, add child, add students, report and staff hours', () => {
   const text = JSON.stringify(GOLDEN.map((g) => [g.expect.card, g.expect.tools]))
-  for (const needle of ['create_class', 'schedule_session', 'add_child_to_family', 'add_students_to_class', 'child_report', 'summarize_schedule', 'summarize_payroll_hours']) {
+  for (const needle of ['create_class', 'add_child_to_family', 'add_students_to_class', 'child_report', 'summarize_payroll_hours']) {
     assert.ok(text.includes(needle), needle)
+  }
+  // Session scheduling and curriculum setup were removed with the microschool features.
+  for (const removed of ['schedule_session', 'summarize_schedule', 'setup_curriculum', 'list_activities', 'list_curriculum_plans']) {
+    assert.ok(!text.includes(removed), removed)
   }
   assert.ok(GOLDEN.filter((g) => g.demo).length >= 20)
   assert.ok(GOLDEN.some((g) => g.history), 'a follow-up case uses history')
@@ -157,6 +131,6 @@ test('the eval script skips with exit 0 and no network call when GEMINI_API_KEY 
   assert.match(run.stdout, /no network call was made/)
   const list = spawnSync(process.execPath, [script, '--list', '--demo'], { env, encoding: 'utf8', timeout: 20000 })
   assert.equal(list.status, 0, list.stderr)
-  assert.match(list.stdout, /cfg-schedule-session/)
+  assert.match(list.stdout, /cfg-create-class/)
   assert.ok(!/op-invoice-rahman/.test(list.stdout))
 })

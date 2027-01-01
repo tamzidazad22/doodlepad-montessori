@@ -6,8 +6,8 @@ const path = (p) => fileURLToPath(new URL(`../${p}`, import.meta.url))
 
 const families = loadTypescript(path('src/lib/families.ts'))
 const kb = loadTypescript(path('src/lib/kiosk-badges.ts'))
-const login = loadTypescript(path('src/lib/auth/student-login.ts'))
-const serverLogin = loadTypescript(path('src/lib/auth/student-login-server.ts'))
+const login = loadTypescript(path('src/lib/kiosk-pin-accounts.ts'))
+const serverLogin = loadTypescript(path('src/lib/kiosk-pin-accounts-server.ts'))
 
 test('sanitizeCreatedBy sanitizes non-UUID inputs to null and preserves valid UUIDs', () => {
   const { sanitizeCreatedBy } = serverLogin

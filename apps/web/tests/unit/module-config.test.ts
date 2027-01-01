@@ -36,7 +36,7 @@ test('module master off disables every submodule; on enables them all', () => {
   const off = c.toggleModule(m.ARCHETYPE_PRESETS.microschool, 'tuition_billing', false).visibility
   for (const k of c.submodulesOfModule('tuition_billing')) assert.equal(off[k], false)
   assert.equal(off.billing, false)
-  assert.equal(off['vouchers.esa_tracking'], false) // depended on invoicing
+  assert.equal(off['vouchers.childcare_subsidies'], false) // depended on invoicing
   const back = c.toggleModule(off, 'tuition_billing', true).visibility
   for (const k of c.submodulesOfModule('tuition_billing')) assert.equal(back[k], true)
 })

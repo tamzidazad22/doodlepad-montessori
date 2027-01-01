@@ -40,13 +40,13 @@ export const SHOWCASE_FEATURES: ShowcaseFeature[] = [
   {
     id: 'billing',
     number: '02',
-    tabLabel: '02 Billing & ESA',
+    tabLabel: '02 Billing & Subsidies',
     shortLabel: 'Billing',
     route: '/billing',
     pageTitle: 'Invoicing & Tuition Plans',
     pageDescription: 'Tuition, discounts, and state funds reconciled.',
     valueRibbon:
-      '1-click monthly billing. Automatic Step Up / ESA voucher deductions and parent receipts.',
+      '1-click monthly billing. Automatic childcare subsidy deductions and parent receipts.',
     sidebarLabel: 'Tuition & Invoices',
     accent: 'blue',
   },

@@ -68,7 +68,6 @@ const ROLE_DOTS: Record<PlatformRole, string> = {
   school_admin: 'bg-emerald-500',
   teacher: 'bg-teal-500',
   parent: 'bg-amber-500',
-  student: 'bg-indigo-500',
 }
 
 
@@ -99,7 +98,7 @@ function AdminContent() {
 
   // Edit User modal state
   const [editingUser, setEditingUser] = useState<UserRecord | null>(null)
-  const [editRole, setEditRole] = useState<PlatformRole>('student')
+  const [editRole, setEditRole] = useState<PlatformRole>('parent')
   const [editSchoolId, setEditSchoolId] = useState<string>('')
   const [editFullName, setEditFullName] = useState<string>('')
   const [editPermissions, setEditPermissions] = useState<string[]>([])
@@ -650,7 +649,6 @@ function AdminContent() {
                       school_admin: 'border-emerald-200 bg-emerald-50 text-emerald-800',
                       teacher: 'border-teal-200 bg-teal-50 text-teal-800',
                       parent: 'border-amber-200 bg-amber-50 text-amber-800',
-                      student: 'border-indigo-200 bg-indigo-50 text-indigo-800',
                     }
 
                     return (

@@ -13,7 +13,6 @@ import {
   Briefcase,
   Layers,
   ChevronRight,
-  Filter,
 } from 'lucide-react'
 
 export type DirectoryFamily = {
@@ -23,8 +22,6 @@ export type DirectoryFamily = {
   gradeLevel?: string | null
   className?: string | null
   classId?: string | null
-  programId?: string | null
-  programName?: string | null
   parentName: string
   email: string
   phone?: string | null
@@ -44,20 +41,13 @@ export type DirectoryStaff = {
   role: string
   title?: string | null
   status: string
-  classes: Array<{ id: string; name: string; programId?: string | null; programName?: string | null }>
+  classes: Array<{ id: string; name: string }>
   userId?: string | null
-}
-
-export type DirectoryProgram = {
-  id: string
-  name: string
 }
 
 interface Props {
   families: DirectoryFamily[]
   staff: DirectoryStaff[]
-  programs: DirectoryProgram[]
-  isMultiProgramEnabled: boolean
 }
 
 type SegmentTab = 'all' | 'families' | 'staff'
@@ -65,25 +55,17 @@ type SegmentTab = 'all' | 'families' | 'staff'
 export default function ContactDirectory({
   families,
   staff,
-  programs,
-  isMultiProgramEnabled,
 }: Props) {
   const uid = useId()
   const [search, setSearch] = useState('')
-  const [selectedProgramId, setSelectedProgramId] = useState<string>('all')
   const [activeTab, setActiveTab] = useState<SegmentTab>('all')
 
   // Normalise search query
   const query = search.trim().toLowerCase()
 
-  // Filter families by program and search
+  // Filter families by search
   const filteredFamilies = useMemo(() => {
     return families.filter((f) => {
-      // Program filter
-      if (selectedProgramId !== 'all') {
-        if (f.programId !== selectedProgramId) return false
-      }
-
       // Search filter
       if (!query) return true
 
@@ -99,7 +81,6 @@ export default function ContactDirectory({
         (f.emergencyContactPhone || '').replace(/\D/g, '').includes(query.replace(/\D/g, ''))
       const classMatch = (f.className || '').toLowerCase().includes(query)
       const gradeMatch = (f.gradeLevel || '').toLowerCase().includes(query)
-      const programMatch = (f.programName || '').toLowerCase().includes(query)
 
       return (
         studentMatch ||
@@ -111,21 +92,14 @@ export default function ContactDirectory({
         secondaryPhoneMatch ||
         emergencyMatch ||
         classMatch ||
-        gradeMatch ||
-        programMatch
+        gradeMatch
       )
     })
-  }, [families, selectedProgramId, query])
+  }, [families, query])
 
-  // Filter staff by program and search
+  // Filter staff by search
   const filteredStaff = useMemo(() => {
     return staff.filter((s) => {
-      // Program filter
-      if (selectedProgramId !== 'all') {
-        const hasProgramClass = s.classes.some((c) => c.programId === selectedProgramId)
-        if (!hasProgramClass) return false
-      }
-
       // Search filter
       if (!query) return true
 
@@ -134,18 +108,14 @@ export default function ContactDirectory({
       const phoneMatch = (s.phone || '').replace(/\D/g, '').includes(query.replace(/\D/g, ''))
       const titleMatch = (s.title || '').toLowerCase().includes(query)
       const roleMatch = s.role.toLowerCase().includes(query)
-      const classMatch = s.classes.some(
-        (c) =>
-          c.name.toLowerCase().includes(query) ||
-          (c.programName || '').toLowerCase().includes(query)
-      )
+      const classMatch = s.classes.some((c) => c.name.toLowerCase().includes(query))
 
       return nameMatch || emailMatch || phoneMatch || titleMatch || roleMatch || classMatch
     })
-  }, [staff, selectedProgramId, query])
+  }, [staff, query])
 
   const totalFilteredCount = filteredFamilies.length + filteredStaff.length
-  const hasFiltersActive = query.length > 0 || selectedProgramId !== 'all'
+  const hasFiltersActive = query.length > 0
 
   return (
     <div className="space-y-5 font-[var(--font-jakarta)]">
@@ -177,29 +147,6 @@ export default function ContactDirectory({
             </button>
           )}
         </div>
-
-        {/* Multi-Program Filter Dropdown (ONLY shown when multi-program is enabled) */}
-        {isMultiProgramEnabled && (
-          <div className="flex items-center gap-2 sm:w-auto">
-            <Filter className="h-4 w-4 text-slate-400 shrink-0" aria-hidden="true" />
-            <label htmlFor={`${uid}-program-select`} className="sr-only">
-              Filter by program
-            </label>
-            <select
-              id={`${uid}-program-select`}
-              value={selectedProgramId}
-              onChange={(e) => setSelectedProgramId(e.target.value)}
-              className="w-full sm:w-48 rounded-[7px] border border-[#CBD5E1] bg-white px-3 py-2 text-xs font-semibold text-[#0F172A] focus-visible:border-[#0F172A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#10B981]"
-            >
-              <option value="all">All Programs</option>
-              {programs.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
-          </div>
-        )}
       </div>
 
       {/* Segment Filter Tabs */}
@@ -282,7 +229,7 @@ export default function ContactDirectory({
           <h3 className="mt-3 text-base font-bold text-[#0F172A]">No contacts found</h3>
           <p className="mt-1 text-sm text-[#64748B]">
             {hasFiltersActive
-              ? 'No contacts match your current search criteria or program filter.'
+              ? 'No contacts match your current search.'
               : 'There are no active contacts in this directory segment.'}
           </p>
           {hasFiltersActive && (
@@ -290,7 +237,6 @@ export default function ContactDirectory({
               type="button"
               onClick={() => {
                 setSearch('')
-                setSelectedProgramId('all')
               }}
               className="mt-4 inline-flex items-center gap-1.5 rounded-[7px] border border-[#0F172A] bg-white px-3 py-1.5 text-xs font-semibold text-[#0F172A] hover:bg-slate-50"
             >
@@ -340,12 +286,6 @@ export default function ContactDirectory({
                             )}
                           </div>
                         </div>
-
-                        {family.programName && (
-                          <span className="shrink-0 rounded-[5px] border border-[#10B981]/30 bg-[#ECFDF5] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#0E9E72]">
-                            {family.programName}
-                          </span>
-                        )}
                       </div>
 
                       {/* Parent / Guardian Contact Details */}
@@ -491,11 +431,11 @@ export default function ContactDirectory({
                         )}
                       </div>
 
-                      {/* Assigned Classrooms / Programs */}
+                      {/* Assigned Classrooms */}
                       {member.classes.length > 0 && (
                         <div className="border-t border-dashed border-slate-100 pt-2">
                           <p className="text-[11px] font-semibold text-slate-500 mb-1">
-                            Classrooms / Cohorts:
+                            Classrooms:
                           </p>
                           <div className="flex flex-wrap gap-1">
                             {member.classes.map((cls) => (
@@ -504,11 +444,6 @@ export default function ContactDirectory({
                                 className="inline-flex items-center gap-1 rounded-[4px] border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[11px] font-medium text-[#0F172A]"
                               >
                                 {cls.name}
-                                {cls.programName && (
-                                  <span className="text-[10px] text-slate-400">
-                                    ({cls.programName})
-                                  </span>
-                                )}
                               </span>
                             ))}
                           </div>

@@ -1,56 +1,30 @@
-# Doodlepad Microschool OS — Session Handover Notes
-*Generated: 2026-12-14 | Commit: 2c8ed9e | Deployment: Production Live*
+# Doodlepad Montessori — Session Handover Notes
 
----
+*Short notes for whoever picks up the work next. Architecture: [`HANDOVER.md`](HANDOVER.md).
+Plan: [`ROADMAP.md`](ROADMAP.md).*
 
-## 1. Deployment & Working Tree Status
-- **Commit**: `2c8ed9e` (`fix(whiteboard): preserve push_mode, clear feedback on overwrite, and prevent student autosave echo`)
-- **Git Branch**: `origin/main` (Pushed to GitHub, automated Vercel production deployment)
-- **TypeScript Compilation**: Clean (`npx tsc --noEmit` exits with 0 errors)
-- **Live Production URL**: [https://school.doodlepad.ai](https://school.doodlepad.ai) (Vercel automatic deployment)
+## Where things stand
 
----
+- The repo is being turned from the microschool product into a Montessori-only (ages 0-6)
+  school-operations product. Phase 0 removes microschool and campus features.
+- Phase 0 work happens on `refactor/phase-0-remove-legacy`, one commit per ticket, in three
+  parallel tracks that merge back into it:
+  - Track A: P0-1 campus programs
+  - Track B: P0-2 student portal and role, P0-3 assignments / whiteboard, P0-4 gradebook
+  - Track C: P0-6 ESA vouchers, P0-7 hardcoded customer data, P0-9 docs
+  - Then P0-5 microschool curriculum and sessions, P0-8 modules / nav / copilot, P0-10 tests and
+    the 2.0.0 version bump.
+- Baseline before any removal: [`docs/montessori/phase-0-baseline.md`](docs/montessori/phase-0-baseline.md).
 
-## 2. Key Completed Features & Fixes in Recent Sprints
+## Rules that matter right now
 
-1. **Whiteboard "Fresh Start / Overwrite" Slate Push Fix**:
-   - Fixed `BoardDoc` and `deserializeBoard()` in `apps/web/src/lib/whiteboard.ts` to retain `push_mode?: 'merge' | 'overwrite'`. Previously, `deserializeBoard` stripped `push_mode`, causing student clients to reject overwrite commands and autosave old dirty strokes back over the teacher's push.
-   - Fixed `apps/web/src/app/api/whiteboard/push/route.ts` to delete existing teacher feedback notes (`kind: 'feedback'`) when `mode === 'overwrite'`.
-   - Fixed `apps/web/src/app/(dashboard)/whiteboard/WhiteboardClient.tsx` to:
-     - Optimistically clear `feedback` and update `studentBoards` in the Studio live grid view immediately on push success.
-     - Reset student history (`hist`), set `dirty.current = false`, cancel pending in-flight autosave timers, and update background/templates cleanly when `mine.push_mode === 'overwrite'`.
-   - Added unit test suite `whiteboard-push-slates.test.mjs` (35 passing tests).
+- No database migrations or table drops in Phase 0. Removed features leave their tables in place.
+- No deploys, no pushes, no PRs unless the user asks. Commit verified work on a topic branch.
+- Shared surfaces (`modules.ts`, navigation, layouts, schema, auth) need the blast-radius briefing
+  and human approval from `AGENTS.md`. Removing the `student` role (P0-2) needs explicit approval.
+- Keep the MA EEC childcare subsidy and split-pay working. ESA school-choice programs are gone.
 
-2. **Complete Attempt History with Timestamps**:
-   - Implemented in **SpeedGrader** (`AssignmentsClient.tsx`) and **Student Review** (`AssignmentReview.tsx`).
-   - Guides and students can browse previous attempts with full submission timestamps, score history, and feedback provenance.
+## Remember for Phase 1
 
-2. **Multi-Media Coexistence**:
-   - Voice memos and camera video submissions now co-exist cleanly without overwriting or clearing one another (`StudentAssignmentSlate.tsx`, `AssignmentsClient.tsx`).
-
-3. **Submission Medium Gating**:
-   - Enforced allowed submission mediums (text, drawing/slate, voice, video, file upload) on the student assignment submission modal based on teacher configuration.
-
-4. **Due Time Picker in Assignment Builder**:
-   - Teachers can now specify both date and exact deadline time in the assignment creation and edit workflow.
-
-5. **1-Attempt Submission Restriction & Student Locking**:
-   - Locked assignments properly prevent re-submissions once the attempt limit is reached, giving clear feedback states in the student UI.
-
-6. **DatePicker Popover Portal with Auto-Flip Collision Detection**:
-   - Resolved cutoff/overflow issues inside modals and drawers by rendering the date picker popover via a React portal with viewport collision detection and auto-flip.
-
-7. **Whiteboard Push-to-Slates Overwrite Canvas Clear**:
-   - Whiteboard push-to-slates properly handles target slate clearing and synchronization without corrupting preexisting vectors.
-
-8. **Broken Annotated Image Vector Fallback**:
-   - `<MiniBoard>` gracefully renders vector paths even if underlying background/annotated image assets fail to load or resolve.
-
----
-
-## 3. Architecture & Operational Guidelines
-- **Project Root**: `/Users/tamzidazad/Documents/Codebases/doodlepad-microschool`
-- **Scrum Master Protocol**: Technical PM / Scrum Master orchestrates architecture, specifications, acceptance criteria, and quality checks. Implementation tasks are delegated to worker agents (Codex / Claude / internal subagents).
-- **Verification Commands**:
-  - `pnpm --filter @doodlepad/web exec tsc --noEmit`
-  - `pnpm test`
+- Admin school creation at `/admin/schools` throws an error, and the creation flow must be
+  redesigned for Montessori-only schools.

@@ -23,13 +23,10 @@ const tools = loadTypescript(file('src/lib/copilot/tools.ts'), {
 
 const {
   isExplicitActionRequest,
-  extractScheduleParameters,
   extractInvoiceParameters,
   extractEnrollParameters,
-  buildScheduleSessionCard,
   buildDraftInvoicesCard,
   prepareCopilotEnrollment,
-  buildSetupCurriculumCard,
   buildDraftFormTemplateCard,
   buildConversationalResponse,
   cleanConversationalText,
@@ -47,9 +44,6 @@ const mockSchoolContext = {
   activeClasses: [
     { id: 'class-1', name: 'Primary Casa (Ages 3–6)', studentIds: ['s1'], guideIds: ['g1'] },
     { id: 'class-2', name: 'Elementary Studio (Grades 1–5)', studentIds: ['s2'], guideIds: ['g2'] },
-  ],
-  curriculumPlans: [
-    { id: 'curr-1', title: 'Hands-on Science & Maker Studio', subjectId: 'sci', units: ['Kinetic Energy'] },
   ],
   studentsCount: 14,
   invoicesCount: 8,
@@ -130,29 +124,11 @@ test('conversational inquiry "How do I test student login?" explains student acc
 // 2. Explicit action requests: Card proposed with extracted custom parameters
 // ---------------------------------------------------------------------------
 
-test('explicit command "Schedule a Science Workshop for Primary Casa on Tuesday at 10 AM" extracts custom parameters', () => {
-  const command = 'Schedule a Science Workshop for Primary Casa on Tuesday at 10 AM'
-  const check = isExplicitActionRequest(command)
-  assert.equal(check.isAction, true)
-  assert.equal(check.actionType, 'schedule_session')
-
-  const params = extractScheduleParameters(command, mockSchoolContext)
-  assert.equal(params.title, 'Science Workshop')
-  assert.equal(params.classId, 'class-1')
-  assert.equal(params.className, 'Primary Casa (Ages 3–6)')
-
-  const scheduledDate = new Date(params.startsAt)
-  // Tuesday is day index 2
-  assert.equal(scheduledDate.getDay(), 2, 'Scheduled date should be Tuesday')
-  assert.equal(scheduledDate.getHours(), 10, 'Scheduled hour should be 10 AM')
-
-  assert.equal(buildScheduleSessionCard(params, mockSchoolContext), undefined)
-  const card = buildScheduleSessionCard({ ...params, activityId: '33333333-3333-4333-8333-333333333333' }, mockSchoolContext)
-  assert.equal(card.type, 'schedule_session')
-  assert.equal(card.title, 'Schedule Learning Session')
-  assert.match(card.summary, /Primary Casa/)
-  assert.equal(card.payload.classId, 'class-1')
-  assert.equal(card.payload.title, 'Science Workshop')
+test('session scheduling and starter curriculum commands are no longer actions (both features were removed)', () => {
+  for (const command of ['Schedule a Science Workshop for Primary Casa on Tuesday at 10 AM', 'Set up starter curriculum']) {
+    const check = isExplicitActionRequest(command)
+    assert.equal(check.isAction, false, command)
+  }
 })
 
 test('explicit command "Draft monthly tuition with 20% sliding scale and EEC voucher" extracts custom parameters', () => {
@@ -228,16 +204,6 @@ test('enrollment confirmation rejects missing names and reserved example address
   }
 })
 
-test('explicit command "Set up starter curriculum" triggers setup_curriculum action', () => {
-  const command = 'Set up starter curriculum'
-  const check = isExplicitActionRequest(command)
-  assert.equal(check.isAction, true)
-  assert.equal(check.actionType, 'setup_curriculum')
-
-  const card = buildSetupCurriculumCard({}, mockSchoolContext)
-  assert.equal(card.type, 'setup_curriculum')
-})
-
 test('explicit command "Draft form template for field trip waiver" triggers draft_form_template action', () => {
   const command = 'Draft form template for field trip waiver'
   const check = isExplicitActionRequest(command)
@@ -268,16 +234,16 @@ test('cleanConversationalText removes markdown headers, bolding, and any rogue c
 
 test('buildConversationalResponse explains active action card on follow-up question', () => {
   const activeCard = {
-    id: 'schedule_session',
-    type: 'schedule_session',
-    title: 'Schedule Learning Session',
-    summary: 'Science Workshop · Tuesday 10:00 AM',
-    confirmLabel: 'Confirm & Schedule Session',
+    id: 'draft_invoices',
+    type: 'draft_invoices',
+    title: 'Draft Tuition Invoices',
+    summary: 'Monthly tuition for the Lin family',
+    confirmLabel: 'Confirm & Send Invoices',
   }
 
   const reply = buildConversationalResponse('What does this do?', mockSchoolContext, activeCard)
-  assert.match(reply, /learning session scheduling card/i)
-  assert.match(reply, /Confirm & Schedule Session/i)
+  assert.match(reply, /draft to issue tuition invoices/i)
+  assert.match(reply, /Confirm & Send Invoices/i)
 })
 
 // ---------------------------------------------------------------------------
@@ -338,12 +304,12 @@ test('buildConversationalResponse catch-all fallback is collaborative and role-a
   const query = 'I am reflecting on our philosophy and community vibes'
   
   const opReply = buildConversationalResponse(query, mockSchoolContext, undefined, undefined, 'operator')
-  assert.equal(opReply, "I'm here to partner with you on running Doodlepad Innovation Microschool. We can check tuition and vouchers, review licensing readiness, or plan upcoming sessions. What would you like to tackle?")
+  assert.equal(opReply, "I'm here to partner with you on running Doodlepad Innovation Microschool. We can check tuition and subsidies, review licensing readiness, or follow up on missing forms. What would you like to tackle?")
   assert.doesNotMatch(opReply, /Here is a quick overview/i)
   assert.doesNotMatch(opReply, /unpaid invoice/i)
 
   const teacherReply = buildConversationalResponse(query, mockSchoolContext, undefined, undefined, 'teacher_guide')
-  assert.equal(teacherReply, "I'm here to support your teaching studio at Doodlepad Innovation Microschool. We can brainstorm hands-on project ideas, draft family updates, or organize upcoming sessions. What's on your mind?")
+  assert.equal(teacherReply, "I'm here to support your teaching studio at Doodlepad Innovation Microschool. We can brainstorm hands-on activity ideas, draft family updates, or review a child's progress. What's on your mind?")
   assert.doesNotMatch(teacherReply, /Here is a quick overview/i)
   assert.doesNotMatch(teacherReply, /unpaid invoice/i)
 })

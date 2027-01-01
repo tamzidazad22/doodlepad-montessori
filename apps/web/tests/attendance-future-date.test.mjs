@@ -136,11 +136,8 @@ function setupAttendancePost({ role = 'operator', existing = [] } = {}) {
       getTeacherWorkspace: async () => ({ schoolId, studentIds: ['student-1', 'student-2'] }),
     },
     '@/lib/attendance-timeclock': timeclock,
-    '@/lib/learning-workflow': loadTypescript(sourceFile('lib/learning-workflow.ts'), {
-      './curriculum': loadLibrary('curriculum'),
-    }),
     '@/lib/advance-absences': loadLibrary('advance-absences'),
-    '@/lib/week-calendar': loadLibrary('week-calendar'),
+    '@/lib/time-zone': loadLibrary('time-zone'),
   })
 
   const post = (body) => POST(new Request('https://doodlepad.test/api/attendance', {

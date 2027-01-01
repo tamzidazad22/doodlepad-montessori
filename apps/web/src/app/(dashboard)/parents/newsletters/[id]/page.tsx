@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation'
 import { PortalPage } from '@/components/portal/PortalPage'
 import { getParentBase } from '@/lib/parent-portal-server'
 import { loadParentNewsletter } from '@/lib/parent-newsletters-server'
-import { formatRange } from '@/lib/week-calendar'
+import { formatRange } from '@/lib/time-zone'
 import { RichContentRenderer } from '@/components/ui/RichContentRenderer'
 
 // Sections are shown as plain text (white-space: pre-wrap). Nothing from a newsletter is ever injected as HTML.

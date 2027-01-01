@@ -6,7 +6,6 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import InviteActions from '@/components/InviteActions'
-import StudentLoginPanel from '@/components/StudentLoginPanel'
 import { GRADE_OPTIONS, childName, type FamilyChild, type FamilyView, type UnassignedStudent } from '@/lib/families'
 import { admissionFeeFor, formatMoney, gradeChoiceLabel, matchGrade, type GradeChoice } from '@/lib/grades'
 import { Textarea } from '@/components/ui/textarea'
@@ -137,7 +136,7 @@ function ChildFields({
 }
 
 /**
- * One family: the parent, their children and each child's login. The school and the parent use the
+ * One family: the parent, their children and each child's kiosk PIN. The school and the parent use the
  * same component; `actor` only changes what the parent is not allowed to do (change the email).
  */
 export default function FamilyManager({
@@ -160,7 +159,6 @@ export default function FamilyManager({
 }) {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const [loginFor, setLoginFor] = useState<string | null>(null)
   const [editingFamily, setEditingFamily] = useState(false)
   const [familyForm, setFamilyForm] = useState({
     name: '',
@@ -364,19 +362,19 @@ export default function FamilyManager({
                     {child.admission !== 'pending_payment' && (
                       child.username ? (
                         <span className="ml-1 inline-flex items-center gap-1">
-                          <span>· Login: <strong>{child.username}</strong> · PIN: <strong>{(child as { pinHint?: string | null }).pinHint || '----'}</strong></span>
+                          <span>· Kiosk PIN: <strong>{(child as { pinHint?: string | null }).pinHint || '----'}</strong></span>
                           <button
                             type="button"
                             className="ml-1 rounded px-1 py-0.5 text-xs font-medium text-[var(--navy)] hover:bg-[var(--bg-soft)]"
                             onClick={() => {
-                              void navigator.clipboard.writeText(`${child.username} / ${(child as { pinHint?: string | null }).pinHint || ''}`)
+                              void navigator.clipboard.writeText((child as { pinHint?: string | null }).pinHint || '')
                             }}
-                            title="Copy login details"
+                            title="Copy kiosk PIN"
                           >
                             Copy
                           </button>
                         </span>
-                      ) : ' · no login yet'
+                      ) : ' · no kiosk PIN yet'
                     )}
                   </p>
                   {child.admission === 'pending_payment' && (
@@ -409,16 +407,7 @@ export default function FamilyManager({
                         Admit without payment
                       </Button>
                     )
-                  ) : (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      aria-expanded={loginFor === child.id}
-                      onClick={() => setLoginFor(loginFor === child.id ? null : child.id)}
-                    >
-                      Login
-                    </Button>
-                  )}
+                  ) : null}
                   <Button variant="outline" size="sm" onClick={() => openChild(child)}>
                     Edit
                   </Button>
@@ -432,15 +421,6 @@ export default function FamilyManager({
                   </Button>
                 </div>
               </div>
-              {loginFor === child.id && (
-                <div className="mt-3">
-                  <StudentLoginPanel
-                    studentId={child.id}
-                    name={child.first_name}
-                    onChanged={() => send(base, 'GET').then(() => undefined)}
-                  />
-                </div>
-              )}
             </li>
           ))}
         </ul>

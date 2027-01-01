@@ -172,9 +172,9 @@ test('teacher is never offered operator tools', async () => {
 test('no model configured uses the offline fallback through the same part types', async () => {
   const route = loadCopilotStreamRoute({ admin: makeAdmin(), user: operator, model: null })
   await withWarnings(async (warnings) => {
-    const chunks = await readSse(await post(route, { message: 'Set up starter curriculum' }))
+    const chunks = await readSse(await post(route, { message: 'Draft form template for field trip waiver' }))
     assert.equal(count(chunks, 'data-actionCard'), 1)
-    assert.equal(chunks.find((c) => c.type === 'data-actionCard').data.type, 'setup_curriculum')
+    assert.equal(chunks.find((c) => c.type === 'data-actionCard').data.type, 'draft_form_template')
     assert.ok(chunks.find((c) => c.type === 'data-reply').data.text.length > 0)
     assert.equal(types(chunks).at(-1), 'finish')
     assert.equal(count(chunks, 'finish'), 1)

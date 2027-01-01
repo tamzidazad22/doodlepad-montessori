@@ -122,16 +122,16 @@ export const STARTER_FORM_TEMPLATES: StarterFormTemplate[] = [
   },
   {
     id: 'state-voucher-consent',
-    title: 'State Childcare Voucher / ESA Split-Pay Authorization',
+    title: 'Childcare Subsidy Split-Pay Authorization',
     description:
-      'Authorizes the school to bill a state program (MA EEC / FL Step Up PEP) directly while the family pays only the remaining copay.',
+      'Authorizes the school to bill a childcare subsidy program (such as MA EEC) directly while the family pays only the remaining copay.',
     category: 'billing',
     fields: [
       'Student full name',
       'Parent / guardian name',
-      'Voucher / ESA program (MA EEC, FL Step Up PEP, FL FES-UA, or Other)',
+      'Childcare subsidy program (MA EEC or Other)',
       'Case or authorization reference number',
-      'Authorized monthly voucher / ESA amount',
+      'Authorized monthly subsidy amount',
       'I authorize the school to submit split-pay remittance claims on my behalf (type "I authorize")',
       'Parent / guardian signature & date',
     ],

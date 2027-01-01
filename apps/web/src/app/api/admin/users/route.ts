@@ -13,6 +13,7 @@ import {
   canActorEditTarget,
   canActorAssignRole,
 } from '@/lib/role-hierarchy'
+import { isRetiredStudentAccount } from '@/lib/auth/roles'
 
 const USER_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -103,11 +104,12 @@ export function resolveUserContext(
     role = 'parent'
     schoolId = familyRow.school_id
   } else if (accountRow || studentRow) {
-    role = 'student'
+    // Retired student logins and hidden kiosk PIN identities rank as the lowest role.
+    role = 'parent'
     schoolId = accountRow?.school_id || studentRow?.school_id || null
   } else {
-    // Default fallback based on hierarchy
-    role = 'student'
+    // Default fallback: lowest rank in the hierarchy
+    role = 'parent'
   }
 
   return {
@@ -151,7 +153,12 @@ export async function GET() {
     schoolId: null,
   }
 
-  const enriched = users.map((u) => {
+  // Hidden kiosk PIN identities (student_accounts) are not people who sign in, so they are not listed.
+  const kioskUserIds = new Set<string>(accounts.map((a: { user_id: string }) => a.user_id))
+  type ListedUser = NonNullable<Parameters<typeof isRetiredStudentAccount>[0]> & { id: string }
+  const enriched = users
+    .filter((u: ListedUser) => !kioskUserIds.has(u.id) && !isRetiredStudentAccount(u))
+    .map((u) => {
     const targetCtx = resolveUserContext(u, schools, staff, families, accounts, students, operators)
     const school = targetCtx.schoolId ? schoolById.get(targetCtx.schoolId) ?? null : null
 
@@ -327,14 +334,6 @@ export async function POST(req: NextRequest) {
             status: 'active',
           },
           { onConflict: 'school_id,email' },
-        )
-      } else if (role === 'student') {
-        await adminClient.from('student_accounts').upsert(
-          {
-            school_id: schoolId,
-            user_id: newUserId,
-          },
-          { onConflict: 'school_id,user_id' },
         )
       }
     }
@@ -599,17 +598,6 @@ export async function PATCH(req: NextRequest) {
             if (staffDeactivateError) {
               return NextResponse.json({ error: 'The previous staff role could not be deactivated.' }, { status: 500 })
             }
-          }
-        } else if (newRole === 'student') {
-          const { error: studentSyncError } = await adminClient.from('student_accounts').upsert(
-            {
-              school_id: newSchoolId,
-              user_id: userId,
-            },
-            { onConflict: 'school_id,user_id' },
-          )
-          if (studentSyncError) {
-            return NextResponse.json({ error: 'The student account could not be updated.' }, { status: 500 })
           }
         }
       }

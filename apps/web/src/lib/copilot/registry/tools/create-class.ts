@@ -1,8 +1,6 @@
-// Write tool: create a class (guides, students, curriculum plans). Operator only.
+// Write tool: create a class (guides and students). Operator only.
 //
-// Reuses the classes API pipeline: validateClass (@/lib/classes) builds the row, and the
-// school_classes trigger builds the plan snapshots exactly as it does for the class form. The write
-// goes through getClassesContext, the same user-scoped client the classes API uses, because that
+// Reuses the classes API pipeline: validateClass (@/lib/classes) builds the row. The write goes through getClassesContext, the same user-scoped client the classes API uses, because that
 // trigger only accepts the school owner (the service-role client has no auth.uid()).
 import { z } from 'zod'
 import { defineTool } from '../define-tool'
@@ -14,7 +12,6 @@ import { getClassesContext } from '@/lib/classes-server'
 import {
   activeClassNameTaken,
   checkClassGuides,
-  checkClassPlans,
   checkClassStudents,
   classSaveError,
   joinNames,
@@ -32,20 +29,17 @@ export const createClassInput = z.object({
   gradeNotes: z.string().max(300).optional().describe('Optional grades or age range shown with the class, e.g. "Grades 1-3".'),
   guideIds: z.array(z.uuid()).max(10).optional().describe('staff_members ids of the guides (from list_staff). A class needs at least one guide.'),
   studentIds: z.array(z.uuid()).max(40).optional().describe('Student ids (from find_student_or_family) to place in the class.'),
-  planIds: z.array(z.uuid()).max(5).optional().describe('Curriculum plan ids (from list_curriculum_plans) to assign so activities become schedulable. One plan per subject.'),
 })
 export type CreateClassInput = z.infer<typeof createClassInput>
 
 const GROUPING_LABEL = { same_age: 'Same-age', mixed_age: 'Mixed-age' } as const
-const NO_PLAN_NOTE = 'No activities will be schedulable until a curriculum plan is assigned.'
 
 const uniq = (v: string[] | undefined) => [...new Set(v ?? [])]
 
 export const createClassTool = defineTool<CreateClassInput, PreviewResult, ToolRunResult, ToolContext>({
   name: 'create_class',
   description:
-    'Prepare a new class for the operator to confirm. Needs a name and at least one guide (id from list_staff); students (ids from find_student_or_family) and curriculum plans (ids from list_curriculum_plans) are optional. ' +
-    'Without a curriculum plan, no activities can be scheduled for the class. Never invent ids.',
+    'Prepare a new class for the operator to confirm. Needs a name and at least one guide (id from list_staff); students (ids from find_student_or_family) are optional. Never invent ids.',
   input: createClassInput,
   roles: ['operator'],
   risk: 'low',
@@ -56,7 +50,6 @@ export const createClassTool = defineTool<CreateClassInput, PreviewResult, ToolR
     if (!name) return { reply: 'What would you like to call the class?' }
     const guideIds = uniq(input.guideIds)
     const studentIds = uniq(input.studentIds)
-    const planIds = uniq(input.planIds)
     if (guideIds.length === 0) {
       return { reply: `Who should be the guide for ${cleanName(name)}? I can look at your staff list if you tell me a name.` }
     }
@@ -71,8 +64,6 @@ export const createClassTool = defineTool<CreateClassInput, PreviewResult, ToolR
     if (!guides.ok) return { reply: guides.reply }
     const students = await checkClassStudents(ctx, studentIds)
     if (!students.ok) return { reply: students.reply }
-    const plans = await checkClassPlans(ctx, planIds)
-    if (!plans.ok) return { reply: plans.reply }
 
     const grouping = input.grouping ?? 'same_age'
     const breakdown: NonNullable<ActionCard['breakdown']> = [
@@ -85,16 +76,12 @@ export const createClassTool = defineTool<CreateClassInput, PreviewResult, ToolR
       label: 'Students',
       value: students.value.length ? `${students.value.length}: ${summarizeNames(students.value.map((s) => s.name))}` : 'None yet',
     })
-    breakdown.push({
-      label: 'Curriculum',
-      value: plans.value.length ? plans.value.map((p) => p.title).join(', ') : `None. ${NO_PLAN_NOTE}`,
-    })
 
     return {
       id: 'create_class',
       type: 'create_class',
       title: 'Create Class',
-      summary: `Create ${cleanName(name)} with ${joinNames(guides.value.map((g) => g.name))}${students.value.length ? ` and ${students.value.length} student${students.value.length === 1 ? '' : 's'}` : ''}.${plans.value.length ? '' : ` ${NO_PLAN_NOTE}`}`,
+      summary: `Create ${cleanName(name)} with ${joinNames(guides.value.map((g) => g.name))}${students.value.length ? ` and ${students.value.length} student${students.value.length === 1 ? '' : 's'}` : ''}.`,
       breakdown,
       confirmLabel: 'Create Class',
       payload: {
@@ -103,7 +90,6 @@ export const createClassTool = defineTool<CreateClassInput, PreviewResult, ToolR
         gradeNotes: input.gradeNotes?.trim() || '',
         guideIds,
         studentIds,
-        planIds,
       },
       successHref: '/classes',
       successLabel: 'View Classes →',
@@ -117,7 +103,6 @@ export const createClassTool = defineTool<CreateClassInput, PreviewResult, ToolR
     const name = normalizeClassName(input.name)
     const guideIds = uniq(input.guideIds)
     const studentIds = uniq(input.studentIds)
-    const planIds = uniq(input.planIds)
     if (!name) return toolFailure(400, 'Enter a class name.')
     if (guideIds.length === 0) return toolFailure(400, 'Assign at least one guide to the class.')
     const taken = await activeClassNameTaken(ctx, name)
@@ -129,8 +114,6 @@ export const createClassTool = defineTool<CreateClassInput, PreviewResult, ToolR
     if (!guides.ok) return toolFailure(guides.status, guides.reply)
     const students = await checkClassStudents(ctx, studentIds)
     if (!students.ok) return toolFailure(students.status, students.reply)
-    const plans = await checkClassPlans(ctx, planIds)
-    if (!plans.ok) return toolFailure(plans.status, plans.reply)
 
     const context = await getClassesContext()
     if ('error' in context) return toolFailure(context.status ?? 503, context.error ?? 'We could not load your school. Try again.')
@@ -145,8 +128,6 @@ export const createClassTool = defineTool<CreateClassInput, PreviewResult, ToolR
         archived: false,
         student_ids: studentIds,
         guide_ids: guideIds,
-        // The school_classes trigger fills in each plan snapshot, exactly as for the class form.
-        assignments: planIds.map((plan_id) => ({ plan_id, approach: 'together', overrides: [] })),
       })
     } catch (e) {
       return toolFailure(400, e instanceof Error ? e.message : 'Check the class details.')
@@ -155,7 +136,7 @@ export const createClassTool = defineTool<CreateClassInput, PreviewResult, ToolR
     const { data, error } = await context.db
       .from('school_classes')
       .insert({ ...draft, school_id: ctx.schoolId })
-      .select('id, name, grouping, grade_notes, archived, student_ids, guide_ids, assignments, version, updated_at')
+      .select('id, name, grouping, grade_notes, archived, student_ids, guide_ids, version, updated_at')
       .maybeSingle()
     if (error) {
       const mapped = classSaveError(error)
@@ -165,7 +146,7 @@ export const createClassTool = defineTool<CreateClassInput, PreviewResult, ToolR
 
     return {
       ok: true,
-      message: `Created ${draft.name} with ${joinNames(guides.value.map((g) => g.name))}${studentIds.length ? `, ${studentIds.length} student${studentIds.length === 1 ? '' : 's'}` : ''}${plans.value.length ? ` and ${joinNames(plans.value.map((p) => p.title))}` : '. No curriculum plan is assigned yet, so no activities can be scheduled for it'}.`,
+      message: `Created ${draft.name} with ${joinNames(guides.value.map((g) => g.name))}${studentIds.length ? `, ${studentIds.length} student${studentIds.length === 1 ? '' : 's'}` : ''}.`,
       href: '/classes',
       label: 'View Classes →',
       schoolClass: { id: data.id, name: data.name, version: data.version },

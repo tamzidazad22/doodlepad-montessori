@@ -20,7 +20,7 @@ test('getDefaultBillingProfile returns default Tier 1 Full Tuition with no vouch
 
 test('serializeFamilyBillingProfile and parseFamilyBillingProfile roundtrip cleanly', () => {
   const original = {
-    familyId: 'fam-everroot-1',
+    familyId: 'fam-stone-1',
     tier: 'tier_2',
     tierLabel: 'Tier 2 - Indexed Aid (25% off)',
     discountPercent: 25,
@@ -36,7 +36,7 @@ test('serializeFamilyBillingProfile and parseFamilyBillingProfile roundtrip clea
   const serialized = fbp.serializeFamilyBillingProfile(original)
   assert.match(serialized, /^\[BILLING_PROFILE\]:/)
 
-  const parsed = fbp.parseFamilyBillingProfile(serialized, 'fam-everroot-1')
+  const parsed = fbp.parseFamilyBillingProfile(serialized, 'fam-stone-1')
   assert.equal(parsed.tier, 'tier_2')
   assert.equal(parsed.discountPercent, 25)
   assert.equal(parsed.voucherProgram, 'ma_eec')
@@ -140,13 +140,13 @@ test('calculateFamilyNetTuition deducts state voucher (MA EEC) with reference nu
   assert.match(result.breakdownText, /Massachusetts EEC State Childcare Voucher \(Ref: EEC-MA-9921\): -\$650\.00/)
 })
 
-test('calculateFamilyNetTuition combines sliding-scale aid AND Florida Step Up voucher without going below zero', () => {
+test('calculateFamilyNetTuition combines sliding-scale aid AND MA EEC childcare subsidy without going below zero', () => {
   const profile = {
     ...fbp.getDefaultBillingProfile(),
     tier: 'tier_2',
     discountPercent: 25, // 25% of $1000 = $250
-    voucherProgram: 'fl_step_up_pep',
-    voucherCaseNumber: 'SU-2026-778',
+    voucherProgram: 'ma_eec',
+    voucherCaseNumber: 'EEC-2026-778',
     monthlyVoucherAmount: 700, // $700 voucher
   }
 
