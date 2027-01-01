@@ -55,25 +55,12 @@ test('the admission fee for a grade is null when there is none', () => {
   assert.equal(g.admissionFeeFor(undefined), null)
 })
 
-test('suggests the Montessori age ranges in order', () => {
-  assert.deepEqual(g.missingStandardGrades([]), [
-    'Nido (0-18m)',
-    'Toddler (18m-3y)',
-    'Primary (3-6y)',
-    'Lower Elementary (6-9y)',
-    'Upper Elementary (9-12y)',
-    'Adolescent (12-15y)',
-  ])
-})
-
-test('only suggests missing age ranges, including for schools with legacy grade names', () => {
-  const existing = [{ name: '  nido (0-18m) ' }, { name: 'PRIMARY (3-6y)' }, { name: 'K' }]
-  assert.deepEqual(g.missingStandardGrades(existing), [
-    'Toddler (18m-3y)',
-    'Lower Elementary (6-9y)',
-    'Upper Elementary (9-12y)',
-    'Adolescent (12-15y)',
-  ])
+test('standard grades are added only where missing, in order', () => {
+  assert.equal(g.missingStandardGrades([]).length, g.STANDARD_GRADES.length)
+  const left = g.missingStandardGrades([{ name: 'k' }, { name: ' 1ST ' }])
+  assert.equal(left.includes('K'), false)
+  assert.equal(left.includes('1st'), false)
+  assert.equal(left[0], 'Pre-K')
   assert.deepEqual(g.missingStandardGrades(g.STANDARD_GRADES.map((name) => ({ name }))), [])
 })
 

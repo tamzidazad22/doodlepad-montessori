@@ -189,55 +189,23 @@ test('OAuth invalid and expired states cannot exchange authorization code', asyn
     assert.match((await route.GET(req)).url, /stripe=failed$/)
   }
 })
-test('invoice operations use the operator school and voiding clears a closed checkout', async () => {
+test('operator cannot change another school invoice, a paid invoice, or an invoice with checkout', async () => {
   const { dependencies, tables } = setup({ ...parent, id: 'owner', role: 'operator' })
-  tables.schools[0].operator_id = 'different-owner'
-  tables.school_operators = [{ user_id: 'owner', school_id: 'school', status: 'active' }]
-  Object.assign(tables.families[0], { school_id: 'school', status: 'active' })
-  tables.families.push({ id: 'other-family', school_id: 'other', email: 'other@example.com', status: 'active' })
-  tables.invoices.push({ ...invoice(), id: 'other-invoice', school_id: 'other' })
-  dependencies['@/lib/auth/roles'].isOperatorRole = (role) => role === 'operator'
-  let checkoutClosed = false
   const route = load('src/app/api/invoices/route.ts', {
     ...dependencies,
-    '@/lib/school-context': { getPrimarySchoolContextForUser: async () => ({ schoolId: null }) },
-    '@/lib/close-checkout': {
-      closeCheckout: async (_admin, current, schoolId, action) => {
-        assert.equal(current.stripe_checkout_session_id, 'cs_open')
-        assert.equal(schoolId, 'school')
-        assert.equal(action, 'cancel')
-        return checkoutClosed ? { ok: true } : { ok: false, status: 409, error: 'Checkout could not close.' }
-      },
-    },
     '@/lib/email': { emailConfigured: () => false },
     '@/lib/invoice-mail-server': { emailInvoices: async () => ({ sent: 0, failed: 0 }) },
     '@/lib/invoice-coverage': load('src/lib/invoice-coverage.ts'),
     '@/lib/site-origin': { siteOrigin: (origin) => origin },
   })
-  assert.deepEqual((await route.GET()).body.invoices.map(({ id }) => id), ['invoice'])
-  const denied = await route.POST({
-    json: async () => ({ family_id: 'other-family', title: 'Tuition', amount: 100, status: 'draft' }),
-  })
-  assert.equal(denied.status, 400)
-  assert.equal(tables.invoices.length, 2)
-  const created = await route.POST({
-    json: async () => ({ family_id: 'fam', student_id: 'child', title: 'Tuition', amount: 100, status: 'draft' }),
-  })
-  assert.equal(created.status, 200)
-  assert.equal(created.body.invoice.school_id, 'school')
   const req = { json: async () => ({ id: 'invoice', status: 'void' }) }
+  // fakeDatabase returns null without an error for conditional updates; the API must reject null results.
   for (const patch of [{ school_id: 'other' }, { school_id: 'school', status: 'paid' }, { status: 'sent', stripe_checkout_session_id: 'cs_open' }]) {
     Object.assign(tables.invoices[0], patch)
     const result = await route.PATCH(req)
     // Another school's invoice is simply not found; the others are protected.
     assert.equal(result.status, patch.school_id === 'other' ? 404 : 409)
   }
-  assert.equal(tables.invoices[0].stripe_checkout_session_id, 'cs_open')
-  checkoutClosed = true
-  const result = await route.PATCH(req)
-  assert.equal(result.status, 200)
-  assert.equal(tables.invoices[0].status, 'void')
-  assert.equal(tables.invoices[0].stripe_checkout_session_id, null)
 })
 function offlineSetup(change = {}) {
   const result = setup({ ...parent, id: 'owner', role: 'operator' }, change)

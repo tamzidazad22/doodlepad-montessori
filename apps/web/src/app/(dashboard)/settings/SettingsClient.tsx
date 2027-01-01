@@ -66,7 +66,7 @@ const SCHOOL_MODEL_LABELS: Record<SchoolArchetype, string> = {
 const SETTINGS_SECTIONS = [
   { id: 'school', label: 'School' },
   { id: 'payments', label: 'Payments' },
-  { id: 'grades', label: 'Age ranges and admission fees' },
+  { id: 'grades', label: 'Grades and admission fees' },
   { id: 'school-model', label: 'School model' },
   { id: 'integrations', label: 'Integrations' },
   { id: 'account', label: 'Account' },
@@ -535,8 +535,8 @@ export default function SettingsClient({
 
         <Section
           id="grades"
-          title="Age ranges and admission fees"
-          description="Families pay a one-time admission fee for each child before the child joins. Set the fee for each age range."
+          title="Grades and admission fees"
+          description="Families pay a one-time admission fee for each child before the child joins. Set the fee for each grade."
         >
           <SchoolGrades currency={currency} />
         </Section>
