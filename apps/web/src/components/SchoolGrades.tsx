@@ -44,7 +44,7 @@ function GradeRow({
     try {
       onChange((await call(`/api/grades/${grade.id}`, send('PATCH', body))).grades)
     } catch (error) {
-      onError(error instanceof Error ? error.message : 'The grade could not be saved.')
+      onError(error instanceof Error ? error.message : 'The age range could not be saved.')
     } finally {
       setBusy(false)
     }
@@ -87,7 +87,7 @@ function GradeRow({
         variant="ghost"
         disabled={busy}
         onClick={() => {
-          if (window.confirm(`Remove ${grade.name}? Children in it keep their grade.`)) void run({ archived: true })
+          if (window.confirm(`Remove ${grade.name}? Children in it keep their age range.`)) void run({ archived: true })
         }}
       >
         Remove
@@ -111,7 +111,7 @@ export default function SchoolGrades({ currency }: { currency: string }) {
       .catch((error) => {
         if (cancelled) return
         setGrades([])
-        setMessage(error instanceof Error ? error.message : 'Grades could not be loaded.')
+        setMessage(error instanceof Error ? error.message : 'Age ranges could not be loaded.')
       })
     return () => {
       cancelled = true
@@ -125,7 +125,7 @@ export default function SchoolGrades({ currency }: { currency: string }) {
       setGrades((await call('/api/grades', send('POST', body))).grades)
       after?.()
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : 'The grade could not be saved.')
+      setMessage(error instanceof Error ? error.message : 'The age range could not be saved.')
     } finally {
       setBusy(false)
     }
@@ -138,11 +138,10 @@ export default function SchoolGrades({ currency }: { currency: string }) {
     <Card>
       <CardContent className="space-y-5 p-6">
         {grades === null ? (
-          <p className="text-sm text-[var(--slate)]">Loading grades…</p>
+          <p className="text-sm text-[var(--slate)]">Loading age ranges…</p>
         ) : list.length === 0 ? (
           <p className="text-sm text-[var(--slate)]">
-            No grades yet. Add the grades your school teaches, then set an admission fee for each one
-            that has a fee.
+            No age ranges yet. Add the age ranges your school serves and set an admission fee where needed.
           </p>
         ) : (
           <ul>
@@ -170,12 +169,12 @@ export default function SchoolGrades({ currency }: { currency: string }) {
         >
           <div className="min-w-[160px] flex-1">
             <label htmlFor="new-grade-name" className={labelClass}>
-              New grade
+              New age range
             </label>
             <Input
               id="new-grade-name"
               maxLength={GRADE_NAME_MAX}
-              placeholder="Grade 3"
+              placeholder="Primary (3-6y)"
               value={name}
               onChange={(e) => setName(e.target.value)}
             />
@@ -197,18 +196,18 @@ export default function SchoolGrades({ currency }: { currency: string }) {
             />
           </div>
           <Button type="submit" disabled={busy || !name.trim()}>
-            Add grade
+            Add age range
           </Button>
           {canAddStandard && (
             <Button type="button" variant="outline" disabled={busy} onClick={() => add({ standard: true })}>
-              Add standard grades
+              Add standard age ranges
             </Button>
           )}
         </form>
         <p className={hintClass}>
           The admission fee is paid once per child before they join. A new fee applies to children
-          admitted from now on; invoices already sent keep their amount. Leave it empty if a grade has
-          no fee.
+          admitted from now on. Invoices already sent keep their amount. Leave the fee empty for an
+          age range with no admission fee.
         </p>
         {message && (
           <p role="alert" className="text-sm text-red-600">

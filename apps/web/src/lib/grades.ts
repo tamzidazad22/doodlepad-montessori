@@ -3,8 +3,15 @@
 export const GRADE_NAME_MAX = 60
 export const GRADE_FEE_MAX = 1_000_000
 
-/** Offered as a starting list for a school that has not set up grades yet. */
-export const STANDARD_GRADES = ['Pre-K', 'K', '1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th']
+/** Suggested age ranges that a school can add from settings. */
+export const STANDARD_GRADES = [
+  'Nido (0-18m)',
+  'Toddler (18m-3y)',
+  'Primary (3-6y)',
+  'Lower Elementary (6-9y)',
+  'Upper Elementary (9-12y)',
+  'Adolescent (12-15y)',
+]
 
 export type SchoolGrade = {
   id: string
@@ -56,14 +63,14 @@ export function parseGradeInput(
   raw: unknown,
   { partial = false }: { partial?: boolean } = {},
 ): { ok: true; value: GradeInput } | { ok: false; error: string } {
-  if (!raw || typeof raw !== 'object') return { ok: false, error: 'Send the grade details.' }
+  if (!raw || typeof raw !== 'object') return { ok: false, error: 'Send the age range details.' }
   const input = raw as Record<string, unknown>
   const value: GradeInput = {}
   if (!partial || 'name' in input) {
     const name = typeof input.name === 'string' ? input.name.trim().replace(/\s+/g, ' ') : ''
-    if (!name) return { ok: false, error: 'Enter a name for the grade.' }
+    if (!name) return { ok: false, error: 'Enter a name for the age range.' }
     if (name.length > GRADE_NAME_MAX)
-      return { ok: false, error: `Keep the grade name under ${GRADE_NAME_MAX} characters.` }
+      return { ok: false, error: `Use ${GRADE_NAME_MAX} characters or fewer for the age range name.` }
     value.name = name
   }
   if (!partial || 'admission_fee' in input) {

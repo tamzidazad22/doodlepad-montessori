@@ -2,6 +2,7 @@ import { after, NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
 import { getUserRole } from '@/lib/auth/roles'
+import { requireOperatorSchool } from '@/lib/auth/operator'
 import { literalEmail, paymentAmount, parentInvoice } from '@/lib/payments'
 import { closeCheckout } from '@/lib/close-checkout'
 import { emailConfigured } from '@/lib/email'
@@ -53,16 +54,13 @@ export async function GET() {
   const admin = createAdminClient()
 
   if (role === 'operator') {
-    const { data: school } = await admin
-      .from('schools')
-      .select('id')
-      .eq('operator_id', user.id)
-      .maybeSingle()
-    if (!school) return NextResponse.json({ invoices: [] })
+    const auth = await requireOperatorSchool()
+    if ('error' in auth) return NextResponse.json({ error: auth.error }, { status: auth.status })
+    const { schoolId } = auth
     const { data, error } = await admin
       .from('invoices')
       .select('*, students(first_name,last_name,grade_level)')
-      .eq('school_id', school.id)
+      .eq('school_id', schoolId)
       .order('due_date', { ascending: true, nullsFirst: false })
       .order('created_at', { ascending: false })
     const invoices = error
@@ -95,21 +93,12 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
-  const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  if (getUserRole(user) !== 'operator')
+  const auth = await requireOperatorSchool()
+  if ('error' in auth) return NextResponse.json({ error: auth.error }, { status: auth.status })
+  if (getUserRole(auth.user) !== 'operator')
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
-
+  const { schoolId } = auth
   const admin = createAdminClient()
-  const { data: school } = await admin
-    .from('schools')
-    .select('id')
-    .eq('operator_id', user.id)
-    .maybeSingle()
-  if (!school) return NextResponse.json({ error: 'No school found' }, { status: 404 })
 
   const body = await req.json().catch(() => ({}))
   // An invoice is for a family; its address is the family's email, never typed in by hand.
@@ -117,7 +106,7 @@ export async function POST(req: NextRequest) {
     .from('families')
     .select('id,email,status')
     .eq('id', typeof body.family_id === 'string' ? body.family_id : '')
-    .eq('school_id', school.id)
+    .eq('school_id', schoolId)
     .maybeSingle()
   if (!family || family.status !== 'active')
     return NextResponse.json({ error: 'Choose a family to bill.' }, { status: 400 })
@@ -125,7 +114,7 @@ export async function POST(req: NextRequest) {
   if (!coverage)
     return NextResponse.json({ error: 'Enter a valid coverage start and end date.' }, { status: 400 })
   const payload = {
-    ...cleanInvoicePayload(body, school.id, String(family.email).toLowerCase()),
+    ...cleanInvoicePayload(body, schoolId, String(family.email).toLowerCase()),
     family_id: family.id,
     ...coverage,
   }
@@ -134,7 +123,7 @@ export async function POST(req: NextRequest) {
     const { data: settings } = await admin
       .from('schools')
       .select('currency')
-      .eq('id', school.id)
+      .eq('id', schoolId)
       .maybeSingle()
     if (settings?.currency) payload.currency = String(settings.currency).toUpperCase()
   }
@@ -165,7 +154,7 @@ export async function POST(req: NextRequest) {
       .from('students')
       .select('id')
       .eq('id', payload.student_id)
-      .eq('school_id', school.id)
+      .eq('school_id', schoolId)
       .eq('family_id', family.id)
       .maybeSingle()
     if (!student)
@@ -182,7 +171,7 @@ export async function POST(req: NextRequest) {
   const emailing = payload.status === 'sent' && emailConfigured()
   if (emailing) {
     const origin = siteOrigin(req.nextUrl.origin)
-    after(() => emailInvoices(admin, school.id, [data.id], 'new', origin))
+    after(() => emailInvoices(admin, schoolId, [data.id], 'new', origin))
   }
   return NextResponse.json({
     invoice: { ...data, line_items: parseInvoiceLineItems(data) },
@@ -191,13 +180,11 @@ export async function POST(req: NextRequest) {
 }
 
 export async function PATCH(req: NextRequest) {
-  const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  if (getUserRole(user) !== 'operator')
+  const auth = await requireOperatorSchool()
+  if ('error' in auth) return NextResponse.json({ error: auth.error }, { status: auth.status })
+  if (getUserRole(auth.user) !== 'operator')
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+  const { schoolId } = auth
 
   const body = await req.json().catch(() => ({}))
   const { id, status } = body
@@ -211,7 +198,7 @@ export async function PATCH(req: NextRequest) {
   const { data: school } = await admin
     .from('schools')
     .select('id,currency')
-    .eq('operator_id', user.id)
+    .eq('id', schoolId)
     .maybeSingle()
   if (!school) return NextResponse.json({ error: 'No school found' }, { status: 404 })
 
@@ -221,7 +208,7 @@ export async function PATCH(req: NextRequest) {
     const { data: sent, error } = await admin
       .from('invoices')
       .update({ status: 'sent', sent_at: now, updated_at: now })
-      .eq('school_id', school.id)
+      .eq('school_id', schoolId)
       .eq('status', 'draft')
       .is('stripe_checkout_session_id', null)
       .gt('amount', 0)
@@ -231,7 +218,7 @@ export async function PATCH(req: NextRequest) {
     if (emailing) {
       const origin = siteOrigin(req.nextUrl.origin)
       const ids = (sent || []).map((i) => i.id as string)
-      after(() => emailInvoices(admin, school.id, ids, 'new', origin))
+      after(() => emailInvoices(admin, schoolId, ids, 'new', origin))
     }
     return NextResponse.json({ invoices: sent || [], emailing })
   }
@@ -262,7 +249,7 @@ export async function PATCH(req: NextRequest) {
       .from('invoices')
       .select('id,currency')
       .eq('id', id)
-      .eq('school_id', school.id)
+      .eq('school_id', schoolId)
       .eq('status', 'draft')
       .is('stripe_checkout_session_id', null)
       .maybeSingle()
@@ -287,7 +274,7 @@ export async function PATCH(req: NextRequest) {
         updated_at: new Date().toISOString(),
       })
       .eq('id', id)
-      .eq('school_id', school.id)
+      .eq('school_id', schoolId)
       .eq('status', 'draft')
       .select('*, students(first_name,last_name,grade_level)')
       .maybeSingle()
@@ -304,7 +291,7 @@ export async function PATCH(req: NextRequest) {
     .from('invoices')
     .select('id,status,amount,stripe_checkout_session_id,offline_paid_amount,credit_applied_amount')
     .eq('id', id)
-    .eq('school_id', school.id)
+    .eq('school_id', schoolId)
     .maybeSingle()
   if (!current) return NextResponse.json({ error: 'Invoice not found.' }, { status: 404 })
   // A draft made with no school fee set starts at 0: the operator fills in the amount first.
@@ -319,12 +306,13 @@ export async function PATCH(req: NextRequest) {
   // they already paid); any other change stays blocked while a checkout exists.
   if (current.stripe_checkout_session_id) {
     if (status !== 'void') return NextResponse.json({ error: protectedMessage }, { status: 409 })
-    const closed = await closeCheckout(admin, current, school.id, 'cancel')
+    const closed = await closeCheckout(admin, current, schoolId, 'cancel')
     if (!closed.ok) return NextResponse.json({ error: closed.error }, { status: closed.status })
   }
 
   const update = {
     status,
+    ...(status === 'void' && current.stripe_checkout_session_id ? { stripe_checkout_session_id: null } : {}),
     paid_at: null,
     sent_at: status === 'sent' ? new Date().toISOString() : undefined,
     updated_at: new Date().toISOString(),
@@ -334,7 +322,7 @@ export async function PATCH(req: NextRequest) {
     .from('invoices')
     .update(update)
     .eq('id', id)
-    .eq('school_id', school.id)
+    .eq('school_id', schoolId)
     .eq('status', current.status)
   if (current.offline_paid_amount != null) query = query.eq('offline_paid_amount', current.offline_paid_amount)
   if (current.credit_applied_amount != null) query = query.eq('credit_applied_amount', current.credit_applied_amount)
@@ -355,7 +343,7 @@ export async function PATCH(req: NextRequest) {
   const emailing = status === 'sent' && current.status === 'draft' && emailConfigured()
   if (emailing) {
     const origin = siteOrigin(req.nextUrl.origin)
-    after(() => emailInvoices(admin, school.id, [data.id], 'new', origin))
+    after(() => emailInvoices(admin, schoolId, [data.id], 'new', origin))
   }
   return NextResponse.json({
     invoice: { ...data, line_items: parseInvoiceLineItems(data) },
