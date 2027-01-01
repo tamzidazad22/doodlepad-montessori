@@ -22,18 +22,16 @@ import {
 } from 'lucide-react'
 import { AdminHeader } from '@/components/admin/AdminHeader'
 import {
-  ARCHETYPE_PRESETS,
-  ARCHETYPE_LABELS,
-  detectArchetype,
-  normalizeModuleVisibility,
-  type SchoolArchetype,
-} from '@/lib/modules'
+  MONTESSORI_ENVIRONMENTS,
+  schoolEnvironments,
+  type MontessoriEnvironment,
+} from '@/lib/montessori-environments'
 import { COMMON_TIME_ZONES, formatTimeZoneLabel } from '@/lib/school-settings'
 
 interface School {
   id: string
   name: string
-  philosophy: string | null
+  philosophy?: string | null
   created_at: string
   time_zone?: string | null
   operator_id?: string | null
@@ -69,7 +67,6 @@ interface CreatedProfile {
   school: {
     id: string
     name: string
-    philosophy: string
     created_at: string
   }
   emailSent?: boolean
@@ -83,30 +80,6 @@ interface CreatedProfile {
   }
 }
 
-const PHILOSOPHIES = [
-  { value: 'classical', label: 'Classical' },
-  { value: 'montessori', label: 'Montessori' },
-  { value: 'waldorf', label: 'Waldorf' },
-  { value: 'reggio-emilia', label: 'Reggio Emilia' },
-  { value: 'charlotte-mason', label: 'Charlotte Mason' },
-  { value: 'project-based', label: 'Project-Based / Experiential' },
-  { value: 'stem', label: 'STEM / STEAM' },
-  { value: 'hybrid', label: 'Hybrid / Blended' },
-  { value: 'custom', label: 'General / Custom' },
-]
-
-const PHILOSOPHY_DESCRIPTIONS: Record<string, string> = {
-  classical: 'A structured, language-rich model structured around the Trivium (grammar, logic, and rhetoric) and foundational texts.',
-  montessori: 'Child-directed, hands-on learning with multi-age classrooms, specialized materials, and guide-facilitated exploration.',
-  waldorf: 'An arts-integrated, developmental approach cultivating intellectual, emotional, and practical skills in rhythm with nature.',
-  'reggio-emilia': 'Student-centered and project-driven learning valuing community, environmental aesthetics, and expressive communication.',
-  'charlotte-mason': 'Habit training and "living books" approach emphasizing nature study, narration, and short focused lessons.',
-  'project-based': 'Inquiry-led learning solving authentic real-world problems through collaborative investigation and presentation.',
-  stem: 'Hands-on cross-disciplinary integration of Science, Technology, Engineering, Arts, and Mathematics.',
-  hybrid: 'Flexible blend of in-person studio days, collaborative cohorts, and independent home-based or digital learning.',
-  custom: 'A tailored educational framework combining multiple methodologies to suit your school community.',
-}
-
 function generateSecurePassword(): string {
   const chars = '23456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz'
   let random = ''
@@ -116,39 +89,33 @@ function generateSecurePassword(): string {
   return `Doodlepad-${random}!`
 }
 
-function archetypeBadge(visibility: Record<string, unknown> | null | undefined): {
-  label: string
-  className: string
-} {
-  const arch = detectArchetype(normalizeModuleVisibility(visibility))
-  switch (arch) {
-    case 'microschool':
-      return {
-        label: '🎒 Microschool',
-        className: 'border-emerald-300 bg-emerald-50 text-emerald-800',
-      }
-    case 'hybrid_microschool':
-      return {
-        label: '🌐 Hybrid Microschool',
-        className: 'border-sky-300 bg-sky-50 text-sky-800',
-      }
-    case 'childcare':
-      return {
-        label: '🧸 Childcare',
-        className: 'border-amber-300 bg-amber-50 text-amber-800',
-      }
-    case 'elementary':
-      return {
-        label: '🏫 Elementary',
-        className: 'border-blue-300 bg-blue-50 text-blue-800',
-      }
-    case 'custom':
-    default:
-      return {
-        label: '🧩 Custom Stack',
-        className: 'border-purple-300 bg-purple-50 text-purple-800',
-      }
+const DEFAULT_TIME_ZONE = 'America/New_York'
+const PORTAL_LOGIN_URL = 'https://montessori.doodlepad.ai/login'
+
+type CreateField = 'schoolName' | 'operatorEmail' | 'password' | 'environments' | 'timeZone'
+
+function EnvironmentChips({ visibility }: { visibility: Record<string, unknown> | null | undefined }) {
+  const environments = schoolEnvironments(visibility)
+  if (environments.length === 0) {
+    return (
+      <span className="inline-flex shrink-0 items-center rounded-full border border-slate-200 bg-slate-50 px-2 py-px text-[11px] font-semibold text-slate-500">
+        Environments not set
+      </span>
+    )
   }
+  return (
+    <>
+      {MONTESSORI_ENVIRONMENTS.filter((env) => environments.includes(env.key)).map((env) => (
+        <span
+          key={env.key}
+          className="inline-flex shrink-0 items-center rounded-full border border-slate-200 bg-slate-50 px-2 py-px text-[11px] font-semibold text-slate-700"
+          title={env.description}
+        >
+          {env.label}
+        </span>
+      ))}
+    </>
+  )
 }
 
 function SchoolsContent() {
@@ -166,13 +133,13 @@ function SchoolsContent() {
   const [schoolName, setSchoolName] = useState('')
   const [operatorEmail, setOperatorEmail] = useState('')
   const [contactName, setContactName] = useState('')
-  const [philosophy, setPhilosophy] = useState('classical')
-  const [timeZone, setTimeZone] = useState('America/Chicago')
-  const [selectedArchetype, setSelectedArchetype] = useState<Exclude<SchoolArchetype, 'custom'>>('microschool')
+  const [timeZone, setTimeZone] = useState(DEFAULT_TIME_ZONE)
+  const [environments, setEnvironments] = useState<MontessoriEnvironment[]>([])
   const [initialPassword, setInitialPassword] = useState('')
   const [selectedPilotId, setSelectedPilotId] = useState('')
   const [creating, setCreating] = useState(false)
   const [createError, setCreateError] = useState('')
+  const [createErrorField, setCreateErrorField] = useState<CreateField | null>(null)
   const [createdProfile, setCreatedProfile] = useState<CreatedProfile | null>(null)
   const [copied, setCopied] = useState(false)
 
@@ -316,12 +283,12 @@ function SchoolsContent() {
     setSchoolName('')
     setOperatorEmail('')
     setContactName('')
-    setPhilosophy('classical')
-    setTimeZone('America/Chicago')
-    setSelectedArchetype('microschool')
+    setTimeZone(DEFAULT_TIME_ZONE)
+    setEnvironments([])
     setSelectedPilotId('')
     setInitialPassword(generateSecurePassword())
     setCreateError('')
+    setCreateErrorField(null)
     setCreatedProfile(null)
     setIsModalOpen(true)
     fetchPilotRequests()
@@ -365,10 +332,30 @@ function SchoolsContent() {
     setAccess('signin')
   }
 
+  const toggleEnvironment = (key: MontessoriEnvironment) => {
+    setEnvironments((current) =>
+      current.includes(key) ? current.filter((env) => env !== key) : [...current, key],
+    )
+    if (createErrorField === 'environments') {
+      setCreateError('')
+      setCreateErrorField(null)
+    }
+  }
+
+  const showCreateError = (message: string, field: CreateField | null = null) => {
+    setCreateError(message)
+    setCreateErrorField(field)
+  }
+
   const handleCreateProfile = async (e: FormEvent) => {
     e.preventDefault()
+    if (environments.length === 0) {
+      showCreateError('Choose at least one environment: Nido, Toddler or Primary.', 'environments')
+      return
+    }
     setCreating(true)
     setCreateError('')
+    setCreateErrorField(null)
 
     try {
       const res = await fetch('/api/admin/schools', {
@@ -378,18 +365,17 @@ function SchoolsContent() {
           schoolName,
           operatorEmail,
           contactName,
-          philosophy,
+          environments,
           time_zone: timeZone,
           password: initialPassword,
           pilotRequestId: selectedPilotId || undefined,
-          archetype: selectedArchetype,
-          module_visibility: ARCHETYPE_PRESETS[selectedArchetype],
         }),
       })
 
-      const data = await res.json()
+      const data = await res.json().catch(() => ({}))
       if (!res.ok || data.error) {
-        setCreateError(data.error || 'Failed to create school.')
+        const field = typeof data.field === 'string' ? (data.field as CreateField) : null
+        showCreateError(data.error || `Could not create the school (error ${res.status}). Please try again.`, field)
         setCreating(false)
         return
       }
@@ -397,7 +383,7 @@ function SchoolsContent() {
       setCreatedProfile(data)
       fetchSchools()
     } catch {
-      setCreateError('An unexpected network error occurred. Please try again.')
+      showCreateError('A network error occurred. Check your connection and try again.')
     } finally {
       setCreating(false)
     }
@@ -452,15 +438,15 @@ function SchoolsContent() {
   const copyCredentials = () => {
     if (!createdProfile) return
     const text = [
-      `Welcome to Doodlepad Microschools!`,
+      `Welcome to Doodlepad Montessori!`,
       ``,
-      `Your school portal has been provisioned:`,
+      `Your school is ready:`,
       `• School: ${createdProfile.school.name}`,
-      `• Portal: https://school.doodlepad.ai/login`,
+      `• Sign in: ${PORTAL_LOGIN_URL}`,
       `• Operator Email: ${createdProfile.operator.email}`,
       `• Temporary Password: ${createdProfile.operator.temporaryPassword}`,
       ``,
-      `Once signed in, you can set up your grades, staff roster, and family enrollment.`,
+      `Once signed in, you can set up your classrooms, guides and staff, and family enrollment.`,
     ].join('\n')
 
     navigator.clipboard.writeText(text)
@@ -551,7 +537,7 @@ function SchoolsContent() {
         primaryAction={
           <button
             onClick={openCreateModal}
-            className="flex items-center gap-1.5 bg-[var(--emerald)] text-white border-2 border-[var(--navy)] rounded-[7px] font-bold px-4 py-2 hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[3px_3px_0_var(--navy)] transition-all text-xs sm:text-sm cursor-pointer shadow-sm"
+            className="flex items-center gap-1.5 bg-[var(--navy)] text-white border-2 border-[var(--navy)] rounded-[7px] font-bold px-4 py-2 hover:bg-[var(--navy-hover)] hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[3px_3px_0_var(--navy)] transition-all text-xs sm:text-sm cursor-pointer shadow-sm"
           >
             <Plus className="h-4 w-4" /> Create School
           </button>
@@ -610,19 +596,10 @@ function SchoolsContent() {
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <h2 className="truncate text-sm font-bold text-[var(--navy)]">{s.name}</h2>
-                        {(() => {
-                          const badge = archetypeBadge(s.module_visibility)
-                          return (
-                            <span
-                              className={`inline-flex shrink-0 items-center rounded-full border px-2 py-px text-[11px] font-semibold ${badge.className}`}
-                            >
-                              {badge.label}
-                            </span>
-                          )
-                        })()}
+                        <EnvironmentChips visibility={s.module_visibility} />
                       </div>
                       <p className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] text-slate-500">
-                        <span>{s.activeStudents} active students</span>
+                        <span>{s.activeStudents} active {s.activeStudents === 1 ? 'child' : 'children'}</span>
                         <span>·</span>
                         <span>{s.families} families</span>
                         <span>·</span>
@@ -718,7 +695,7 @@ function SchoolsContent() {
                   </div>
                   {createdProfile.operator.contactName && (
                     <div className="flex justify-between">
-                      <span className="text-[#64748B]">Leader Name:</span>
+                      <span className="text-[#64748B]">Head of School:</span>
                       <strong className="text-[#0F172A] font-semibold">
                         {createdProfile.operator.contactName}
                       </strong>
@@ -733,12 +710,12 @@ function SchoolsContent() {
                   <div className="flex justify-between items-center text-xs text-[#64748B]">
                     <span>Portal Login:</span>
                     <a
-                      href="https://school.doodlepad.ai/login"
+                      href={PORTAL_LOGIN_URL}
                       target="_blank"
                       rel="noreferrer"
                       className="inline-flex items-center gap-1 font-medium text-[#0E9E72] hover:underline"
                     >
-                      school.doodlepad.ai/login <ExternalLink className="h-3 w-3" />
+                      montessori.doodlepad.ai/login <ExternalLink className="h-3 w-3" />
                     </a>
                   </div>
                 </div>
@@ -758,7 +735,7 @@ function SchoolsContent() {
                 <div className="pt-2 flex flex-col gap-2">
                   <button
                     onClick={copyCredentials}
-                    className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#10B981] py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-[#0E9E72]"
+                    className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#0F172A] py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-[#1B2A4A]"
                   >
                     {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
                     {copied ? 'Copied to clipboard!' : 'Copy School Login & Invite Details'}
@@ -780,7 +757,7 @@ function SchoolsContent() {
                   <div>
                     <h2 className="text-lg font-bold text-[#0F172A]">Create School</h2>
                     <p className="text-xs text-[#64748B]">
-                      Provision a new microschool and set up its operator account.
+                      Set up a new Montessori school and its operator account.
                     </p>
                   </div>
                   <button
@@ -816,19 +793,23 @@ function SchoolsContent() {
 
                 <div>
                   <label className="block text-sm font-semibold text-[#0F172A]">
-                    School / Microschool Name <span className="text-red-500">*</span>
+                    School Name <span className="text-red-500">*</span>
                   </label>
                   <div className="relative mt-1">
                     <Building2 className="absolute left-3 top-2.5 h-4 w-4 text-[#94A3B8]" />
                     <input
                       type="text"
-                      placeholder="e.g. Willow Creek Microschool"
+                      placeholder="e.g. Maple Grove Montessori"
                       value={schoolName}
                       onChange={(e) => setSchoolName(e.target.value)}
                       required
+                      aria-invalid={createErrorField === 'schoolName' || undefined}
                       className="w-full rounded-lg border border-[#E2E8F0] pl-9 pr-3 py-2 text-sm text-[#0F172A] outline-none focus:border-[#10B981]"
                     />
                   </div>
+                  {createErrorField === 'schoolName' && createError && (
+                    <p role="alert" className="mt-1.5 text-xs font-medium text-red-600">{createError}</p>
+                  )}
                 </div>
 
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -844,12 +825,16 @@ function SchoolsContent() {
                         value={operatorEmail}
                         onChange={(e) => setOperatorEmail(e.target.value)}
                         required
+                        aria-invalid={createErrorField === 'operatorEmail' || undefined}
                         className="w-full rounded-lg border border-[#E2E8F0] pl-9 pr-3 py-2 text-sm text-[#0F172A] outline-none focus:border-[#10B981]"
                       />
                     </div>
+                    {createErrorField === 'operatorEmail' && createError && (
+                      <p role="alert" className="mt-1.5 text-xs font-medium text-red-600">{createError}</p>
+                    )}
                   </div>
                   <div>
-                    <label className="block text-sm font-semibold text-[#0F172A]">Leader / Contact Name</label>
+                    <label className="block text-sm font-semibold text-[#0F172A]">Head of School</label>
                     <div className="relative mt-1">
                       <User className="absolute left-3 top-2.5 h-4 w-4 text-[#94A3B8]" />
                       <input
@@ -863,48 +848,45 @@ function SchoolsContent() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <div>
-                    <label className="block text-sm font-semibold text-[#0F172A]">
-                      Operational Archetype Preset
-                    </label>
-                    <select
-                      value={selectedArchetype}
-                      onChange={(e) =>
-                        setSelectedArchetype(e.target.value as Exclude<SchoolArchetype, 'custom'>)
-                      }
-                      className="mt-1 w-full rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-sm text-[#0F172A] outline-none focus:border-[#10B981]"
-                    >
-                      <option value="microschool">🎒 Microschool &amp; Studio (Default)</option>
-                      <option value="hybrid_microschool">🌐 Hybrid Microschool</option>
-                      <option value="elementary">🏫 Elementary Academy</option>
-                    </select>
-                    {ARCHETYPE_LABELS[selectedArchetype] && (
-                      <p className="mt-1.5 text-xs text-slate-500 leading-relaxed">
-                        {ARCHETYPE_LABELS[selectedArchetype].description}
-                      </p>
-                    )}
+                <fieldset aria-describedby="create-school-environments-hint">
+                  <legend className="block text-sm font-semibold text-[#0F172A]">
+                    Environments offered <span className="text-red-500">*</span>
+                  </legend>
+                  <p id="create-school-environments-hint" className="text-xs text-[#64748B]">
+                    Choose every environment this school runs. You can change this later.
+                  </p>
+                  <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-3">
+                    {MONTESSORI_ENVIRONMENTS.map((env) => {
+                      const selected = environments.includes(env.key)
+                      return (
+                        <label
+                          key={env.key}
+                          className={`flex cursor-pointer items-start gap-2 rounded-lg border px-3 py-2 text-sm transition ${
+                            selected
+                              ? 'border-[#10B981] bg-[rgba(16,185,129,0.13)] text-[#0F172A]'
+                              : 'border-[#E2E8F0] bg-white text-[#0F172A] hover:border-[#CBD5E1]'
+                          }`}
+                        >
+                          <input
+                            type="checkbox"
+                            name="environments"
+                            value={env.key}
+                            checked={selected}
+                            onChange={() => toggleEnvironment(env.key)}
+                            className="mt-0.5 h-4 w-4 accent-[#10B981]"
+                          />
+                          <span>
+                            <span className="block font-semibold">{env.label}</span>
+                            <span className="block text-xs text-[#64748B]">{env.ageRange}</span>
+                          </span>
+                        </label>
+                      )
+                    })}
                   </div>
-                  <div>
-                    <label className="block text-sm font-semibold text-[#0F172A]">Learning Philosophy</label>
-                    <select
-                      value={philosophy}
-                      onChange={(e) => setPhilosophy(e.target.value)}
-                      className="mt-1 w-full rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-sm text-[#0F172A] outline-none focus:border-[#10B981]"
-                    >
-                      {PHILOSOPHIES.map((p) => (
-                        <option key={p.value} value={p.value}>
-                          {p.label}
-                        </option>
-                      ))}
-                    </select>
-                    {PHILOSOPHY_DESCRIPTIONS[philosophy] && (
-                      <p className="mt-1.5 text-xs text-slate-500 leading-relaxed">
-                        {PHILOSOPHY_DESCRIPTIONS[philosophy]}
-                      </p>
-                    )}
-                  </div>
-                </div>
+                  {createErrorField === 'environments' && createError && (
+                    <p role="alert" className="mt-1.5 text-xs font-medium text-red-600">{createError}</p>
+                  )}
+                </fieldset>
 
                 <div>
                   <label htmlFor="create-school-timezone" className="block text-sm font-semibold text-[#0F172A]">Time Zone</label>
@@ -920,6 +902,9 @@ function SchoolsContent() {
                       </option>
                     ))}
                   </select>
+                  {createErrorField === 'timeZone' && createError && (
+                    <p role="alert" className="mt-1.5 text-xs font-medium text-red-600">{createError}</p>
+                  )}
                 </div>
 
                 <div>
@@ -944,9 +929,12 @@ function SchoolsContent() {
                       className="w-full rounded-lg border border-[#E2E8F0] pl-9 pr-3 py-2 font-mono text-sm text-[#0F172A] outline-none focus:border-[#10B981]"
                     />
                   </div>
+                  {createErrorField === 'password' && createError && (
+                    <p role="alert" className="mt-1.5 text-xs font-medium text-red-600">{createError}</p>
+                  )}
                 </div>
 
-                {createError && (
+                {createError && !createErrorField && (
                   <div className="rounded-lg bg-red-50 border border-red-200 p-3 text-xs font-medium text-red-700">
                     {createError}
                   </div>
@@ -963,7 +951,7 @@ function SchoolsContent() {
                   <button
                     type="submit"
                     disabled={creating}
-                    className="rounded-lg bg-[#10B981] px-5 py-2 text-sm font-bold text-white shadow-sm transition hover:bg-[#0E9E72] disabled:opacity-60"
+                    className="rounded-lg bg-[#0F172A] px-5 py-2 text-sm font-bold text-white shadow-sm transition hover:bg-[#1B2A4A] disabled:opacity-60"
                   >
                     {creating ? 'Creating school…' : 'Create School'}
                   </button>
@@ -1005,7 +993,7 @@ function SchoolsContent() {
                   <span>Permanent Action</span>
                 </div>
                 <p>
-                  This action is permanent and cannot be undone. All classes, student records, invoices, attendance, and school configurations will be permanently removed.
+                  This action is permanent and cannot be undone. All classrooms, child records, invoices, attendance, and school settings will be permanently removed.
                 </p>
               </div>
 

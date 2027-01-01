@@ -10,13 +10,11 @@ import {
   calculateLastActivityAt,
 } from '@/lib/admin-school-health'
 import {
-  normalizeModuleVisibility,
-  detectArchetype,
-  isSchoolArchetype,
+  buildMontessoriPreset,
   preserveSchoolModel,
-  ARCHETYPE_PRESETS,
   type ModuleVisibility,
 } from '@/lib/modules'
+import { parseEnvironmentsInput, schoolEnvironments } from '@/lib/montessori-environments'
 
 function isValidTimeZone(tz: string): boolean {
   try {
@@ -112,6 +110,7 @@ export async function GET() {
         overdueInvoices,
         lastActivityAt,
         module_visibility: (s as { module_visibility?: unknown }).module_visibility ?? null,
+        environments: schoolEnvironments((s as { module_visibility?: unknown }).module_visibility),
       }
     })
     .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
@@ -139,7 +138,23 @@ export async function GET() {
   })
 }
 
-// POST — create client profile & provision school. Platform admins only.
+type CreateSchoolErrorField = 'schoolName' | 'operatorEmail' | 'password' | 'environments' | 'timeZone'
+
+function errorResponse(status: number, error: string, field?: CreateSchoolErrorField, code?: string) {
+  return NextResponse.json({ error, ...(field ? { field } : {}), ...(code ? { code } : {}) }, { status })
+}
+
+function isDuplicateUserError(error: { message?: string; code?: string } | null | undefined): boolean {
+  if (!error) return false
+  if (error.code === 'email_exists' || error.code === 'user_already_exists' || error.code === '23505') return true
+  return /already (been )?registered|already exists|duplicate key/i.test(error.message || '')
+}
+
+const DEFAULT_SCHOOL_TIME_ZONE = 'America/New_York'
+
+// POST — create a Montessori school and its operator account. Platform admins only.
+// Legacy `archetype`, `philosophy` and `module_visibility` fields from older clients are ignored:
+// every new school gets the Montessori preset for the environments it offers.
 export async function POST(req: NextRequest) {
   const access = await requirePlatformAdmin()
   if ('error' in access) return NextResponse.json({ error: access.error }, { status: access.status })
@@ -148,12 +163,9 @@ export async function POST(req: NextRequest) {
     schoolName?: unknown
     operatorEmail?: unknown
     contactName?: unknown
-    philosophy?: unknown
     password?: unknown
     pilotRequestId?: unknown
-    archetype?: unknown
-    module_visibility?: unknown
-    moduleVisibility?: unknown
+    environments?: unknown
     time_zone?: unknown
     timeZone?: unknown
   }
@@ -162,117 +174,163 @@ export async function POST(req: NextRequest) {
   } catch {
     return NextResponse.json({ error: 'Invalid JSON payload' }, { status: 400 })
   }
+  if (!body || typeof body !== 'object') {
+    return NextResponse.json({ error: 'Invalid JSON payload' }, { status: 400 })
+  }
 
   const schoolName = typeof body.schoolName === 'string' ? body.schoolName.trim() : ''
   const operatorEmail = typeof body.operatorEmail === 'string' ? body.operatorEmail.trim().toLowerCase() : ''
   const contactName = typeof body.contactName === 'string' ? body.contactName.trim() : ''
-  const philosophy = typeof body.philosophy === 'string' && body.philosophy.trim() ? body.philosophy.trim().toLowerCase() : 'classical'
   const customPassword = typeof body.password === 'string' ? body.password.trim() : ''
   const pilotRequestId = typeof body.pilotRequestId === 'string' ? body.pilotRequestId.trim() : ''
   const rawTimeZone = body.time_zone ?? body.timeZone
-  const timeZone = typeof rawTimeZone === 'string' && isValidTimeZone(rawTimeZone.trim()) ? rawTimeZone.trim() : 'America/Chicago'
 
   if (!schoolName || schoolName.length > 120) {
-    return NextResponse.json({ error: 'Please enter a school name between 1 and 120 characters.' }, { status: 400 })
+    return errorResponse(400, 'Please enter a school name between 1 and 120 characters.', 'schoolName')
   }
 
-  if (!operatorEmail || !operatorEmail.includes('@') || !operatorEmail.includes('.')) {
-    return NextResponse.json({ error: 'Please enter a valid operator email address.' }, { status: 400 })
+  if (!operatorEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(operatorEmail)) {
+    return errorResponse(400, 'Please enter a valid operator email address.', 'operatorEmail')
+  }
+
+  const environmentsInput = parseEnvironmentsInput(body.environments)
+  if (!environmentsInput.ok) {
+    return errorResponse(400, environmentsInput.error, 'environments')
+  }
+  const environments = environmentsInput.environments
+
+  let timeZone = DEFAULT_SCHOOL_TIME_ZONE
+  if (rawTimeZone !== undefined && rawTimeZone !== null && rawTimeZone !== '') {
+    if (typeof rawTimeZone !== 'string' || !isValidTimeZone(rawTimeZone.trim())) {
+      return errorResponse(400, 'Choose a valid time zone.', 'timeZone')
+    }
+    timeZone = rawTimeZone.trim()
   }
 
   if (customPassword && customPassword.length < 8) {
-    return NextResponse.json({ error: 'Password must be at least 8 characters long.' }, { status: 400 })
+    return errorResponse(400, 'Password must be at least 8 characters long.', 'password')
   }
 
   const adminClient = createAdminClient()
   const finalPassword = customPassword || generateTemporaryPassword()
 
-  // Check if an operator user already exists
+  // 1. Find an existing account for this email.
   const { data: { users }, error: listUsersError } = await adminClient.auth.admin.listUsers()
   if (listUsersError) {
-    return NextResponse.json({ error: `Failed to check users: ${listUsersError.message}` }, { status: 500 })
+    return errorResponse(500, `Could not check existing accounts: ${listUsersError.message}`)
   }
 
-  const existingUser = users.find((u) => u.email?.toLowerCase() === operatorEmail)
-  let operatorUserId: string
+  const existingUser = (users ?? []).find((u: { email?: string | null }) => u.email?.toLowerCase() === operatorEmail)
+  let operatorUser: { id: string; app_metadata?: Record<string, unknown>; user_metadata?: Record<string, unknown> }
 
   if (existingUser) {
-    // Check if this user already operates a school
-    const { data: existingSchool } = await adminClient
+    // 2a. One operator account per school: the operator workspace resolves a single owned school.
+    // `.limit(1)` rather than `.maybeSingle()`, which errors when the account already owns several.
+    const { data: ownedSchools, error: ownedError } = await adminClient
       .from('schools')
       .select('id, name')
       .eq('operator_id', existingUser.id)
-      .maybeSingle()
-
-    if (existingSchool) {
-      return NextResponse.json({
-        error: `A school ("${existingSchool.name}") is already operated by ${operatorEmail}. Each client school must have a unique operator account.`
-      }, { status: 400 })
+      .limit(1)
+    if (ownedError) {
+      return errorResponse(500, `Could not check the operator's schools: ${ownedError.message}`)
+    }
+    const ownedSchool = Array.isArray(ownedSchools) ? ownedSchools[0] : null
+    if (ownedSchool) {
+      return errorResponse(
+        409,
+        `${operatorEmail} already runs "${ownedSchool.name}". Use a different operator email for this school.`,
+        'operatorEmail',
+        'operator_has_school',
+      )
     }
 
-    operatorUserId = existingUser.id
+    const appRole =
+      existingUser.app_metadata?.role === 'super_admin' || existingUser.app_metadata?.role === 'admin'
+        ? existingUser.app_metadata.role
+        : 'operator'
+    const app_metadata = { ...existingUser.app_metadata, role: appRole }
+    const user_metadata = {
+      ...existingUser.user_metadata,
+      role: 'operator',
+      school_name: schoolName,
+      full_name: contactName || existingUser.user_metadata?.full_name,
+    }
 
-    // Update metadata and ensure role is operator
-    const { error: updateError } = await adminClient.auth.admin.updateUserById(operatorUserId, {
+    // The role that grants access lives in server-controlled app_metadata. A platform admin
+    // keeps their admin role; user_metadata.role is display-only.
+    const { data: updated, error: updateError } = await adminClient.auth.admin.updateUserById(existingUser.id, {
       password: finalPassword,
       email_confirm: true,
-      // The role that grants access lives in server-controlled app_metadata. A platform admin
-      // keeps their admin role; user_metadata.role is display-only.
-      app_metadata: {
-        ...existingUser.app_metadata,
-        role:
-          existingUser.app_metadata?.role === 'super_admin' || existingUser.app_metadata?.role === 'admin'
-            ? existingUser.app_metadata.role
-            : 'operator',
-      },
-      user_metadata: {
-        ...existingUser.user_metadata,
-        role: 'operator',
-        school_name: schoolName,
-        full_name: contactName || existingUser.user_metadata?.full_name,
-      }
+      app_metadata,
+      user_metadata,
     })
-
     if (updateError) {
-      return NextResponse.json({ error: `Failed to update operator: ${updateError.message}` }, { status: 400 })
+      return errorResponse(500, `Could not update the operator account: ${updateError.message}`)
+    }
+    operatorUser = {
+      id: existingUser.id,
+      app_metadata: updated?.user?.app_metadata ?? app_metadata,
+      user_metadata: updated?.user?.user_metadata ?? user_metadata,
     }
   } else {
-    // Create new operator user with confirmed email
-    const { data: newUser, error: createError } = await adminClient.auth.admin.createUser({
+    // 2b. Create the operator account with a confirmed email.
+    const { data: newUser, error: createUserError } = await adminClient.auth.admin.createUser({
       email: operatorEmail,
       password: finalPassword,
       email_confirm: true,
-      app_metadata: {
-        role: 'operator',
-      },
+      app_metadata: { role: 'operator' },
       user_metadata: {
         role: 'operator',
         school_name: schoolName,
         full_name: contactName,
-      }
+      },
     })
 
-    if (createError || !newUser.user) {
-      return NextResponse.json({ error: createError?.message || 'Failed to create operator user.' }, { status: 400 })
+    if (createUserError || !newUser?.user) {
+      if (isDuplicateUserError(createUserError)) {
+        return errorResponse(409, `An account for ${operatorEmail} already exists. Refresh and try again.`, 'operatorEmail', 'duplicate_email')
+      }
+      return errorResponse(500, createUserError?.message || 'Could not create the operator account.')
     }
-
-    operatorUserId = newUser.user.id
+    operatorUser = {
+      id: newUser.user.id,
+      app_metadata: newUser.user.app_metadata ?? { role: 'operator' },
+      user_metadata: newUser.user.user_metadata ?? {},
+    }
   }
 
-  const explicitModel = isSchoolArchetype(body.archetype) ? body.archetype : undefined
-  const rawVisibility = body.module_visibility ?? body.moduleVisibility
-  const preset = explicitModel && explicitModel !== 'custom' ? ARCHETYPE_PRESETS[explicitModel] : ARCHETYPE_PRESETS.microschool
-  const initialFlags = rawVisibility === undefined ? preset : normalizeModuleVisibility(rawVisibility)
-  const initialVisibility = { ...initialFlags, school_model: explicitModel ?? detectArchetype(initialFlags) }
+  // 3. schools.operator_id references the database's auth.users(id). Accounts managed in Supabase
+  // Auth are not there until synced, so make sure the row exists (same id) before the insert.
+  const { error: syncError } = await adminClient.auth.admin.syncUserToDatabase({
+    id: operatorUser.id,
+    email: operatorEmail,
+    password: finalPassword,
+    email_confirm: true,
+    app_metadata: operatorUser.app_metadata ?? { role: 'operator' },
+    user_metadata: operatorUser.user_metadata ?? {},
+  })
+  if (syncError) {
+    if (syncError.code === 'email_conflict') {
+      return errorResponse(
+        409,
+        `${operatorEmail} belongs to a different account in the school database, so it can't be linked automatically. Use a different operator email or contact engineering.`,
+        'operatorEmail',
+        'email_conflict',
+      )
+    }
+    return errorResponse(500, `Could not save the operator account to the school database: ${syncError.message}`)
+  }
+
+  // 4. Create the school with the Montessori preset for its environments.
+  const initialVisibility = buildMontessoriPreset(environments)
   delete initialVisibility.onboarding_completed_at
 
-  // Create the school record linked to this operator
   const { data: school, error: schoolError } = await adminClient
     .from('schools')
     .insert({
       name: schoolName,
-      philosophy,
-      operator_id: operatorUserId,
+      philosophy: 'montessori',
+      operator_id: operatorUser.id,
       module_visibility: initialVisibility,
       time_zone: timeZone,
     })
@@ -280,10 +338,16 @@ export async function POST(req: NextRequest) {
     .single()
 
   if (schoolError || !school) {
-    return NextResponse.json({ error: schoolError?.message || 'Failed to provision school record.' }, { status: 500 })
+    if (schoolError?.code === '23503') {
+      return errorResponse(500, 'The operator account is missing from the school database, so the school could not be linked to it. Please try again.')
+    }
+    if (schoolError?.code === '23505') {
+      return errorResponse(409, 'A school with these details already exists.', 'schoolName', 'duplicate_school')
+    }
+    return errorResponse(500, schoolError?.message || 'Could not create the school record.')
   }
 
-  // If this client profile was created from a pilot request, mark it as won
+  // If this school was created from a pilot request, mark it as won
   if (pilotRequestId) {
     await adminClient
       .from('pilot_requests')
@@ -320,11 +384,11 @@ export async function POST(req: NextRequest) {
 
   return NextResponse.json({
     success: true,
-    school,
+    school: { ...school, environments },
     emailSent,
     emailError,
     operator: {
-      id: operatorUserId,
+      id: operatorUser.id,
       email: operatorEmail,
       contactName: contactName || null,
       temporaryPassword: finalPassword,
@@ -349,6 +413,7 @@ export async function PATCH(req: NextRequest) {
     moduleVisibility?: unknown
     time_zone?: unknown
     timeZone?: unknown
+    environments?: unknown
   }
   try {
     body = await req.json()
@@ -398,6 +463,15 @@ export async function PATCH(req: NextRequest) {
     updates.module_visibility = preserveSchoolModel(rawVisibility, existingSchool.module_visibility)
   }
 
+  if (body.environments !== undefined) {
+    const environmentsInput = parseEnvironmentsInput(body.environments)
+    if (!environmentsInput.ok) {
+      return NextResponse.json({ error: environmentsInput.error, field: 'environments' }, { status: 400 })
+    }
+    const base = updates.module_visibility ?? preserveSchoolModel(undefined, existingSchool.module_visibility)
+    updates.module_visibility = { ...base, environments: environmentsInput.environments }
+  }
+
   let newName = existingSchool.name
   if (typeof body.name === 'string') {
     const trimmed = body.name.trim()
@@ -416,6 +490,7 @@ export async function PATCH(req: NextRequest) {
   }
 
   // Operator assignment logic
+  let newOperatorPassword: string | null = null
   if (body.operatorId === '' || body.operatorId === null) {
     updates.operator_id = null
   } else if (typeof body.operatorId === 'string' && body.operatorId.trim()) {
@@ -428,12 +503,14 @@ export async function PATCH(req: NextRequest) {
     }
 
     // Check if user operates another school
-    const { data: otherSchool } = await adminClient
+    // `.limit(1)`: `.maybeSingle()` errors (and reads as "no school") when the user owns several.
+    const { data: otherSchools } = await adminClient
       .from('schools')
       .select('id, name')
       .eq('operator_id', targetUserId)
       .neq('id', schoolId)
-      .maybeSingle()
+      .limit(1)
+    const otherSchool = Array.isArray(otherSchools) ? otherSchools[0] : null
 
     if (otherSchool) {
       return NextResponse.json({
@@ -469,12 +546,13 @@ export async function PATCH(req: NextRequest) {
 
     const existingUser = users.find((u) => u.email?.toLowerCase() === email)
     if (existingUser) {
-      const { data: otherSchool } = await adminClient
+      const { data: otherSchools } = await adminClient
         .from('schools')
         .select('id, name')
         .eq('operator_id', existingUser.id)
         .neq('id', schoolId)
-        .maybeSingle()
+        .limit(1)
+      const otherSchool = Array.isArray(otherSchools) ? otherSchools[0] : null
 
       if (otherSchool) {
         return NextResponse.json({
@@ -519,6 +597,30 @@ export async function PATCH(req: NextRequest) {
       }
 
       updates.operator_id = newUser.user.id
+      newOperatorPassword = tempPassword
+    }
+  }
+
+  // schools.operator_id references the database's auth.users(id): make sure the assigned account
+  // is there (same id) before the update, or the foreign key rejects it.
+  if (updates.operator_id) {
+    const { data: operatorData, error: operatorErr } = await adminClient.auth.admin.getUserById(updates.operator_id)
+    if (operatorErr || !operatorData?.user?.email) {
+      return NextResponse.json({ error: 'Selected operator user not found.' }, { status: 400 })
+    }
+    const { error: syncError } = await adminClient.auth.admin.syncUserToDatabase({
+      id: updates.operator_id,
+      email: operatorData.user.email,
+      ...(newOperatorPassword ? { password: newOperatorPassword } : {}),
+      email_confirm: Boolean(operatorData.user.email_confirmed_at),
+      app_metadata: operatorData.user.app_metadata ?? {},
+      user_metadata: operatorData.user.user_metadata ?? {},
+    })
+    if (syncError) {
+      const message = syncError.code === 'email_conflict'
+        ? `${operatorData.user.email} belongs to a different account in the school database, so it can't be linked automatically.`
+        : `Could not save the operator account to the school database: ${syncError.message}`
+      return NextResponse.json({ error: message }, { status: syncError.code === 'email_conflict' ? 409 : 500 })
     }
   }
 
@@ -560,6 +662,7 @@ export async function PATCH(req: NextRequest) {
     families: families.length,
     consentedFamilies: families.filter((f) => Boolean(f.policies_consented_at)).length,
     module_visibility: (schoolRow as { module_visibility?: unknown }).module_visibility ?? null,
+    environments: schoolEnvironments((schoolRow as { module_visibility?: unknown }).module_visibility),
   }
 
   return NextResponse.json({

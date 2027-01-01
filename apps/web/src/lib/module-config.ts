@@ -12,6 +12,12 @@ import {
   type PresetArchetype,
   type SubmoduleKey,
 } from '@/lib/modules'
+import {
+  CARE_ROUTINE_ENVIRONMENTS,
+  hasCareRoutineEnvironment,
+  normalizeEnvironments,
+  type MontessoriEnvironment,
+} from '@/lib/montessori-environments'
 
 // Pure helpers behind the platform-admin School Configuration screen. Every function takes a
 // visibility record and returns a new, consistent one (legacy booleans re-derived from submodules)
@@ -140,26 +146,60 @@ export function schoolConfigVisibility(school: {
 export function buildSchoolConfigPayload(input: {
   schoolId: string
   name: string
-  philosophy: string
+  /** Legacy field; the Montessori admin screen no longer edits it. */
+  philosophy?: string
   visibility: ModuleVisibility
   time_zone?: string
+  environments?: MontessoriEnvironment[]
 }) {
   const payload: {
     schoolId: string
     name: string
-    philosophy: string
+    philosophy?: string
     module_visibility: ModuleVisibility
     time_zone?: string
+    environments?: MontessoriEnvironment[]
   } = {
     schoolId: input.schoolId,
     name: input.name.trim(),
-    philosophy: input.philosophy.trim(),
     module_visibility: input.visibility,
+  }
+  if (typeof input.philosophy === 'string') {
+    payload.philosophy = input.philosophy.trim()
   }
   if (input.time_zone && input.time_zone.trim()) {
     payload.time_zone = input.time_zone.trim()
   }
+  if (input.environments !== undefined) {
+    payload.environments = normalizeEnvironments(input.environments)
+  }
   return payload
+}
+
+/**
+ * Change the environments a school offers. Infant and toddler care routines follow the change:
+ * adding the first Nido/Toddler environment switches them on, removing the last one switches them
+ * off. Every other module toggle is left as the admin set it.
+ */
+export function setEnvironments(current: ModuleVisibility, environments: MontessoriEnvironment[]): ConfigChange {
+  const before = normalizeEnvironments(current.environments ?? [])
+  const after = normalizeEnvironments(environments)
+  const hadCare = hasCareRoutineEnvironment(before)
+  const hasCare = hasCareRoutineEnvironment(after)
+  let change: ConfigChange = { visibility: { ...current }, notes: [] }
+  const careKey: SubmoduleKey = 'daily_care.infant_toddler_routines'
+  const careLabels = CARE_ROUTINE_ENVIRONMENTS.map((e) => (e === 'nido' ? 'Nido' : 'Toddler')).join(' or ')
+  if (hasCare && !hadCare && current[careKey] !== true) {
+    change = toggleSubmodule(current, careKey, true)
+    change.notes = [...change.notes, `Also turned on ${subName(careKey)} for the ${careLabels} environment.`]
+  } else if (!hasCare && hadCare && current[careKey] === true) {
+    change = toggleSubmodule(current, careKey, false)
+    change.notes = [...change.notes, `Also turned off ${subName(careKey)}, since no ${careLabels} environment is offered.`]
+  }
+  const visibility = { ...change.visibility }
+  if (after.length > 0) visibility.environments = after
+  else delete visibility.environments
+  return { visibility, notes: change.notes }
 }
 
 export function applyPreset(archetype: PresetArchetype): ConfigChange {
@@ -173,6 +213,7 @@ export function sameCapabilities(a: ModuleVisibility, b: ModuleVisibility): bool
   return (
     ALL_MODULE_KEYS.every((k) => na[k] === nb[k]) &&
     SUBMODULE_DEFINITIONS.every((s) => na[s.key] === nb[s.key]) &&
-    na.school_model === nb.school_model
+    na.school_model === nb.school_model &&
+    (na.environments ?? []).join(',') === (nb.environments ?? []).join(',')
   )
 }

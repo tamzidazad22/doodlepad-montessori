@@ -2,7 +2,6 @@ import { Suspense } from 'react'
 import { notFound, redirect } from 'next/navigation'
 import { requirePlatformAdmin } from '@/lib/admin-access'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { detectArchetype } from '@/lib/modules'
 import { schoolConfigVisibility } from '@/lib/module-config'
 import { BrandLoader } from '@/components/brand/BrandLoader'
 import SchoolConfigClient from './SchoolConfigClient'
@@ -35,7 +34,7 @@ export default async function SchoolConfigPage({ params }: { params: Promise<{ i
         <BrandLoader
           fullPage
           message="Loading school workspace…"
-          submessage="Preparing modules and user directory"
+          submessage="Preparing environments, modules and users"
         />
       }
     >
@@ -43,8 +42,6 @@ export default async function SchoolConfigPage({ params }: { params: Promise<{ i
         school={{
           id: school.id,
           name: school.name,
-          philosophy: school.philosophy ?? null,
-          archetype: detectArchetype(visibility),
           time_zone: (school as { time_zone?: string | null }).time_zone || 'America/Chicago',
         }}
         initialVisibility={visibility}

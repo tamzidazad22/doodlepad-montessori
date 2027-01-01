@@ -1,3 +1,9 @@
+import {
+  hasCareRoutineEnvironment,
+  normalizeEnvironments,
+  type MontessoriEnvironment,
+} from './montessori-environments'
+
 export type ModuleKey =
   | 'curriculum'     // Montessori Records & Parent Education
   | 'daily_care'     // Naps, Meals, Diapers & Infant Care Logs
@@ -13,7 +19,13 @@ export type ModuleKey =
 export type SchoolArchetype = 'microschool' | 'hybrid_microschool' | 'childcare' | 'elementary' | 'custom'
 
 export type ModuleVisibility = Record<ModuleKey, boolean> &
-  Partial<Record<SubmoduleKey, boolean>> & { school_model?: SchoolArchetype; onboarding_completed_at?: string; policy_consent_required?: boolean }
+  Partial<Record<SubmoduleKey, boolean>> & {
+    school_model?: SchoolArchetype
+    onboarding_completed_at?: string
+    policy_consent_required?: boolean
+    /** Montessori environments the school offers (Nido, Toddler, Primary). Absent on older records. */
+    environments?: MontessoriEnvironment[]
+  }
 
 export function isSchoolArchetype(value: unknown): value is SchoolArchetype {
   return value === 'microschool' || value === 'hybrid_microschool' || value === 'childcare' || value === 'elementary' || value === 'custom'
@@ -606,6 +618,8 @@ export function normalizeModuleVisibility(value: unknown): ModuleVisibility {
   if (typeof raw.onboarding_completed_at === 'string' && Number.isFinite(Date.parse(raw.onboarding_completed_at))) {
     result.onboarding_completed_at = raw.onboarding_completed_at
   }
+  const environments = normalizeEnvironments(raw.environments)
+  if (environments.length > 0) result.environments = environments
   return result
 }
 
@@ -624,5 +638,43 @@ export function preserveSchoolModel(value: unknown, current: unknown): ModuleVis
   }
   delete preserved.onboarding_completed_at
   if (previous.onboarding_completed_at) preserved.onboarding_completed_at = previous.onboarding_completed_at
+  // A writer that does not know about environments (operator settings, legacy-style edits) keeps
+  // the school's stored environments. Only a record that carries `environments` changes them.
+  const sourceHasEnvironments =
+    source && typeof source === 'object' && !Array.isArray(source) && 'environments' in (source as Record<string, unknown>)
+  if (!sourceHasEnvironments && previous.environments) preserved.environments = previous.environments
   return preserved
+}
+
+// ---------------------------------------------------------------------------
+// Montessori school preset (admin "Create School").
+// ---------------------------------------------------------------------------
+
+/**
+ * `school_model` stored for new Montessori schools. The archetype list is legacy and is being
+ * consolidated; 'microschool' is the engine value existing Montessori tenants already run on
+ * (the default record), so navigation, roll call, role management and onboarding behave exactly
+ * as they do for those schools. It is never shown in the Montessori admin UI.
+ */
+export const MONTESSORI_SCHOOL_MODEL: PresetArchetype = 'microschool'
+
+/** Submodules that only make sense when the school runs a Nido or Toddler environment. */
+export const CARE_ROUTINE_SUBMODULES: SubmoduleKey[] = ['daily_care.infant_toddler_routines']
+
+/**
+ * Module flags for a new Montessori school: every Montessori operations feature on, with infant and
+ * toddler care routines (feeding, diapering, sleep) on only when Nido or Toddler is offered.
+ */
+export function buildMontessoriPreset(environments: readonly MontessoriEnvironment[]): ModuleVisibility {
+  const envs = normalizeEnvironments([...environments])
+  const careRoutines = hasCareRoutineEnvironment(envs)
+  const flags: Record<string, unknown> = {}
+  for (const def of SUBMODULE_DEFINITIONS) {
+    flags[def.key] = CARE_ROUTINE_SUBMODULES.includes(def.key) ? careRoutines : true
+  }
+  for (const key of ALL_MODULE_KEYS) flags[key] = LEGACY_MODULE_SUBMODULES[key].some((s) => flags[s] === true)
+  if (envs.length > 0) flags.environments = envs
+  const preset = normalizeModuleVisibility(flags)
+  preset.school_model = MONTESSORI_SCHOOL_MODEL
+  return preset
 }

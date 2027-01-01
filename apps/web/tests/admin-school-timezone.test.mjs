@@ -160,8 +160,12 @@ test('admin schools page integrates Time Zone in list and create modal', () => {
 
   // Create Modal
   assert.ok(
-    pageContent.includes('setTimeZone(\'America/Chicago\')'),
-    'openCreateModal must reset timeZone to America/Chicago',
+    pageContent.includes("const DEFAULT_TIME_ZONE = 'America/New_York'"),
+    'Create modal defaults the time zone to Eastern Time',
+  )
+  assert.ok(
+    pageContent.includes('setTimeZone(DEFAULT_TIME_ZONE)'),
+    'openCreateModal must reset timeZone to the Eastern Time default',
   )
   assert.ok(
     pageContent.includes('time_zone: timeZone'),

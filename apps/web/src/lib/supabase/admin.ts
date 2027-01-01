@@ -6,6 +6,8 @@ import {
   getAuthUserById,
   listAuthUsers,
   updateAuthUser,
+  upsertAuthUserMirror,
+  type MirrorAuthUserInput,
 } from '../auth/session.ts'
 import { createStorageAdapter } from './storage.ts'
 
@@ -14,6 +16,18 @@ export type SupabaseClient = any
 function authError(error: unknown) {
   const value = error as { message?: string; code?: string }
   return { message: value?.message || 'Authentication operation failed.', code: value?.code || 'AUTH_ERROR' }
+}
+
+/**
+ * Ensure an account exists in the database's auth.users under the same id (see
+ * upsertAuthUserMirror). Call it before writing rows that reference auth.users(id).
+ */
+async function syncUserToDatabase(input: MirrorAuthUserInput) {
+  try {
+    return { data: { user: await upsertAuthUserMirror(input) }, error: null }
+  } catch (error) {
+    return { data: { user: null }, error: authError(error) }
+  }
 }
 
 function getSupabaseAdmin() {
@@ -113,6 +127,7 @@ export function createAdminClient(): SupabaseClient {
             return { data: { user: null }, error: authError(error) }
           }
         },
+        syncUserToDatabase,
       },
     }
   } else {
@@ -156,6 +171,8 @@ export function createAdminClient(): SupabaseClient {
             return { data: { user: null }, error: authError(error) }
           }
         },
+        // Users are written straight to the database here; this only confirms the row.
+        syncUserToDatabase,
       },
     }
   }
