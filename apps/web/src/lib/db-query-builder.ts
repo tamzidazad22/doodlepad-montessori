@@ -411,7 +411,7 @@ export class PostgresQueryBuilder<T = any> implements PromiseLike<PostgrestRespo
         }
       }
       return {
-        text: `INSERT INTO ${table} (${columns.map(identifier).join(', ')}) VALUES ${tuples}${conflict}${returning}`,
+        text: `INSERT INTO ${table} AS ${identifier('base')} (${columns.map(identifier).join(', ')}) VALUES ${tuples}${conflict}${returning}`,
         values,
       }
     }
