@@ -135,6 +135,17 @@ export function createAdminClient(): SupabaseClient {
       admin: {
         async listUsers(options: { page?: number; perPage?: number } = {}) {
           try {
+            // Like the Supabase branch: no paging options means every user. Callers look accounts
+            // up by email in this list, so stopping at the first page misses existing users.
+            if (!options.page && !options.perPage) {
+              const users: Awaited<ReturnType<typeof listAuthUsers>> = []
+              for (let page = 1; ; page++) {
+                const batch = await listAuthUsers(page, 1000)
+                users.push(...batch)
+                if (batch.length < 1000) break
+              }
+              return { data: { users }, error: null }
+            }
             return { data: { users: await listAuthUsers(options.page, options.perPage) }, error: null }
           } catch (error) {
             return { data: { users: [] }, error: authError(error) }
